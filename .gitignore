@@ -43,6 +43,8 @@ $RECYCLE.BIN/
 .env.*
 !.env.example
 *.env
+hosts.txt
+*.hosts
 api_keys.json
 credentials.json
 client_secret*.json

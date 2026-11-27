@@ -1,4 +1,4 @@
-// js/stocks.js — Low Stock Radar & 1-Click Vendor Restock Engine
+// js/stocks.js — Low Stock Radar, Stock Movement History & WhatsApp Alerts
 
 let allProducts = [];
 let activeTab = 'ATTENTION';
@@ -41,6 +41,9 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-print-po')?.addEventListener('click', printPurchaseOrder);
   document.getElementById('btn-quick-receive-stock')?.addEventListener('click', quickReceiveStock);
 
+  // Movement history modal
+  document.getElementById('close-movement-modal')?.addEventListener('click', closeMovementModal);
+
   // Set default target date to 7 days from now
   const targetDateInput = document.getElementById('restock-target-date');
   if (targetDateInput) {
@@ -48,6 +51,13 @@ document.addEventListener('DOMContentLoaded', () => {
     d.setDate(d.getDate() + 7);
     targetDateInput.value = d.toISOString().split('T')[0];
   }
+
+  // Low-stock alert toast dismiss
+  document.addEventListener('click', e => {
+    if (e.target.closest('.ls-alert-dismiss')) {
+      e.target.closest('.ls-alert-toast')?.remove();
+    }
+  });
 });
 
 function switchTab(tabKey) {
@@ -62,49 +72,30 @@ async function loadRadarData() {
   const tbody = document.getElementById('radar-table-body');
   try {
     const data = await apiRequest('GET', '/api/products');
-    // Only physical products with inventory tracking
     allProducts = (Array.isArray(data) ? data : []).filter(p => {
       return (p.category || 'PRODUCT') !== 'SERVICE' && p.trackInventory !== false;
     });
-
     updateRadarMetrics();
     renderRadarTable();
   } catch (e) {
     if (typeof showToast === 'function') showToast('Failed to load stock radar data', 'error');
-    if (tbody) {
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding: 40px; color:#ef4444;">Failed to load radar data. Please refresh.</td></tr>';
-    }
+    if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:40px;color:#ef4444;">Failed to load radar data. Please refresh.</td></tr>';
   }
 }
 
 function updateRadarMetrics() {
-  let criticalCount = 0;
-  let warningCount = 0;
-  let healthyCount = 0;
-  let totalUnitsToRecover = 0;
+  let criticalCount = 0, warningCount = 0, healthyCount = 0;
 
   allProducts.forEach(p => {
     const qty = Number(p.stockQuantity || 0);
     const threshold = Number(p.lowStockThreshold ?? 5);
-
-    if (qty <= 0) {
-      criticalCount++;
-      totalUnitsToRecover += threshold;
-    } else if (qty <= threshold) {
-      warningCount++;
-      totalUnitsToRecover += (threshold - qty);
-    } else {
-      healthyCount++;
-    }
+    if (qty <= 0) criticalCount++;
+    else if (qty <= threshold) warningCount++;
+    else healthyCount++;
   });
 
   const attentionCount = criticalCount + warningCount;
-
-  // Update card numbers
-  const setEl = (id, val) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = val;
-  };
+  const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
 
   setEl('radar-count-critical', criticalCount);
   setEl('radar-count-critical-badge', `${criticalCount} Items`);
@@ -112,7 +103,6 @@ function updateRadarMetrics() {
   setEl('radar-count-warning-badge', `${warningCount} Items`);
   setEl('radar-count-healthy', healthyCount);
   setEl('radar-count-healthy-badge', `${healthyCount} Items`);
-
   setEl('tab-count-attention', attentionCount);
   setEl('tab-count-critical', criticalCount);
   setEl('tab-count-warning', warningCount);
@@ -129,31 +119,23 @@ function renderRadarTable() {
   const filtered = allProducts.filter(p => {
     const qty = Number(p.stockQuantity || 0);
     const threshold = Number(p.lowStockThreshold ?? 5);
-
     if (q) {
       const hay = `${p.name || ''} ${p.sku || ''} ${p.hsnSacCode || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
-
     if (activeTab === 'ATTENTION') return qty <= threshold;
     if (activeTab === 'OUT_OF_STOCK') return qty <= 0;
     if (activeTab === 'LOW_STOCK') return qty > 0 && qty <= threshold;
     if (activeTab === 'HEALTHY') return qty > threshold;
-    return true; // 'ALL'
+    return true;
   });
 
   tbody.innerHTML = '';
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="7" style="text-align:center; padding: 48px 20px; color: var(--color-text-tertiary);">
-          ${activeTab === 'ATTENTION' 
-            ? '🎉 <strong>All Clear!</strong> No items are currently depleted or below reorder threshold.'
-            : 'No inventory items match the current filter.'}
-        </td>
-      </tr>
-    `;
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:48px 20px;color:var(--color-text-tertiary);">
+      ${activeTab === 'ATTENTION' ? '🎉 <strong>All Clear!</strong> No items are currently depleted or below reorder threshold.' : 'No inventory items match the current filter.'}
+    </td></tr>`;
     return;
   }
 
@@ -163,66 +145,58 @@ function renderRadarTable() {
     const unit = p.unit || 'pcs';
     const sku = p.sku || `PRD-${String(p.id).padStart(3, '0')}`;
     const rate = Number(p.price || 0);
-
-    // Suggested reorder: enough to reach at least 2x threshold
     const suggestedReorder = Math.max(10, (threshold * 2) - Math.max(0, qty));
     const estCost = suggestedReorder * rate;
-
-    // Progress bar math
     const maxScale = Math.max(1, threshold * 2);
     const pct = Math.min(100, Math.round((qty / maxScale) * 100));
 
-    let statusPill = '';
-    let fillClass = 'success';
-
+    let statusPill = '', fillClass = 'success';
     if (qty <= 0) {
       statusPill = '<span class="badge badge-danger">Out of Stock</span>';
       fillClass = 'danger';
     } else if (qty <= threshold) {
-      statusPill = `<span class="badge badge-warning">Low Stock (${qty} left)</span>`;
+      statusPill = `<span class="badge badge-warning">Low Stock</span>`;
       fillClass = 'warning';
     } else {
-      statusPill = '<span class="badge badge-success">Healthy Stock</span>';
-      fillClass = 'success';
+      statusPill = '<span class="badge badge-success">Healthy</span>';
     }
 
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td>
-        <div style="font-weight: 700; color: var(--color-text); font-size: 13.5px;">${escapeHtml(p.name)}</div>
-        <div style="display:flex; align-items:center; gap:6px; margin-top:2px;">
-          <span style="font-family:monospace; font-size:11px; background:#f1f5f9; padding:2px 6px; border-radius:4px; color:#475569;">${escapeHtml(sku)}</span>
-          ${p.description ? `<span style="font-size:11.5px; color:#64748b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:200px;">${escapeHtml(p.description)}</span>` : ''}
+        <div style="font-weight:700;color:var(--color-text);font-size:13.5px;">${escapeHtml(p.name)}</div>
+        <div style="display:flex;align-items:center;gap:6px;margin-top:2px;">
+          <span style="font-family:monospace;font-size:11px;background:#f1f5f9;padding:2px 6px;border-radius:4px;color:#475569;">${escapeHtml(sku)}</span>
+          ${p.description ? `<span style="font-size:11.5px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px;">${escapeHtml(p.description)}</span>` : ''}
         </div>
       </td>
       <td>
-        <span style="font-size:12px; color:#475569;">${p.hsnSacCode ? `HSN: <strong>${escapeHtml(p.hsnSacCode)}</strong>` : '-'}</span>
-        <div style="font-size:11.5px; color:#64748b;">Unit: ${escapeHtml(unit)}</div>
+        <span style="font-size:12px;color:#475569;">${p.hsnSacCode ? `HSN: <strong>${escapeHtml(p.hsnSacCode)}</strong>` : '—'}</span>
+        <div style="font-size:11.5px;color:#64748b;">Unit: ${escapeHtml(unit)}</div>
       </td>
-      <td style="min-width: 140px;">
-        <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600;">
-          <span style="color: ${qty <= 0 ? '#dc2626' : (qty <= threshold ? '#d97706' : '#059669')}; font-weight:800;">${qty} ${unit}</span>
-          <span style="color:#64748b;">Min: ${threshold}</span>
+      <td style="min-width:140px;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;">
+          <span style="color:${qty <= 0 ? '#dc2626' : (qty <= threshold ? '#d97706' : '#059669')};font-weight:800;">${qty} ${unit}</span>
+          <span style="color:#94a3b8;font-size:11px;">Min: ${threshold}</span>
         </div>
         <div class="stock-progress-track">
-          <div class="stock-progress-fill ${fillClass}" style="width: ${pct}%;"></div>
+          <div class="stock-progress-fill ${fillClass}" style="width:${pct}%;"></div>
         </div>
       </td>
       <td>${statusPill}</td>
       <td>
-        <span style="font-weight:700; color:#1e293b;">+${suggestedReorder}</span>
-        <span style="font-size:11.5px; color:#64748b;">${unit}</span>
+        <span style="font-weight:700;color:#1e293b;">+${suggestedReorder}</span>
+        <span style="font-size:11.5px;color:#64748b;"> ${unit}</span>
       </td>
-      <td style="font-weight:700; color:#205646;">
-        ${formatCurrency(estCost)}
-      </td>
-      <td style="text-align: center; white-space: nowrap;">
-        <button class="btn btn-sm btn-primary" onclick="openRestockModal(${p.id})" style="padding: 4px 10px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;" title="1-Click Vendor Restock Order">
-          <span>⚡ Restock</span>
-        </button>
-        <button class="btn btn-sm btn-secondary" onclick="quickIncrementStock(${p.id})" style="padding: 4px 8px; font-size: 12px;" title="Quick Stock-In (+5 units)">
-          +5 In
-        </button>
+      <td style="font-weight:700;color:#205646;">${formatCurrency(estCost)}</td>
+      <td style="text-align:center;white-space:nowrap;">
+        <div style="display:flex;align-items:center;justify-content:center;gap:6px;">
+          <button class="btn btn-sm btn-primary" onclick="openRestockModal(${p.id})" style="padding:4px 10px;font-size:12px;" title="1-Click Vendor Restock">⚡ Restock</button>
+          <button class="btn btn-sm btn-secondary" onclick="quickIncrementStock(${p.id})" style="padding:4px 8px;font-size:12px;" title="Quick +5 units">+5 In</button>
+          <button class="btn btn-sm" onclick="openMovementHistory(${p.id})" style="padding:4px 8px;font-size:12px;background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;" title="View Stock History">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </button>
+        </div>
       </td>
     `;
     tbody.appendChild(tr);
@@ -233,22 +207,17 @@ function openRestockModal(productId) {
   const p = allProducts.find(x => x.id === productId);
   if (!p) return;
   activeRestockProduct = p;
-
   const modal = document.getElementById('restock-modal');
   if (!modal) return;
-
   const qty = Number(p.stockQuantity || 0);
   const threshold = Number(p.lowStockThreshold ?? 5);
   const suggestedReorder = Math.max(10, (threshold * 2) - Math.max(0, qty));
-
   document.getElementById('modal-restock-prod-name').textContent = p.name;
   document.getElementById('modal-restock-sku').textContent = p.sku || `PRD-${String(p.id).padStart(3, '0')}`;
   document.getElementById('modal-restock-current-stock').textContent = `${qty} ${p.unit || 'pcs'}`;
   document.getElementById('modal-restock-current-stock').style.color = qty <= 0 ? '#dc2626' : (qty <= threshold ? '#d97706' : '#059669');
   document.getElementById('modal-restock-threshold').textContent = `${threshold} ${p.unit || 'pcs'}`;
-
   document.getElementById('restock-qty').value = suggestedReorder;
-
   modal.classList.add('show');
 }
 
@@ -258,9 +227,20 @@ function closeRestockModal() {
 }
 
 async function quickIncrementStock(productId) {
+  const p = allProducts.find(x => x.id === productId);
   try {
-    await apiRequest('PATCH', `/api/products/${productId}/stock`, { delta: 5 });
+    const updated = await apiRequest('PATCH', `/api/products/${productId}/stock`, {
+      delta: 5,
+      reason: 'QUICK_INCREMENT',
+      note: 'Quick +5 units from Low Stock Radar'
+    });
     if (typeof showToast === 'function') showToast('Added +5 units to stock!', 'success');
+    // Update local cache & re-check low stock
+    if (p && updated) {
+      const newQty = updated.stockQuantity;
+      p.stockQuantity = newQty;
+      checkAndAlertLowStock(p, newQty);
+    }
     await loadRadarData();
   } catch (e) {
     if (typeof showToast === 'function') showToast('Failed to increment stock', 'error');
@@ -274,15 +254,162 @@ async function quickReceiveStock() {
     if (typeof showToast === 'function') showToast('Please enter a valid received quantity', 'error');
     return;
   }
-
+  const vendorName = document.getElementById('restock-vendor-name')?.value.trim();
+  const poRef = `PO-${Math.floor(1000 + Math.random() * 9000)}`;
   try {
-    await apiRequest('PATCH', `/api/products/${activeRestockProduct.id}/stock`, { delta: qty });
+    const updated = await apiRequest('PATCH', `/api/products/${activeRestockProduct.id}/stock`, {
+      delta: qty,
+      reason: 'MANUAL_RESTOCK',
+      reference: poRef,
+      note: vendorName ? `Received from ${vendorName}` : 'Manual restock received'
+    });
     if (typeof showToast === 'function') showToast(`✓ Received +${qty} units of ${activeRestockProduct.name}! Stock updated.`, 'success');
+    if (updated) {
+      activeRestockProduct.stockQuantity = updated.stockQuantity;
+      checkAndAlertLowStock(activeRestockProduct, updated.stockQuantity);
+    }
     closeRestockModal();
     await loadRadarData();
   } catch (e) {
     if (typeof showToast === 'function') showToast('Failed to update received stock', 'error');
   }
+}
+
+// ── WhatsApp Low-Stock Alert ──────────────────────────────────────────────────
+function checkAndAlertLowStock(product, newQty) {
+  const threshold = Number(product.lowStockThreshold ?? 5);
+  if (newQty <= threshold) {
+    const bizName = localStorage.getItem('businessName') || 'Your Business';
+    const statusLabel = newQty <= 0 ? '🚨 OUT OF STOCK' : '⚠️ LOW STOCK ALERT';
+    const msg = `${statusLabel}\n\n*${bizName}*\n\nItem: *${product.name}*\nSKU: ${product.sku || '—'}\nCurrent Stock: *${newQty} ${product.unit || 'pcs'}*\nMin Threshold: ${threshold}\n\nPlease reorder soon.`;
+    const encoded = encodeURIComponent(msg);
+    const waUrl = `https://wa.me/?text=${encoded}`;
+    showLowStockAlertToast(product.name, newQty, product.unit || 'pcs', waUrl);
+  }
+}
+
+function showLowStockAlertToast(itemName, qty, unit, waUrl) {
+  // Remove existing alert for same item if any
+  document.querySelectorAll('.ls-alert-toast').forEach(el => {
+    if (el.dataset.item === itemName) el.remove();
+  });
+
+  const toast = document.createElement('div');
+  toast.className = 'ls-alert-toast';
+  toast.dataset.item = itemName;
+  toast.style.cssText = `
+    position:fixed;bottom:24px;right:24px;z-index:9999;
+    background:#fff;border:1px solid #fca5a5;border-left:4px solid #ef4444;
+    border-radius:12px;padding:14px 16px;box-shadow:0 8px 24px rgba(0,0,0,0.12);
+    display:flex;align-items:flex-start;gap:12px;max-width:340px;
+    animation:slideInRight 0.25s ease;
+  `;
+  toast.innerHTML = `
+    <div style="font-size:22px;line-height:1;">⚠️</div>
+    <div style="flex:1;min-width:0;">
+      <div style="font-weight:700;font-size:13.5px;color:#0f172a;">Low Stock: ${escapeHtml(itemName)}</div>
+      <div style="font-size:12px;color:#64748b;margin-top:2px;">Only <strong style="color:#dc2626;">${qty} ${unit}</strong> remaining — below threshold.</div>
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <a href="${waUrl}" target="_blank" style="display:inline-flex;align-items:center;gap:5px;background:#25d366;color:#fff;padding:5px 12px;border-radius:6px;font-size:12px;font-weight:600;text-decoration:none;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M11.998 2C6.477 2 2 6.477 2 11.998c0 1.771.465 3.432 1.279 4.869L2 22l5.272-1.254A9.953 9.953 0 0 0 11.998 22c5.52 0 9.998-4.478 9.998-9.998 0-5.521-4.478-10-9.998-10z"/></svg>
+          Alert via WhatsApp
+        </a>
+        <button class="ls-alert-dismiss" style="background:#f1f5f9;border:none;border-radius:6px;padding:5px 10px;font-size:12px;cursor:pointer;color:#64748b;">Dismiss</button>
+      </div>
+    </div>
+  `;
+
+  // Add slide-in animation if not already there
+  if (!document.getElementById('ls-alert-anim')) {
+    const style = document.createElement('style');
+    style.id = 'ls-alert-anim';
+    style.textContent = `@keyframes slideInRight{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}`;
+    document.head.appendChild(style);
+  }
+
+  document.body.appendChild(toast);
+  // Auto-dismiss after 15 seconds
+  setTimeout(() => toast.remove(), 15000);
+}
+
+// ── Stock Movement History ────────────────────────────────────────────────────
+async function openMovementHistory(productId) {
+  const p = allProducts.find(x => x.id === productId);
+  const modal = document.getElementById('movement-modal');
+  const title = document.getElementById('movement-modal-title');
+  const timeline = document.getElementById('movement-timeline');
+  if (!modal || !timeline) return;
+
+  if (title) title.textContent = p ? `Movement History — ${p.name}` : 'Stock Movement History';
+  timeline.innerHTML = '<div style="text-align:center;padding:32px;color:#94a3b8;">Loading history...</div>';
+  modal.classList.add('show');
+
+  try {
+    const movements = await apiRequest('GET', `/api/products/${productId}/movements`);
+    renderMovementTimeline(timeline, movements);
+  } catch (e) {
+    timeline.innerHTML = '<div style="text-align:center;padding:32px;color:#ef4444;">Failed to load movement history.</div>';
+  }
+}
+
+function closeMovementModal() {
+  document.getElementById('movement-modal')?.classList.remove('show');
+}
+
+function renderMovementTimeline(container, movements) {
+  if (!movements || movements.length === 0) {
+    container.innerHTML = `<div style="text-align:center;padding:40px 20px;color:#94a3b8;">
+      <div style="font-size:36px;margin-bottom:8px;">📋</div>
+      <div style="font-weight:600;font-size:14px;color:#64748b;">No movement history yet</div>
+      <div style="font-size:12px;margin-top:4px;">Stock changes will appear here once you start restocking or adjusting inventory.</div>
+    </div>`;
+    return;
+  }
+
+  const reasonLabels = {
+    MANUAL_RESTOCK: { label: 'Manual Restock', color: '#059669', bg: '#ecfdf5', icon: '📦' },
+    QUICK_INCREMENT: { label: 'Quick Add', color: '#2563eb', bg: '#eff6ff', icon: '⚡' },
+    INVOICE_DEDUCT: { label: 'Invoice Deduction', color: '#dc2626', bg: '#fef2f2', icon: '🧾' },
+    ADJUSTMENT: { label: 'Adjustment', color: '#7c3aed', bg: '#f5f3ff', icon: '✏️' },
+    INITIAL_STOCK: { label: 'Initial Stock', color: '#0891b2', bg: '#ecfeff', icon: '🏁' },
+  };
+
+  container.innerHTML = movements.map(m => {
+    const meta = reasonLabels[m.reason] || { label: m.reason, color: '#475569', bg: '#f8fafc', icon: '📌' };
+    const isIn = m.delta >= 0;
+    const deltaStr = isIn ? `+${m.delta}` : `${m.delta}`;
+    const when = m.createdAt ? timeAgo(m.createdAt) : '—';
+    const exact = m.createdAt ? new Date(m.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    const ref = m.reference ? `<span style="font-size:11px;background:#f1f5f9;padding:1px 6px;border-radius:4px;font-family:monospace;color:#475569;">${escapeHtml(m.reference)}</span>` : '';
+    return `
+      <div style="display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #f1f5f9;">
+        <div style="flex-shrink:0;width:36px;height:36px;border-radius:50%;background:${meta.bg};display:flex;align-items:center;justify-content:center;font-size:16px;">${meta.icon}</div>
+        <div style="flex:1;min-width:0;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span style="font-weight:700;font-size:14px;color:${isIn ? '#059669' : '#dc2626'};">${deltaStr} units</span>
+              <span style="font-size:11px;background:${meta.bg};color:${meta.color};padding:2px 7px;border-radius:999px;font-weight:600;">${meta.label}</span>
+              ${ref}
+            </div>
+            <span title="${exact}" style="font-size:11.5px;color:#94a3b8;cursor:default;">${when}</span>
+          </div>
+          <div style="font-size:12px;color:#64748b;margin-top:3px;">
+            ${m.quantityBefore} → <strong style="color:#1e293b;">${m.quantityAfter}</strong> units
+            ${m.note ? `<span style="color:#94a3b8;"> · ${escapeHtml(m.note)}</span>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function timeAgo(isoString) {
+  const diff = Math.floor((Date.now() - new Date(isoString)) / 1000);
+  if (diff < 60) return 'just now';
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  if (diff < 2592000) return `${Math.floor(diff / 86400)}d ago`;
+  return new Date(isoString).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
 function dispatchWhatsAppRestock() {
@@ -294,29 +421,21 @@ function dispatchWhatsAppRestock() {
   const vendorPhone = document.getElementById('restock-vendor-phone')?.value.replace(/[^0-9]/g, '');
   const notes = document.getElementById('restock-notes')?.value.trim();
   const bizName = localStorage.getItem('businessName') || 'InvoiceMate Merchant';
-
   const poNumber = `PO-${Math.floor(1000 + Math.random() * 9000)}`;
 
   const message = `*PURCHASE ORDER: ${poNumber}*\n\n` +
-    `From: *${bizName}*\n` +
-    `To: *${vendorName}*\n\n` +
-    `*Order Details:*\n` +
-    `- *Item:* ${p.name}\n` +
-    `- *SKU / Code:* ${p.sku || '-'}\n` +
-    `- *Quantity Required:* ${qty} ${p.unit || 'pcs'}\n` +
-    `- *Target Delivery Date:* ${targetDate}\n` +
+    `From: *${bizName}*\nTo: *${vendorName}*\n\n` +
+    `*Order Details:*\n- *Item:* ${p.name}\n- *SKU:* ${p.sku || '—'}\n` +
+    `- *Quantity Required:* ${qty} ${p.unit || 'pcs'}\n- *Target Delivery:* ${targetDate}\n` +
     (notes ? `- *Notes:* ${notes}\n` : '') +
-    `\nPlease confirm receipt of this order along with pricing and dispatch schedule.\n\n` +
-    `Thank you.\n\n` +
-    `Sincerely,\n*${bizName}*`;
+    `\nPlease confirm receipt and dispatch schedule.\n\nSincerely,\n*${bizName}*`;
 
   const encoded = encodeURIComponent(message);
   let url = `https://wa.me/?text=${encoded}`;
   if (vendorPhone && vendorPhone.length >= 10) {
-    const formattedPhone = vendorPhone.length === 10 ? `91${vendorPhone}` : vendorPhone;
-    url = `https://wa.me/${formattedPhone}?text=${encoded}`;
+    const phone = vendorPhone.length === 10 ? `91${vendorPhone}` : vendorPhone;
+    url = `https://wa.me/${phone}?text=${encoded}`;
   }
-
   window.open(url, '_blank');
   if (typeof showToast === 'function') showToast('WhatsApp Purchase Order draft opened', 'success');
 }
@@ -333,70 +452,47 @@ function printPurchaseOrder() {
   const rate = Number(p.price || 0);
   const estTotal = qty * rate;
 
-  const poHtml = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; padding: 24px; color: #0f172a; max-width: 700px; margin: 0 auto; background: #fff;">
-      <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #205646; padding-bottom: 16px;">
-        <div>
-          <h2 style="margin: 0; color: #205646; font-size: 24px; font-weight: 900;">${escapeHtml(bizName)}</h2>
-          <div style="font-size: 12px; color: #64748b; margin-top: 4px;">OFFICIAL PURCHASE ORDER</div>
-        </div>
-        <div style="text-align: right;">
-          <div style="font-size: 18px; font-weight: 800; color: #0f172a;">${poNumber}</div>
-          <div style="font-size: 12px; color: #64748b;">Date: ${new Date().toLocaleDateString('en-IN')}</div>
-          <div style="font-size: 12px; color: #64748b;">Expected: ${targetDate}</div>
-        </div>
-      </div>
-
-      <div style="margin: 20px 0; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 16px;">
-        <span style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase;">Vendor / Supplier:</span>
-        <div style="font-size: 15px; font-weight: 700; color: #0f172a; margin-top: 2px;">${escapeHtml(vendorName)}</div>
-      </div>
-
-      <table style="width: 100%; border-collapse: collapse; margin-top: 16px;">
-        <thead>
-          <tr style="background: #f1f5f9; text-align: left; font-size: 12px; text-transform: uppercase;">
-            <th style="padding: 10px; border-bottom: 2px solid #cbd5e1;">Item Description</th>
-            <th style="padding: 10px; border-bottom: 2px solid #cbd5e1;">SKU / HSN</th>
-            <th style="padding: 10px; border-bottom: 2px solid #cbd5e1; text-align: center;">Qty</th>
-            <th style="padding: 10px; border-bottom: 2px solid #cbd5e1; text-align: right;">Unit Rate</th>
-            <th style="padding: 10px; border-bottom: 2px solid #cbd5e1; text-align: right;">Estimated Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td style="padding: 12px 10px; border-bottom: 1px solid #e2e8f0; font-weight: 600;">${escapeHtml(p.name)}</td>
-            <td style="padding: 12px 10px; border-bottom: 1px solid #e2e8f0; font-family: monospace; font-size: 12px;">${escapeHtml(p.sku || '-')}</td>
-            <td style="padding: 12px 10px; border-bottom: 1px solid #e2e8f0; text-align: center; font-weight: 700;">${qty} ${escapeHtml(p.unit || 'pcs')}</td>
-            <td style="padding: 12px 10px; border-bottom: 1px solid #e2e8f0; text-align: right;">₹${rate.toFixed(2)}</td>
-            <td style="padding: 12px 10px; border-bottom: 1px solid #e2e8f0; text-align: right; font-weight: 700;">₹${estTotal.toFixed(2)}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div style="margin-top: 24px; font-size: 12.5px; color: #475569; background: #fff; border-left: 3px solid #205646; padding-left: 12px;">
-        <strong>Instructions:</strong> ${escapeHtml(notes)}
-      </div>
-
-      <div style="margin-top: 50px; display: flex; justify-content: space-between; align-items: flex-end;">
-        <div>
-          <div style="font-size: 11px; color: #64748b;">Generated via InvoiceMate Inventory Radar</div>
-        </div>
-        <div style="text-align: center; border-top: 1px solid #0f172a; width: 180px; padding-top: 6px;">
-          <div style="font-size: 12px; font-weight: 700;">Authorized Signatory</div>
-        </div>
-      </div>
+  const poHtml = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:24px;color:#0f172a;max-width:700px;margin:0 auto;background:#fff;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #205646;padding-bottom:16px;">
+      <div><h2 style="margin:0;color:#205646;font-size:24px;font-weight:900;">${escapeHtml(bizName)}</h2>
+      <div style="font-size:12px;color:#64748b;margin-top:4px;">OFFICIAL PURCHASE ORDER</div></div>
+      <div style="text-align:right;"><div style="font-size:18px;font-weight:800;">${poNumber}</div>
+      <div style="font-size:12px;color:#64748b;">Date: ${new Date().toLocaleDateString('en-IN')}</div>
+      <div style="font-size:12px;color:#64748b;">Expected: ${targetDate}</div></div>
     </div>
-  `;
+    <div style="margin:20px 0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px;">
+      <span style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;">Vendor:</span>
+      <div style="font-size:15px;font-weight:700;color:#0f172a;margin-top:2px;">${escapeHtml(vendorName)}</div>
+    </div>
+    <table style="width:100%;border-collapse:collapse;margin-top:16px;">
+      <thead><tr style="background:#f1f5f9;text-align:left;font-size:12px;text-transform:uppercase;">
+        <th style="padding:10px;border-bottom:2px solid #cbd5e1;">Item</th>
+        <th style="padding:10px;border-bottom:2px solid #cbd5e1;">SKU</th>
+        <th style="padding:10px;border-bottom:2px solid #cbd5e1;text-align:center;">Qty</th>
+        <th style="padding:10px;border-bottom:2px solid #cbd5e1;text-align:right;">Unit Rate</th>
+        <th style="padding:10px;border-bottom:2px solid #cbd5e1;text-align:right;">Est. Total</th>
+      </tr></thead>
+      <tbody><tr>
+        <td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;font-weight:600;">${escapeHtml(p.name)}</td>
+        <td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;font-family:monospace;font-size:12px;">${escapeHtml(p.sku || '—')}</td>
+        <td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:center;font-weight:700;">${qty} ${escapeHtml(p.unit || 'pcs')}</td>
+        <td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${rate.toFixed(2)}</td>
+        <td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">₹${estTotal.toFixed(2)}</td>
+      </tr></tbody>
+    </table>
+    <div style="margin-top:24px;font-size:12.5px;color:#475569;border-left:3px solid #205646;padding-left:12px;"><strong>Instructions:</strong> ${escapeHtml(notes)}</div>
+    <div style="margin-top:50px;display:flex;justify-content:space-between;align-items:flex-end;">
+      <div style="font-size:11px;color:#64748b;">Generated via InvoiceMate Inventory Radar</div>
+      <div style="text-align:center;border-top:1px solid #0f172a;width:180px;padding-top:6px;"><div style="font-size:12px;font-weight:700;">Authorized Signatory</div></div>
+    </div>
+  </div>`;
 
   const printWin = window.open('', '_blank');
   if (printWin) {
     printWin.document.write(`<html><head><title>Purchase Order ${poNumber}</title></head><body>${poHtml}</body></html>`);
     printWin.document.close();
     printWin.focus();
-    setTimeout(() => {
-      printWin.print();
-      printWin.close();
-    }, 400);
+    setTimeout(() => { printWin.print(); printWin.close(); }, 400);
   }
 }
 
@@ -405,7 +501,6 @@ function exportRadarCSV() {
     if (typeof showToast === 'function') showToast('No inventory items to export', 'warning');
     return;
   }
-
   const headers = ['Item Name', 'SKU', 'Category', 'Unit', 'Current Stock', 'Low Stock Threshold', 'Status', 'Suggested Reorder', 'Unit Price (INR)', 'Est Reorder Cost (INR)'];
   const rows = allProducts.map(p => {
     const qty = Number(p.stockQuantity || 0);
@@ -413,25 +508,11 @@ function exportRadarCSV() {
     const suggested = Math.max(10, (threshold * 2) - Math.max(0, qty));
     const status = qty <= 0 ? 'OUT_OF_STOCK' : (qty <= threshold ? 'LOW_STOCK' : 'HEALTHY');
     const cost = (suggested * Number(p.price || 0)).toFixed(2);
-
-    return [
-      `"${(p.name || '').replace(/"/g, '""')}"`,
-      `"${p.sku || ''}"`,
-      `"${p.category || 'PRODUCT'}"`,
-      `"${p.unit || 'pcs'}"`,
-      qty,
-      threshold,
-      status,
-      suggested,
-      (p.price || 0).toFixed(2),
-      cost
-    ];
+    return [`"${(p.name || '').replace(/"/g, '""')}"`, `"${p.sku || ''}"`, `"${p.category || 'PRODUCT'}"`, `"${p.unit || 'pcs'}"`, qty, threshold, status, suggested, (p.price || 0).toFixed(2), cost];
   });
-
   const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-  const encodedUri = encodeURI(csvContent);
   const link = document.createElement('a');
-  link.setAttribute('href', encodedUri);
+  link.setAttribute('href', encodeURI(csvContent));
   link.setAttribute('download', `InvoiceMate_LowStock_Radar_${new Date().toISOString().split('T')[0]}.csv`);
   document.body.appendChild(link);
   link.click();
@@ -439,15 +520,16 @@ function exportRadarCSV() {
   if (typeof showToast === 'function') showToast('Stock Radar exported successfully!', 'success');
 }
 
+function formatCurrency(amount) {
+  if (typeof window.formatCurrency === 'function' && window.formatCurrency !== formatCurrency) return window.formatCurrency(amount);
+  return '₹' + Number(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 function escapeHtml(str) {
   if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 }
 
 window.openRestockModal = openRestockModal;
 window.quickIncrementStock = quickIncrementStock;
+window.openMovementHistory = openMovementHistory;

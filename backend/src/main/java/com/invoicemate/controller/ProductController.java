@@ -1,6 +1,7 @@
 package com.invoicemate.controller;
 
 import com.invoicemate.dto.ProductRequest;
+import com.invoicemate.dto.StockMovementDto;
 import com.invoicemate.model.Product;
 import com.invoicemate.service.ProductService;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -52,9 +53,23 @@ public class ProductController {
     }
 
     @PatchMapping("/{id}/stock")
-    public Product adjustStock(@PathVariable Long id, @RequestBody Map<String, Integer> body) {
-        int delta = body.getOrDefault("delta", 0);
-        return productService.adjustStock(getUserId(), id, delta);
+    public Product adjustStock(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        int delta = body.containsKey("delta") ? ((Number) body.get("delta")).intValue() : 0;
+        String reason = body.containsKey("reason") ? (String) body.get("reason") : null;
+        String reference = body.containsKey("reference") ? (String) body.get("reference") : null;
+        String note = body.containsKey("note") ? (String) body.get("note") : null;
+        return productService.adjustStock(getUserId(), id, delta, reason, reference, note);
+    }
+
+    // ── Stock Movement History ────────────────────────────────────────────────
+    @GetMapping("/movements")
+    public List<StockMovementDto> getAllMovements() {
+        return productService.getMovements(getUserId(), null);
+    }
+
+    @GetMapping("/{id}/movements")
+    public List<StockMovementDto> getProductMovements(@PathVariable Long id) {
+        return productService.getMovements(getUserId(), id);
     }
 
     @DeleteMapping("/{id}")

@@ -1,10 +1,13 @@
 package com.invoicemate.service;
 
 import com.invoicemate.dto.ProductRequest;
+import com.invoicemate.dto.StockMovementDto;
 import com.invoicemate.exception.ResourceNotFoundException;
 import com.invoicemate.exception.UnauthorizedException;
 import com.invoicemate.model.Product;
+import com.invoicemate.model.StockMovement;
 import com.invoicemate.repository.ProductRepository;
+import com.invoicemate.repository.StockMovementRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,14 +15,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.ArrayList;
+import java.util.stream.Collectors;
 
 @Service
 public class ProductService {
 
     private final ProductRepository productRepository;
+    private final StockMovementRepository stockMovementRepository;
 
-    public ProductService(ProductRepository productRepository) {
+    public ProductService(ProductRepository productRepository,
+                          StockMovementRepository stockMovementRepository) {
         this.productRepository = productRepository;
+        this.stockMovementRepository = stockMovementRepository;
     }
 
     public List<Product> getProducts(Long userId) {
@@ -69,28 +76,95 @@ public class ProductService {
         Product p = new Product();
         p.setUserId(userId);
         applyFields(p, req);
-        return productRepository.save(p);
+        Product saved = productRepository.save(p);
+        // Log initial stock if non-zero
+        if (saved.getStockQuantity() > 0) {
+            logMovement(saved.getId(), userId, saved.getStockQuantity(), 0, saved.getStockQuantity(),
+                    "INITIAL_STOCK", null, "Initial stock on product creation");
+        }
+        return saved;
     }
 
     @Transactional
     public Product updateProduct(Long userId, Long productId, ProductRequest req) {
         Product p = getProduct(userId, productId);
+        int prevQty = p.getStockQuantity();
         applyFields(p, req);
-        return productRepository.save(p);
+        Product saved = productRepository.save(p);
+        int newQty = saved.getStockQuantity();
+        if (newQty != prevQty) {
+            logMovement(productId, userId, newQty - prevQty, prevQty, newQty,
+                    "ADJUSTMENT", null, "Manual stock adjustment via product edit");
+        }
+        return saved;
     }
 
     @Transactional
-    public Product adjustStock(Long userId, Long productId, int delta) {
+    public Product adjustStock(Long userId, Long productId, int delta, String reason, String reference, String note) {
         Product p = getProduct(userId, productId);
-        int updated = Math.max(0, p.getStockQuantity() + delta);
-        p.setStockQuantity(updated);
-        return productRepository.save(p);
+        int before = p.getStockQuantity();
+        int after = Math.max(0, before + delta);
+        p.setStockQuantity(after);
+        Product saved = productRepository.save(p);
+        logMovement(productId, userId, after - before, before, after,
+                reason != null ? reason : (delta >= 0 ? "MANUAL_RESTOCK" : "ADJUSTMENT"),
+                reference, note);
+        return saved;
+    }
+
+    // Legacy overload for backward compat (called with just delta)
+    @Transactional
+    public Product adjustStock(Long userId, Long productId, int delta) {
+        return adjustStock(userId, productId, delta, delta >= 0 ? "QUICK_INCREMENT" : "ADJUSTMENT", null, null);
+    }
+
+    public List<StockMovementDto> getMovements(Long userId, Long productId) {
+        List<StockMovement> movements = productId != null
+                ? stockMovementRepository.findByProductIdAndUserIdOrderByCreatedAtDesc(productId, userId)
+                : stockMovementRepository.findByUserIdOrderByCreatedAtDesc(userId);
+
+        // Build a product name/sku lookup
+        Map<Long, Product> productMap = productRepository.findByUserId(userId)
+                .stream().collect(Collectors.toMap(Product::getId, p -> p));
+
+        return movements.stream().map(m -> {
+            StockMovementDto dto = new StockMovementDto();
+            dto.setId(m.getId());
+            dto.setProductId(m.getProductId());
+            Product prod = productMap.get(m.getProductId());
+            if (prod != null) {
+                dto.setProductName(prod.getName());
+                dto.setProductSku(prod.getSku());
+            }
+            dto.setDelta(m.getDelta());
+            dto.setQuantityBefore(m.getQuantityBefore());
+            dto.setQuantityAfter(m.getQuantityAfter());
+            dto.setReason(m.getReason());
+            dto.setReference(m.getReference());
+            dto.setNote(m.getNote());
+            dto.setCreatedAt(m.getCreatedAt());
+            return dto;
+        }).collect(Collectors.toList());
     }
 
     @Transactional
     public void deleteProduct(Long userId, Long productId) {
         Product p = getProduct(userId, productId);
         productRepository.delete(p);
+    }
+
+    private void logMovement(Long productId, Long userId, int delta, int before, int after,
+                              String reason, String reference, String note) {
+        StockMovement sm = new StockMovement();
+        sm.setProductId(productId);
+        sm.setUserId(userId);
+        sm.setDelta(delta);
+        sm.setQuantityBefore(before);
+        sm.setQuantityAfter(after);
+        sm.setReason(reason);
+        sm.setReference(reference);
+        sm.setNote(note);
+        stockMovementRepository.save(sm);
     }
 
     private void applyFields(Product p, ProductRequest req) {

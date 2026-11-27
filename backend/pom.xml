@@ -85,6 +85,9 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <configuration>
+                    <jvmArguments>-Djdk.net.hosts.file=hosts.txt</jvmArguments>
+                </configuration>
             </plugin>
         </plugins>
     </build>

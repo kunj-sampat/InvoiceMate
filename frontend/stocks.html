@@ -11,96 +11,71 @@
     <link rel="stylesheet" href="css/components.css">
     <link rel="stylesheet" href="css/responsive.css">
     <style>
+        /* ── Radar Status Cards — professional bordered style ──────────────────── */
         .radar-card-critical {
-            background: linear-gradient(135deg, rgba(254, 242, 242, 0.9) 0%, rgba(255, 255, 255, 0.95) 100%);
-            border: 1px solid rgba(239, 68, 68, 0.25);
-            border-left: 5px solid #ef4444;
+            background: #fff;
+            border: 1px solid #fecaca;
+            border-top: 3px solid #ef4444;
             cursor: pointer;
-            transition: all 0.2s ease;
+            transition: box-shadow 0.2s ease, transform 0.2s ease;
         }
-        .radar-card-critical:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(239, 68, 68, 0.12);
-        }
+        .radar-card-critical:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(239,68,68,0.10); }
         .radar-card-warning {
-            background: linear-gradient(135deg, rgba(254, 243, 199, 0.9) 0%, rgba(255, 255, 255, 0.95) 100%);
-            border: 1px solid rgba(245, 158, 11, 0.25);
-            border-left: 5px solid #f59e0b;
+            background: #fff;
+            border: 1px solid #fde68a;
+            border-top: 3px solid #f59e0b;
             cursor: pointer;
-            transition: all 0.2s ease;
+            transition: box-shadow 0.2s ease, transform 0.2s ease;
         }
-        .radar-card-warning:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(245, 158, 11, 0.12);
-        }
+        .radar-card-warning:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(245,158,11,0.10); }
         .radar-card-healthy {
-            background: linear-gradient(135deg, rgba(236, 253, 245, 0.9) 0%, rgba(255, 255, 255, 0.95) 100%);
-            border: 1px solid rgba(16, 185, 129, 0.25);
-            border-left: 5px solid #10b981;
+            background: #fff;
+            border: 1px solid #a7f3d0;
+            border-top: 3px solid #10b981;
             cursor: pointer;
-            transition: all 0.2s ease;
+            transition: box-shadow 0.2s ease, transform 0.2s ease;
         }
-        .radar-card-healthy:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(16, 185, 129, 0.12);
-        }
+        .radar-card-healthy:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(16,185,129,0.10); }
 
+        /* ── Stock progress bar ───────────────────────────────────────────────── */
         .stock-progress-track {
             width: 100%;
-            height: 6px;
+            height: 4px;
             background: #e2e8f0;
             border-radius: 999px;
             overflow: hidden;
-            margin-top: 5px;
+            margin-top: 6px;
         }
-        .stock-progress-fill {
-            height: 100%;
-            border-radius: 999px;
-            transition: width 0.3s ease;
-        }
-        .stock-progress-fill.danger { background: #ef4444; }
+        .stock-progress-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+        .stock-progress-fill.danger  { background: #ef4444; }
         .stock-progress-fill.warning { background: #f59e0b; }
         .stock-progress-fill.success { background: #10b981; }
 
-        .radar-filter-tabs {
-            display: flex;
-            gap: 8px;
-            margin-bottom: 16px;
-            flex-wrap: wrap;
-        }
+        /* ── Filter tabs ─────────────────────────────────────────────────────── */
+        .radar-filter-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
         .radar-tab-btn {
             background: #fff;
             border: 1px solid var(--color-border);
-            padding: 8px 16px;
-            border-radius: 8px;
-            font-size: 13px;
+            padding: 6px 14px;
+            border-radius: 7px;
+            font-size: 12.5px;
             font-weight: 600;
             color: #64748b;
             cursor: pointer;
             transition: all 0.15s ease;
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 5px;
         }
-        .radar-tab-btn:hover {
-            background: #f8fafc;
-            color: #0f172a;
-        }
-        .radar-tab-btn.active {
-            background: #205646;
-            color: #fff;
-            border-color: #205646;
-        }
-        .radar-tab-badge {
-            background: rgba(0,0,0,0.08);
-            padding: 1px 6px;
-            border-radius: 999px;
-            font-size: 11px;
-        }
-        .radar-tab-btn.active .radar-tab-badge {
-            background: rgba(255,255,255,0.25);
-            color: #fff;
-        }
+        .radar-tab-btn:hover { background: #f8fafc; color: #0f172a; }
+        .radar-tab-btn.active { background: #205646; color: #fff; border-color: #205646; }
+        .radar-tab-badge { background: rgba(0,0,0,0.08); padding: 1px 6px; border-radius: 999px; font-size: 10.5px; }
+        .radar-tab-btn.active .radar-tab-badge { background: rgba(255,255,255,0.22); color: #fff; }
+
+        /* ── Movement history modal ──────────────────────────────────────────── */
+        .movement-timeline { max-height: 460px; overflow-y: auto; padding: 0 2px; }
+        .movement-timeline::-webkit-scrollbar { width: 4px; }
+        .movement-timeline::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 4px; }
     </style>
 </head>
 <body class="invoza-theme">
@@ -207,43 +182,43 @@
                 </div>
 
                 <!-- Priority Radar Cards -->
-                <div class="summary-grid" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin-bottom: 24px;">
+                <div class="summary-grid" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-bottom: 20px; gap: 16px;">
                     <div class="summary-card radar-card-critical" id="card-filter-critical" title="Click to filter Out of Stock items">
-                        <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                            <div class="label" style="color: #dc2626; font-weight: 700; display:flex; align-items:center; gap:6px;">
-                                <span>🚨</span> Critical: Out of Stock
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                            <div>
+                                <div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#ef4444;margin-bottom:8px;">Critical · Out of Stock</div>
+                                <div class="value" id="radar-count-critical" style="color:#b91c1c;font-size:28px;font-weight:900;margin:0;">0</div>
                             </div>
-                            <span class="badge badge-danger" id="radar-count-critical-badge">0 Items</span>
+                            <span class="badge badge-danger" id="radar-count-critical-badge" style="margin-top:2px;">0 Items</span>
                         </div>
-                        <div class="value" id="radar-count-critical" style="color: #b91c1c; margin: 10px 0 4px 0;">0</div>
-                        <div style="font-size: 12px; color: #7f1d1d;" id="radar-sub-critical">Immediate restock required</div>
+                        <div style="font-size:12px;color:#7f1d1d;margin-top:6px;" id="radar-sub-critical">Immediate restock required</div>
                     </div>
 
                     <div class="summary-card radar-card-warning" id="card-filter-warning" title="Click to filter Low Stock items">
-                        <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                            <div class="label" style="color: #b45309; font-weight: 700; display:flex; align-items:center; gap:6px;">
-                                <span>⚠️</span> Reorder Soon (Below Threshold)
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                            <div>
+                                <div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#f59e0b;margin-bottom:8px;">Reorder Soon · Below Threshold</div>
+                                <div class="value" id="radar-count-warning" style="color:#d97706;font-size:28px;font-weight:900;margin:0;">0</div>
                             </div>
-                            <span class="badge badge-warning" id="radar-count-warning-badge">0 Items</span>
+                            <span class="badge badge-warning" id="radar-count-warning-badge" style="margin-top:2px;">0 Items</span>
                         </div>
-                        <div class="value" id="radar-count-warning" style="color: #d97706; margin: 10px 0 4px 0;">0</div>
-                        <div style="font-size: 12px; color: #92400e;" id="radar-sub-warning">Stock nearing threshold</div>
+                        <div style="font-size:12px;color:#92400e;margin-top:6px;" id="radar-sub-warning">Stock nearing threshold</div>
                     </div>
 
                     <div class="summary-card radar-card-healthy" id="card-filter-healthy" title="Click to filter Healthy items">
-                        <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                            <div class="label" style="color: #047857; font-weight: 700; display:flex; align-items:center; gap:6px;">
-                                <span>🛡️</span> Healthy Stock
+                        <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                            <div>
+                                <div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#10b981;margin-bottom:8px;">Healthy Stock</div>
+                                <div class="value" id="radar-count-healthy" style="color:#059669;font-size:28px;font-weight:900;margin:0;">0</div>
                             </div>
-                            <span class="badge badge-success" id="radar-count-healthy-badge">0 Items</span>
+                            <span class="badge badge-success" id="radar-count-healthy-badge" style="margin-top:2px;">0 Items</span>
                         </div>
-                        <div class="value" id="radar-count-healthy" style="color: #059669; margin: 10px 0 4px 0;">0</div>
-                        <div style="font-size: 12px; color: #065f46;" id="radar-sub-healthy">Stock levels sufficient</div>
+                        <div style="font-size:12px;color:#065f46;margin-top:6px;" id="radar-sub-healthy">Stock levels sufficient</div>
                     </div>
                 </div>
 
                 <!-- Radar Filter Tabs & Search Bar -->
-                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
                     <div class="radar-filter-tabs">
                         <button class="radar-tab-btn active" data-tab="ATTENTION">
                             <span>⚡ Attention Needed</span>
@@ -285,7 +260,7 @@
                                     <th>Suggested Reorder</th>
                                     <th>Est. Restock Cost</th>
                                     <th style="text-align: center;">Actions</th>
-                                </tr>
+                                 </tr>
                             </thead>
                             <tbody id="radar-table-body">
                                 <tr><td colspan="7" style="text-align:center; padding: 40px; color: #94a3b8;">Loading stock radar data...</td></tr>
@@ -296,6 +271,22 @@
 
             </div>
         </main>
+    </div>
+
+    <!-- Stock Movement History Modal -->
+    <div id="movement-modal" class="modal-overlay">
+        <div class="modal" style="max-width:580px;width:95%;">
+            <div class="modal-header">
+                <div>
+                    <h3 class="modal-title" id="movement-modal-title">Stock Movement History</h3>
+                    <p style="font-size:12px;color:#64748b;margin-top:2px;">Complete audit trail of every stock change for this item.</p>
+                </div>
+                <button class="modal-close" id="close-movement-modal">&times;</button>
+            </div>
+            <div class="movement-timeline" id="movement-timeline">
+                <div style="text-align:center;padding:32px;color:#94a3b8;">Loading...</div>
+            </div>
+        </div>
     </div>
 
     <!-- 1-Click Restock & Vendor PO Modal -->
