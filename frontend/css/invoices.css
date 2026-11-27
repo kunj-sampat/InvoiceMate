@@ -51,8 +51,14 @@
 /* Create Invoice specific */
 .create-invoice-layout {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 32px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  gap: 28px;
+  align-items: start;
+}
+
+.create-form-section,
+.preview-section {
+  min-width: 0;
 }
 
 .create-form-section {
@@ -106,13 +112,20 @@
 #invoice-preview-container {
   position: sticky;
   top: 92px;
-  background-color: var(--color-bg);
+  background-color: #f8fafc;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  padding: 32px;
+  padding: 20px;
   box-shadow: 0 4px 6px -1px var(--color-shadow);
-  max-height: calc(100vh - 124px);
+  max-height: calc(100vh - 116px);
   overflow-y: auto;
+  overflow-x: hidden;
+}
+
+#invoice-preview-container .invoice-preview {
+  width: 780px;
+  max-width: none;
+  transform-origin: top left;
 }
 
 /* Detail page */

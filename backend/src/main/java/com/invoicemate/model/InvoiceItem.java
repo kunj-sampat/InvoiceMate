@@ -3,7 +3,9 @@ package com.invoicemate.model;
 import jakarta.persistence.*;
 
 @Entity
-@Table(name = "invoice_items")
+@Table(name = "invoice_items", indexes = {
+    @Index(name = "idx_item_invoice_id", columnList = "invoiceId")
+})
 public class InvoiceItem {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

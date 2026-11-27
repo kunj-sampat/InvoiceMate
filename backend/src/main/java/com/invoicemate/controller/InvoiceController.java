@@ -2,11 +2,13 @@ package com.invoicemate.controller;
 
 import com.invoicemate.dto.InvoiceRequest;
 import com.invoicemate.dto.InvoiceResponse;
+import com.invoicemate.dto.PagedResponse;
 import com.invoicemate.model.InvoiceActivity;
 import com.invoicemate.repository.InvoiceActivityRepository;
 import com.invoicemate.service.InvoiceService;
 import com.invoicemate.service.PdfService;
 import com.invoicemate.service.UserService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -47,8 +49,22 @@ public class InvoiceController {
         return invoiceService.getInvoices(getUserId(), status, search, from, to, isEstimate != null ? isEstimate : false);
     }
 
+    @GetMapping("/paged")
+    public PagedResponse<InvoiceResponse> getInvoicesPaged(
+            @RequestParam(required = false) Boolean isEstimate,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) LocalDate from,
+            @RequestParam(required = false) LocalDate to,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return invoiceService.getInvoicesPaged(
+                getUserId(), status, search, from, to,
+                isEstimate != null ? isEstimate : false, page, size);
+    }
+
     @PostMapping
-    public InvoiceResponse createInvoice(@RequestBody InvoiceRequest req) {
+    public InvoiceResponse createInvoice(@Valid @RequestBody InvoiceRequest req) {
         return invoiceService.createInvoice(getUserId(), req);
     }
 
@@ -58,7 +74,7 @@ public class InvoiceController {
     }
 
     @PutMapping("/{id}")
-    public InvoiceResponse updateInvoice(@PathVariable Long id, @RequestBody InvoiceRequest req) {
+    public InvoiceResponse updateInvoice(@PathVariable Long id, @Valid @RequestBody InvoiceRequest req) {
         return invoiceService.updateInvoice(getUserId(), id, req);
     }
 
@@ -72,9 +88,15 @@ public class InvoiceController {
         return invoiceService.duplicateInvoice(getUserId(), id);
     }
 
+    @PostMapping("/{id}/convert")
+    public InvoiceResponse convertEstimateToInvoice(@PathVariable Long id) {
+        return invoiceService.convertEstimateToInvoice(getUserId(), id);
+    }
+
     @GetMapping("/{id}/activities")
     public List<InvoiceActivity> getActivities(@PathVariable Long id) {
-        // Assume access check happens elsewhere or we just return it
+        // Verify ownership before returning activity timeline
+        invoiceService.getInvoice(getUserId(), id);
         return activityRepository.findByInvoiceIdOrderByCreatedAtDesc(id);
     }
 

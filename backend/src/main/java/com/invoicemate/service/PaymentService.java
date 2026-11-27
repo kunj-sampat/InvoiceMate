@@ -42,12 +42,27 @@ public class PaymentService {
     public List<PaymentResponse> getPayments(Long userId, Long invoiceId, LocalDate from, LocalDate to) {
         List<Payment> payments;
         if (invoiceId != null) {
+            Invoice inv = invoiceRepository.findById(invoiceId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Invoice not found"));
+            if (!inv.getUserId().equals(userId)) {
+                throw new UnauthorizedException("Not your invoice");
+            }
             payments = paymentRepository.findByInvoiceId(invoiceId);
         } else if (from != null && to != null) {
             payments = paymentRepository.findByUserIdAndPaymentDateBetween(userId, from, to);
         } else {
             payments = paymentRepository.findByUserId(userId);
         }
+
+        if (payments.isEmpty()) {
+            return java.util.Collections.emptyList();
+        }
+
+        // Batch-load invoices & customers once to avoid N+1 queries
+        java.util.Map<Long, Invoice> invoiceMap = invoiceRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
+                .collect(Collectors.toMap(Invoice::getId, i -> i, (a, b) -> a));
+        java.util.Map<Long, Customer> customerMap = customerRepository.findByUserId(userId).stream()
+                .collect(Collectors.toMap(Customer::getId, c -> c, (a, b) -> a));
 
         return payments.stream().map(p -> {
             PaymentResponse r = new PaymentResponse();
@@ -58,14 +73,16 @@ public class PaymentService {
             r.setPaymentMethod(p.getPaymentMethod());
             r.setNotes(p.getNotes());
             r.setCreatedAt(p.getCreatedAt());
-            invoiceRepository.findById(p.getInvoiceId()).ifPresent(i -> {
+            Invoice i = invoiceMap.get(p.getInvoiceId());
+            if (i != null) {
                 r.setInvoiceNumber(i.getInvoiceNumber());
                 String cName = i.getCustomerName();
                 if ((cName == null || cName.trim().isEmpty()) && i.getCustomerId() != null) {
-                    cName = customerRepository.findById(i.getCustomerId()).map(Customer::getName).orElse(null);
+                    Customer c = customerMap.get(i.getCustomerId());
+                    cName = c != null ? c.getName() : null;
                 }
                 r.setCustomerName(cName);
-            });
+            }
             return r;
         }).collect(Collectors.toList());
     }
@@ -76,7 +93,7 @@ public class PaymentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice not found"));
         if (!inv.getUserId().equals(userId)) throw new UnauthorizedException("Not your invoice");
         
-        double remaining = inv.getGrandTotal() - inv.getAmountPaid();
+        double remaining = Math.max(0.0, inv.getGrandTotal() - inv.getCreditedAmount()) - inv.getAmountPaid();
         if (req.getAmount() > remaining + 0.01) { // 0.01 for floating point rounding
             throw new BadRequestException("Amount exceeds remaining balance");
         }

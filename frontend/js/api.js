@@ -176,12 +176,22 @@ async function apiRequest(method, url, body = null) {
 
     // Invalidate relevant cache entries on mutations
     if (!isGet) {
-      // Determine which cache keys to invalidate based on endpoint
-      const mutatedBase = url.split('?')[0].split('/').slice(0, 4).join('/');
-      _apiCache.invalidatePattern(mutatedBase);
-      // Always clear dashboard cache on any mutation
+      // Invalidate the whole collection (e.g. /api/products, /api/customers, /api/invoices)
+      const cleanUrl = url.split('?')[0];
+      const segments = cleanUrl.split('/').filter(Boolean);
+      if (segments.length >= 2) {
+        const collectionBase = '/' + segments[0] + '/' + segments[1];
+        _apiCache.invalidatePattern(collectionBase);
+      }
+      _apiCache.invalidatePattern(cleanUrl);
+      // Always clear dashboard & reports cache on any mutation
       _apiCache.invalidatePattern('/api/dashboard');
       _apiCache.invalidatePattern('/api/invoices');
+      _apiCache.invalidatePattern('/api/reports');
+      _apiCache.invalidatePattern('/api/customers');
+      _apiCache.invalidatePattern('/api/products');
+      _apiCache.invalidatePattern('/api/expenses');
+      _apiCache.invalidatePattern('/api/credit-notes');
     }
 
     return result;
@@ -328,11 +338,85 @@ function formatDate(dateStr) {
 function getStatusBadgeClass(status) {
   if (!status) return 'badge-secondary';
   const s = status.toUpperCase();
-  if (s === 'PAID') return 'badge-success';
-  if (s === 'PENDING' || s === 'PARTIALLY_PAID') return 'badge-warning';
-  if (s === 'OVERDUE') return 'badge-danger';
+  if (s === 'PAID' || s === 'CONVERTED' || s === 'ACCEPTED') return 'badge-success';
+  if (s === 'PARTIALLY_PAID') return 'badge-warning';
+  if (s === 'PENDING' || s === 'SENT') return 'badge-info';
+  if (s === 'CREDITED') return 'badge-purple';
+  if (s === 'OVERDUE' || s === 'DECLINED') return 'badge-danger';
   return 'badge-secondary'; // DRAFT or other
 }
+
+function renderPaginationBar(containerId, pageData, onPageChange, onSizeChange) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+
+  if (!pageData || pageData.totalElements === 0) {
+    container.innerHTML = '';
+    return;
+  }
+
+  const page = Number(pageData.page || 0);
+  const size = Number(pageData.size || 10);
+  const total = Number(pageData.totalElements || 0);
+  const totalPages = Math.max(1, Number(pageData.totalPages || 1));
+
+  const startItem = page * size + 1;
+  const endItem = Math.min(total, (page + 1) * size);
+
+  const pages = [];
+  if (totalPages <= 7) {
+    for (let i = 0; i < totalPages; i++) pages.push(i);
+  } else {
+    pages.push(0);
+    if (page > 2) pages.push('...');
+    for (let i = Math.max(1, page - 1); i <= Math.min(totalPages - 2, page + 1); i++) {
+      pages.push(i);
+    }
+    if (page < totalPages - 3) pages.push('...');
+    pages.push(totalPages - 1);
+  }
+
+  const pageButtonsHtml = pages.map(p => {
+    if (p === '...') return '<span style="padding:0 4px;color:#94a3b8;">&hellip;</span>';
+    return `<button type="button" class="invoza-page-btn ${p === page ? 'active' : ''}" data-page="${p}">${p + 1}</button>`;
+  }).join('');
+
+  container.innerHTML = `
+    <div class="invoza-pagination-bar">
+      <div class="invoza-pagination-left">
+        <span>Showing <strong>${startItem}&ndash;${endItem}</strong> of <strong>${total}</strong></span>
+        ${onSizeChange ? `
+          <label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:500;">
+            <span>Rows:</span>
+            <select class="invoza-page-size-select">
+              ${[10, 20, 50].map(opt => `<option value="${opt}" ${opt === size ? 'selected' : ''}>${opt}</option>`).join('')}
+            </select>
+          </label>
+        ` : ''}
+      </div>
+      <div class="invoza-pagination-controls">
+        <button type="button" class="invoza-page-btn" data-page="${page - 1}" ${page <= 0 ? 'disabled' : ''}>&lsaquo; Prev</button>
+        ${pageButtonsHtml}
+        <button type="button" class="invoza-page-btn" data-page="${page + 1}" ${page >= totalPages - 1 ? 'disabled' : ''}>Next &rsaquo;</button>
+      </div>
+    </div>
+  `;
+
+  container.querySelectorAll('.invoza-page-btn[data-page]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = Number(btn.getAttribute('data-page'));
+      if (!isNaN(target) && target >= 0 && target < totalPages && target !== page) {
+        onPageChange(target);
+      }
+    });
+  });
+
+  const sizeSelect = container.querySelector('.invoza-page-size-select');
+  if (sizeSelect && onSizeChange) {
+    sizeSelect.addEventListener('change', () => onSizeChange(Number(sizeSelect.value)));
+  }
+}
+window.renderPaginationBar = renderPaginationBar;
 
 // Check auth on load unless on login/register page
 document.addEventListener('DOMContentLoaded', () => {
@@ -830,8 +914,54 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
     </div>
     ${watermarkHtml}
   `;
+
+  fitInvoicePreview(previewEl);
 }
+
+/**
+ * Scales the 780px invoice sheet inside #invoice-preview-container so the
+ * full invoice width is always visible with zero right-edge clipping.
+ */
+function fitInvoicePreview(previewEl) {
+  const container = previewEl?.closest('#invoice-preview-container');
+  if (!container) return;
+
+  const applyScale = () => {
+    const cs = getComputedStyle(container);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const availW = container.clientWidth - padX;
+    if (availW <= 0) return;
+
+    const designW = 780;
+    const scale = Math.min(1, availW / designW);
+
+    previewEl.style.width = designW + 'px';
+    previewEl.style.transformOrigin = 'top left';
+    previewEl.style.transform = `scale(${scale})`;
+    previewEl.style.marginBottom = '0px';
+
+    const naturalH = previewEl.offsetHeight;
+    if (naturalH > 0) {
+      previewEl.style.marginBottom = `${(naturalH * scale) - naturalH}px`;
+    }
+    previewEl.style.marginLeft = availW > designW ? `${(availW - designW) / 2}px` : '0px';
+  };
+
+  requestAnimationFrame(applyScale);
+
+  if (!container.dataset.fitObserverAttached) {
+    container.dataset.fitObserverAttached = '1';
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => applyScale());
+      ro.observe(container);
+    } else {
+      window.addEventListener('resize', applyScale);
+    }
+  }
+}
+
 window.renderInvoiceTemplate = renderInvoiceTemplate;
+window.fitInvoicePreview = fitInvoicePreview;
 
 /**
  * Generates formatted professional message text for WhatsApp, SMS, or copying

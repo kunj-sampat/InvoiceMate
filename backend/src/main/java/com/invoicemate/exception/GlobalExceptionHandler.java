@@ -29,6 +29,17 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(new ApiError(400, message), HttpStatus.BAD_REQUEST);
     }
 
+    @ExceptionHandler(org.springframework.web.method.annotation.HandlerMethodValidationException.class)
+    public ResponseEntity<ApiError> handleMethodValidationException(
+            org.springframework.web.method.annotation.HandlerMethodValidationException ex) {
+        String message = ex.getAllValidationResults().stream()
+                .flatMap(r -> r.getResolvableErrors().stream())
+                .map(err -> err.getDefaultMessage())
+                .findFirst()
+                .orElse("Validation failed. Please check your inputs.");
+        return new ResponseEntity<>(new ApiError(400, message), HttpStatus.BAD_REQUEST);
+    }
+
     @ExceptionHandler(BadRequestException.class)
     public ResponseEntity<ApiError> handleBadRequest(BadRequestException ex) {
         return new ResponseEntity<>(new ApiError(400, ex.getMessage()), HttpStatus.BAD_REQUEST);

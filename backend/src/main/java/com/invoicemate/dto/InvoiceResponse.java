@@ -21,6 +21,10 @@ public class InvoiceResponse {
     private double gstAmount;
     private double grandTotal;
     private double amountPaid;
+    private double creditedAmount;
+    private double netBalance;
+    private Long convertedFromEstimateId;
+    private Long convertedInvoiceId;
     private String status;
     private String template;
     private String notes;
@@ -78,6 +82,11 @@ public class InvoiceResponse {
         res.setGstAmount(invoice.getGstAmount());
         res.setGrandTotal(invoice.getGrandTotal());
         res.setAmountPaid(invoice.getAmountPaid());
+        double credited = invoice.getCreditedAmount();
+        res.setCreditedAmount(credited);
+        res.setNetBalance(Math.max(0.0, invoice.getGrandTotal() - invoice.getAmountPaid() - credited));
+        res.setConvertedFromEstimateId(invoice.getConvertedFromEstimateId());
+        res.setConvertedInvoiceId(invoice.getConvertedInvoiceId());
         res.setStatus(invoice.getStatus());
         res.setTemplate(invoice.getTemplate());
         res.setNotes(invoice.getNotes());
@@ -125,6 +134,14 @@ public class InvoiceResponse {
     public void setGrandTotal(double grandTotal) { this.grandTotal = grandTotal; }
     public double getAmountPaid() { return amountPaid; }
     public void setAmountPaid(double amountPaid) { this.amountPaid = amountPaid; }
+    public double getCreditedAmount() { return creditedAmount; }
+    public void setCreditedAmount(double creditedAmount) { this.creditedAmount = creditedAmount; }
+    public double getNetBalance() { return netBalance; }
+    public void setNetBalance(double netBalance) { this.netBalance = netBalance; }
+    public Long getConvertedFromEstimateId() { return convertedFromEstimateId; }
+    public void setConvertedFromEstimateId(Long convertedFromEstimateId) { this.convertedFromEstimateId = convertedFromEstimateId; }
+    public Long getConvertedInvoiceId() { return convertedInvoiceId; }
+    public void setConvertedInvoiceId(Long convertedInvoiceId) { this.convertedInvoiceId = convertedInvoiceId; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public String getTemplate() { return template; }

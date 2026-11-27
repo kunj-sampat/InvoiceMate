@@ -1,16 +1,38 @@
 package com.invoicemate.dto;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+
 public class ProductRequest {
+    @NotBlank(message = "Product name is required")
+    @Size(max = 150, message = "Product name must not exceed 150 characters")
     private String name;
+
+    @Size(max = 60, message = "SKU must not exceed 60 characters")
     private String sku;
+
     private String category = "PRODUCT";
     private String unit = "pcs";
     private String description;
     private String hsnSacCode;
+
+    @DecimalMin(value = "0.0", message = "GST percent cannot be negative")
+    @DecimalMax(value = "100.0", message = "GST percent cannot exceed 100")
     private double defaultGstPercent = 18.0;
+
+    @PositiveOrZero(message = "Price cannot be negative")
     private double price;
+
     private Boolean trackInventory = true;
+
+    @Min(value = 0, message = "Stock quantity cannot be negative")
     private Integer stockQuantity = 0;
+
+    @Min(value = 0, message = "Low stock threshold cannot be negative")
     private Integer lowStockThreshold = 5;
 
     public ProductRequest() {}

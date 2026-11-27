@@ -2,8 +2,10 @@ package com.invoicemate.controller;
 
 import com.invoicemate.dto.ExpenseRequest;
 import com.invoicemate.dto.ExpenseResponse;
+import com.invoicemate.dto.PagedResponse;
 import com.invoicemate.dto.ProfitSummaryDto;
 import com.invoicemate.service.ExpenseService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -36,19 +38,30 @@ public class ExpenseController {
         return expenseService.getExpenses(getUserId(), category, from, to, search);
     }
 
+    @GetMapping("/paged")
+    public PagedResponse<ExpenseResponse> getExpensesPaged(
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) LocalDate from,
+            @RequestParam(required = false) LocalDate to,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return expenseService.getExpensesPaged(getUserId(), category, from, to, search, page, size);
+    }
+
     @GetMapping("/{id}")
     public ExpenseResponse getExpense(@PathVariable Long id) {
         return expenseService.getExpense(getUserId(), id);
     }
 
     @PostMapping
-    public ResponseEntity<ExpenseResponse> createExpense(@RequestBody ExpenseRequest req) {
+    public ResponseEntity<ExpenseResponse> createExpense(@Valid @RequestBody ExpenseRequest req) {
         ExpenseResponse res = expenseService.createExpense(getUserId(), req);
         return ResponseEntity.status(HttpStatus.CREATED).body(res);
     }
 
     @PutMapping("/{id}")
-    public ExpenseResponse updateExpense(@PathVariable Long id, @RequestBody ExpenseRequest req) {
+    public ExpenseResponse updateExpense(@PathVariable Long id, @Valid @RequestBody ExpenseRequest req) {
         return expenseService.updateExpense(getUserId(), id, req);
     }
 

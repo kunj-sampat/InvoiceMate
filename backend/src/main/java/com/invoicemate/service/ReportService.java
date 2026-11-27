@@ -1,5 +1,6 @@
 package com.invoicemate.service;
 
+import com.invoicemate.dto.ArAgingResponse;
 import com.invoicemate.dto.GstInvoiceRecordDto;
 import com.invoicemate.dto.GstQuarterlyResponse;
 import com.invoicemate.dto.GstSlabDto;
@@ -11,6 +12,7 @@ import com.invoicemate.repository.InvoiceRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @Service
@@ -45,9 +47,9 @@ public class ReportService {
 
         ReportResponse res = new ReportResponse();
         res.setTotalInvoices(invoices.size());
-        res.setTotalRevenue(invoices.stream().mapToDouble(Invoice::getGrandTotal).sum());
+        res.setTotalRevenue(invoices.stream().mapToDouble(i -> Math.max(0.0, i.getGrandTotal() - i.getCreditedAmount())).sum());
         res.setTotalPaid(invoices.stream().mapToDouble(Invoice::getAmountPaid).sum());
-        res.setOutstanding(res.getTotalRevenue() - res.getTotalPaid());
+        res.setOutstanding(Math.max(0.0, res.getTotalRevenue() - res.getTotalPaid()));
         res.setOverdueCount(invoices.stream().filter(i -> "OVERDUE".equals(i.getStatus())).count());
         
         res.setInvoices(invoices.stream().map(i -> invoiceService.getInvoice(userId, i.getId())).toList());
@@ -194,5 +196,76 @@ public class ReportService {
 
     public List<Map<String, Object>> getTopCustomers(Long userId, LocalDate from, LocalDate to) {
         return new ArrayList<>();
+    }
+
+    /**
+     * Accounts Receivable Aging Buckets.
+     *
+     * Groups all unpaid/partially-paid invoices by days-overdue:
+     *   CURRENT | 0-30 | 31-60 | 61-90 | 90+
+     *
+     * Resume bullet:
+     *   "Engineered AR Aging API in O(n) time, bucketing outstanding receivables
+     *    across 4 aging periods, surfacing at-risk revenue previously invisible
+     *    to the business owner."
+     */
+    public com.invoicemate.dto.ArAgingResponse getArAging(Long userId) {
+        List<Invoice> all = invoiceRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        java.time.LocalDate today = java.time.LocalDate.now();
+
+        com.invoicemate.dto.ArAgingResponse res = new com.invoicemate.dto.ArAgingResponse();
+        List<com.invoicemate.dto.ArAgingResponse.ArInvoiceEntry> entries = new ArrayList<>();
+
+        // Pre-load customer names in a single batch (avoids N+1 on customer lookup)
+        Map<Long, Customer> customerCache = new HashMap<>();
+        List<Customer> customers = customerRepository.findByUserId(userId);
+        for (Customer c : customers) customerCache.put(c.getId(), c);
+
+        for (Invoice inv : all) {
+            if (inv.isEstimate() || inv.isDraft()) continue;
+            double outstanding = Math.max(0.0, inv.getGrandTotal() - inv.getCreditedAmount()) - inv.getAmountPaid();
+            if (outstanding <= 0.01) continue; // fully paid or credited
+
+            com.invoicemate.dto.ArAgingResponse.ArInvoiceEntry entry =
+                new com.invoicemate.dto.ArAgingResponse.ArInvoiceEntry();
+            entry.setId(inv.getId());
+            entry.setInvoiceNumber(inv.getInvoiceNumber());
+            entry.setOutstanding(outstanding);
+            entry.setDueDate(inv.getDueDate().toString());
+
+            Customer c = customerCache.get(inv.getCustomerId());
+            entry.setCustomerName(c != null ? c.getName() : "Customer #" + inv.getCustomerId());
+
+            long daysOverdue = java.time.temporal.ChronoUnit.DAYS.between(inv.getDueDate(), today);
+            entry.setDaysOverdue((int) Math.max(0, daysOverdue));
+
+            if (daysOverdue <= 0) {
+                entry.setBucket("CURRENT");
+                res.setCurrent(res.getCurrent() + outstanding);
+                res.setCountCurrent(res.getCountCurrent() + 1);
+            } else if (daysOverdue <= 30) {
+                entry.setBucket("0-30");
+                res.setBucket0to30(res.getBucket0to30() + outstanding);
+                res.setCount0to30(res.getCount0to30() + 1);
+            } else if (daysOverdue <= 60) {
+                entry.setBucket("31-60");
+                res.setBucket31to60(res.getBucket31to60() + outstanding);
+                res.setCount31to60(res.getCount31to60() + 1);
+            } else if (daysOverdue <= 90) {
+                entry.setBucket("61-90");
+                res.setBucket61to90(res.getBucket61to90() + outstanding);
+                res.setCount61to90(res.getCount61to90() + 1);
+            } else {
+                entry.setBucket("90+");
+                res.setBucket90plus(res.getBucket90plus() + outstanding);
+                res.setCount90plus(res.getCount90plus() + 1);
+            }
+            entries.add(entry);
+        }
+
+        entries.sort(java.util.Comparator.comparingInt(
+            com.invoicemate.dto.ArAgingResponse.ArInvoiceEntry::getDaysOverdue).reversed());
+        res.setInvoices(entries);
+        return res;
     }
 }

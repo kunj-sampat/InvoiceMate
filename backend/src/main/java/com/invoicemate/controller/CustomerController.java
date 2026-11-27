@@ -2,8 +2,10 @@ package com.invoicemate.controller;
 
 import com.invoicemate.dto.CustomerRequest;
 import com.invoicemate.dto.CustomerResponse;
+import com.invoicemate.dto.PagedResponse;
 import com.invoicemate.model.Customer;
 import com.invoicemate.service.CustomerService;
+import jakarta.validation.Valid;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
@@ -24,15 +26,23 @@ public class CustomerController {
     }
 
     @GetMapping
-    public List<Customer> getCustomers(@RequestParam(required = false) String search) {
+    public List<CustomerResponse> getCustomers(@RequestParam(required = false) String search) {
         if (search != null && !search.isEmpty()) {
             return customerService.searchCustomers(getUserId(), search);
         }
         return customerService.getCustomers(getUserId());
     }
 
+    @GetMapping("/paged")
+    public PagedResponse<CustomerResponse> getCustomersPaged(
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return customerService.getCustomersPaged(getUserId(), search, page, size);
+    }
+
     @PostMapping
-    public Customer createCustomer(@RequestBody CustomerRequest req) {
+    public Customer createCustomer(@Valid @RequestBody CustomerRequest req) {
         return customerService.createCustomer(getUserId(), req);
     }
 
@@ -42,7 +52,7 @@ public class CustomerController {
     }
 
     @PutMapping("/{id}")
-    public Customer updateCustomer(@PathVariable Long id, @RequestBody CustomerRequest req) {
+    public Customer updateCustomer(@PathVariable Long id, @Valid @RequestBody CustomerRequest req) {
         return customerService.updateCustomer(getUserId(), id, req);
     }
 

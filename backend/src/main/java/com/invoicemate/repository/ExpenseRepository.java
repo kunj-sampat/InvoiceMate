@@ -1,6 +1,8 @@
 package com.invoicemate.repository;
 
 import com.invoicemate.model.Expense;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -24,10 +26,9 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
     double sumAmountByUserIdAndExpenseDateBetween(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
 
     @Query("SELECT e FROM Expense e WHERE e.userId = :userId AND " +
-           "(:category IS NULL OR :category = '' OR LOWER(e.category) = LOWER(:category)) AND " +
-           "(:search IS NULL OR :search = '' OR LOWER(e.title) LIKE LOWER(CONCAT('%', :search, '%')) OR LOWER(e.notes) LIKE LOWER(CONCAT('%', :search, '%'))) AND " +
-           "(:from IS NULL OR e.expenseDate >= :from) AND " +
-           "(:to IS NULL OR e.expenseDate <= :to) " +
+           "(:category = '' OR LOWER(e.category) = LOWER(:category)) AND " +
+           "(:search = '' OR LOWER(e.title) LIKE LOWER(CONCAT('%', :search, '%')) OR LOWER(COALESCE(e.notes, '')) LIKE LOWER(CONCAT('%', :search, '%'))) AND " +
+           "e.expenseDate >= :from AND e.expenseDate <= :to " +
            "ORDER BY e.expenseDate DESC, e.id DESC")
     List<Expense> searchAndFilter(
             @Param("userId") Long userId,
@@ -35,5 +36,19 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
             @Param("search") String search,
             @Param("from") LocalDate from,
             @Param("to") LocalDate to
+    );
+
+    @Query("SELECT e FROM Expense e WHERE e.userId = :userId AND " +
+           "(:category = '' OR LOWER(e.category) = LOWER(:category)) AND " +
+           "(:search = '' OR LOWER(e.title) LIKE LOWER(CONCAT('%', :search, '%')) OR LOWER(COALESCE(e.notes, '')) LIKE LOWER(CONCAT('%', :search, '%'))) AND " +
+           "e.expenseDate >= :fromDate AND e.expenseDate <= :toDate " +
+           "ORDER BY e.expenseDate DESC, e.id DESC")
+    Page<Expense> findPagedFiltered(
+            @Param("userId") Long userId,
+            @Param("category") String category,
+            @Param("search") String search,
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate,
+            Pageable pageable
     );
 }

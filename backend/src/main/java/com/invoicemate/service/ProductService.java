@@ -1,5 +1,6 @@
 package com.invoicemate.service;
 
+import com.invoicemate.dto.PagedResponse;
 import com.invoicemate.dto.ProductRequest;
 import com.invoicemate.dto.StockMovementDto;
 import com.invoicemate.exception.ResourceNotFoundException;
@@ -8,6 +9,8 @@ import com.invoicemate.model.Product;
 import com.invoicemate.model.StockMovement;
 import com.invoicemate.repository.ProductRepository;
 import com.invoicemate.repository.StockMovementRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +45,48 @@ public class ProductService {
 
     public List<Product> searchProducts(Long userId, String query) {
         return productRepository.findByUserIdAndNameContainingIgnoreCase(userId, query);
+    }
+
+    public PagedResponse<Product> getProductsPaged(Long userId, String search, String category, String stockFilter, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 100);
+        String q = search != null ? search.trim() : "";
+        String cat = (category != null && !category.isBlank()) ? category.trim().toUpperCase() : "ALL";
+        String sf = (stockFilter != null && !stockFilter.isBlank()) ? stockFilter.trim().toUpperCase() : "ALL";
+
+        Page<Product> paged = productRepository.findPagedFiltered(
+                userId, q, cat, sf, PageRequest.of(safePage, safeSize));
+
+        // Compute global catalog summary across all user items
+        List<Product> all = productRepository.findByUserId(userId);
+        int totalItems = all.size();
+        int prodCount = 0;
+        int servCount = 0;
+        long totalUnits = 0;
+        int lowStockCount = 0;
+        double totalStockValue = 0.0;
+        for (Product p : all) {
+            boolean isService = "SERVICE".equalsIgnoreCase(p.getCategory()) || !p.isTrackInventory();
+            if (isService) {
+                servCount++;
+            } else {
+                prodCount++;
+                totalUnits += p.getStockQuantity();
+                totalStockValue += p.getStockQuantity() * p.getPrice();
+                if (p.getStockQuantity() <= p.getLowStockThreshold()) {
+                    lowStockCount++;
+                }
+            }
+        }
+        Map<String, Object> summary = new java.util.LinkedHashMap<>();
+        summary.put("totalItems", totalItems);
+        summary.put("prodCount", prodCount);
+        summary.put("servCount", servCount);
+        summary.put("totalUnits", totalUnits);
+        summary.put("lowStockCount", lowStockCount);
+        summary.put("totalStockValue", totalStockValue);
+
+        return PagedResponse.of(paged, paged.getContent(), summary);
     }
 
     @Transactional

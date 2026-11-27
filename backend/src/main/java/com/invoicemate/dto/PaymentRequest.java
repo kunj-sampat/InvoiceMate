@@ -1,10 +1,17 @@
 package com.invoicemate.dto;
 
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+
 import java.time.LocalDate;
 
 public class PaymentRequest {
+    @NotNull(message = "Invoice ID is required")
     private Long invoiceId;
+
+    @Positive(message = "Payment amount must be positive")
     private double amount;
+
     private LocalDate paymentDate;
     private String paymentMethod;
     private String notes;

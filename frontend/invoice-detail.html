@@ -115,6 +115,9 @@
                         </a>
                         <button id="whatsapp-share-btn" class="btn btn-sm" style="background:#25d366; color:#ffffff; border:none; font-weight:600; display:inline-flex; align-items:center; gap:6px;">&#128172; WhatsApp</button>
                         <button id="whatsapp-remind-btn" class="btn btn-secondary btn-sm" style="color:#059669; border-color:#059669; font-weight:600; display:none; align-items:center; gap:6px;">&#128276; Send Reminder</button>
+                        <button id="convert-estimate-btn" class="btn btn-primary btn-sm" style="display:none; font-weight:600;">Convert to Invoice</button>
+                        <a href="#" id="view-converted-invoice-btn" class="btn btn-sm" style="display:none; background:#ecfdf5; color:#059669; border:1px solid #a7f3d0; font-weight:600;">View Converted Invoice</a>
+                        <button id="issue-credit-note-btn" class="btn btn-secondary btn-sm" style="display:none; color:#7c3aed; border-color:#c4b5fd; font-weight:600;">Issue Credit Note</button>
                         <a href="#" id="edit-invoice-btn" class="btn btn-secondary btn-sm">Edit</a>
                         <button id="duplicate-invoice-btn" class="btn btn-secondary btn-sm">Duplicate</button>
                         <button id="print-invoice-btn" class="btn btn-secondary btn-sm">Print</button>
@@ -156,12 +159,24 @@
                                     <span>Amount Paid</span>
                                     <span id="summary-paid" style="color: var(--color-success);">&#8377;0.00</span>
                                 </div>
+                                <div class="total-row" id="summary-credited-row" style="display:none;">
+                                    <span>Credit Notes / Refunds</span>
+                                    <span id="summary-credited" style="color: #7c3aed;">-&#8377;0.00</span>
+                                </div>
                                 <div class="total-row grand-total">
                                     <span>Remaining Balance</span>
                                     <span id="summary-remaining">&#8377;0.00</span>
                                 </div>
                             </div>
                             <button id="record-payment-btn" class="btn btn-primary" style="width: 100%; margin-top: 16px;">Record Payment</button>
+                        </div>
+
+                        <!-- Credit Notes & Refunds -->
+                        <div class="card" id="credit-notes-card" style="display:none;">
+                            <div class="card-header">
+                                <h3>Credit Notes &amp; Refunds</h3>
+                            </div>
+                            <div id="credit-notes-list"></div>
                         </div>
 
                         <!-- Payment History -->
@@ -239,6 +254,60 @@
                 <button id="save-payment-btn" class="btn btn-primary">Save Payment</button>
             </div>
         </div>
+    </div>
+
+    <!-- Issue Credit Note / Refund Modal -->
+    <div id="credit-note-modal" class="modal-overlay">
+        <div class="modal" style="max-width: 480px;">
+            <div class="modal-header">
+                <h3 class="modal-title">Issue Credit Note / Refund</h3>
+                <button class="modal-close" id="close-cn-modal">&times;</button>
+            </div>
+            <div class="form-group">
+                <label for="cn-amount">Credit / Refund Amount (&#8377;)</label>
+                <input type="number" id="cn-amount" min="0.01" step="0.01">
+                <small id="cn-max-hint" style="color:#64748b;display:block;margin-top:4px;"></small>
+            </div>
+            <div class="form-group">
+                <label for="cn-date">Issue Date</label>
+                <input type="date" id="cn-date">
+            </div>
+            <div class="form-group">
+                <label for="cn-reason">Reason</label>
+                <select id="cn-reason">
+                    <option value="Goods Returned">Goods Returned</option>
+                    <option value="Billing Correction">Billing Correction</option>
+                    <option value="Order Cancelled">Order Cancelled</option>
+                    <option value="Post-Sale Discount">Post-Sale Discount</option>
+                    <option value="Other">Other</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="cn-method">Refund Method</label>
+                <select id="cn-method">
+                    <option value="Credit Balance">Adjust Against Invoice Balance</option>
+                    <option value="Bank Transfer">Bank Transfer Refund</option>
+                    <option value="UPI">UPI Refund</option>
+                    <option value="Cash">Cash Refund</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:500;">
+                    <input type="checkbox" id="cn-restock">
+                    <span>Restock inventory items from this invoice</span>
+                </label>
+            </div>
+            <div class="form-group">
+                <label for="cn-notes">Notes</label>
+                <textarea id="cn-notes" rows="2" placeholder="Optional refund reference or remarks..."></textarea>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px;">
+                <button id="cancel-cn-btn" class="btn btn-secondary">Cancel</button>
+                <button id="save-cn-btn" class="btn btn-primary">Issue Credit Note</button>
+            </div>
+        </div>
+    </div>
+
     <div id="toast-container" class="toast-container"></div>
 
     <script src="js/api.js"></script>

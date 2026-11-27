@@ -43,6 +43,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Movement history modal
   document.getElementById('close-movement-modal')?.addEventListener('click', closeMovementModal);
+  document.getElementById('movement-modal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'movement-modal') closeMovementModal();
+  });
+  document.getElementById('restock-modal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'restock-modal') closeRestockModal();
+  });
 
   // Set default target date to 7 days from now
   const targetDateInput = document.getElementById('restock-target-date');
@@ -134,7 +140,7 @@ function renderRadarTable() {
 
   if (filtered.length === 0) {
     tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:48px 20px;color:var(--color-text-tertiary);">
-      ${activeTab === 'ATTENTION' ? '🎉 <strong>All Clear!</strong> No items are currently depleted or below reorder threshold.' : 'No inventory items match the current filter.'}
+      ${activeTab === 'ATTENTION' ? '<div style="display:flex;align-items:center;justify-content:center;gap:8px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg><strong style="color:#0f172a;">All inventory healthy!</strong> No items are currently depleted or below reorder threshold.</div>' : 'No inventory items match the current filter.'}
     </td></tr>`;
     return;
   }
@@ -193,8 +199,8 @@ function renderRadarTable() {
         <div style="display:flex;align-items:center;justify-content:center;gap:6px;">
           <button class="btn btn-sm btn-primary" onclick="openRestockModal(${p.id})" style="padding:4px 10px;font-size:12px;" title="1-Click Vendor Restock">⚡ Restock</button>
           <button class="btn btn-sm btn-secondary" onclick="quickIncrementStock(${p.id})" style="padding:4px 8px;font-size:12px;" title="Quick +5 units">+5 In</button>
-          <button class="btn btn-sm" onclick="openMovementHistory(${p.id})" style="padding:4px 8px;font-size:12px;background:#f1f5f9;color:#475569;border:1px solid #e2e8f0;" title="View Stock History">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <button type="button" class="btn btn-sm" onclick="openMovementHistory(${p.id})" style="padding:4px 8px;font-size:12px;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;" title="View Stock Movement Audit History">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           </button>
         </div>
       </td>
@@ -204,7 +210,7 @@ function renderRadarTable() {
 }
 
 function openRestockModal(productId) {
-  const p = allProducts.find(x => x.id === productId);
+  const p = allProducts.find(x => Number(x.id) === Number(productId));
   if (!p) return;
   activeRestockProduct = p;
   const modal = document.getElementById('restock-modal');
@@ -218,16 +224,33 @@ function openRestockModal(productId) {
   document.getElementById('modal-restock-current-stock').style.color = qty <= 0 ? '#dc2626' : (qty <= threshold ? '#d97706' : '#059669');
   document.getElementById('modal-restock-threshold').textContent = `${threshold} ${p.unit || 'pcs'}`;
   document.getElementById('restock-qty').value = suggestedReorder;
+  modal.classList.add('active');
   modal.classList.add('show');
+  modal.style.display = 'flex';
 }
 
 function closeRestockModal() {
-  document.getElementById('restock-modal')?.classList.remove('show');
+  const modal = document.getElementById('restock-modal');
+  if (modal) {
+    modal.classList.remove('active');
+    modal.classList.remove('show');
+    modal.style.display = 'none';
+  }
   activeRestockProduct = null;
 }
 
 async function quickIncrementStock(productId) {
   const p = allProducts.find(x => x.id === productId);
+  if (!p) return;
+  const oldQty = Number(p.stockQuantity || 0);
+  p.stockQuantity = oldQty + 5;
+  updateRadarMetrics();
+  renderRadarTable();
+
+  if (typeof _apiCache !== 'undefined' && _apiCache.invalidatePattern) {
+    _apiCache.invalidatePattern('/api/products');
+  }
+
   try {
     const updated = await apiRequest('PATCH', `/api/products/${productId}/stock`, {
       delta: 5,
@@ -235,15 +258,17 @@ async function quickIncrementStock(productId) {
       note: 'Quick +5 units from Low Stock Radar'
     });
     if (typeof showToast === 'function') showToast('Added +5 units to stock!', 'success');
-    // Update local cache & re-check low stock
-    if (p && updated) {
-      const newQty = updated.stockQuantity;
-      p.stockQuantity = newQty;
-      checkAndAlertLowStock(p, newQty);
+    if (updated) {
+      p.stockQuantity = updated.stockQuantity;
+      updateRadarMetrics();
+      renderRadarTable();
+      checkAndAlertLowStock(p, updated.stockQuantity);
     }
-    await loadRadarData();
   } catch (e) {
-    if (typeof showToast === 'function') showToast('Failed to increment stock', 'error');
+    p.stockQuantity = oldQty;
+    updateRadarMetrics();
+    renderRadarTable();
+    if (typeof showToast === 'function') showToast('Failed to increment stock: ' + (e.message || ''), 'error');
   }
 }
 
@@ -256,6 +281,17 @@ async function quickReceiveStock() {
   }
   const vendorName = document.getElementById('restock-vendor-name')?.value.trim();
   const poRef = `PO-${Math.floor(1000 + Math.random() * 9000)}`;
+
+  const oldQty = Number(activeRestockProduct.stockQuantity || 0);
+  activeRestockProduct.stockQuantity = oldQty + qty;
+  updateRadarMetrics();
+  renderRadarTable();
+  closeRestockModal();
+
+  if (typeof _apiCache !== 'undefined' && _apiCache.invalidatePattern) {
+    _apiCache.invalidatePattern('/api/products');
+  }
+
   try {
     const updated = await apiRequest('PATCH', `/api/products/${activeRestockProduct.id}/stock`, {
       delta: qty,
@@ -266,12 +302,15 @@ async function quickReceiveStock() {
     if (typeof showToast === 'function') showToast(`✓ Received +${qty} units of ${activeRestockProduct.name}! Stock updated.`, 'success');
     if (updated) {
       activeRestockProduct.stockQuantity = updated.stockQuantity;
+      updateRadarMetrics();
+      renderRadarTable();
       checkAndAlertLowStock(activeRestockProduct, updated.stockQuantity);
     }
-    closeRestockModal();
-    await loadRadarData();
   } catch (e) {
-    if (typeof showToast === 'function') showToast('Failed to update received stock', 'error');
+    activeRestockProduct.stockQuantity = oldQty;
+    updateRadarMetrics();
+    renderRadarTable();
+    if (typeof showToast === 'function') showToast('Failed to update received stock: ' + (e.message || ''), 'error');
   }
 }
 
@@ -305,7 +344,9 @@ function showLowStockAlertToast(itemName, qty, unit, waUrl) {
     animation:slideInRight 0.25s ease;
   `;
   toast.innerHTML = `
-    <div style="font-size:22px;line-height:1;">⚠️</div>
+    <div style="width:36px;height:36px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2.2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+    </div>
     <div style="flex:1;min-width:0;">
       <div style="font-weight:700;font-size:13.5px;color:#0f172a;">Low Stock: ${escapeHtml(itemName)}</div>
       <div style="font-size:12px;color:#64748b;margin-top:2px;">Only <strong style="color:#dc2626;">${qty} ${unit}</strong> remaining — below threshold.</div>
@@ -334,15 +375,41 @@ function showLowStockAlertToast(itemName, qty, unit, waUrl) {
 
 // ── Stock Movement History ────────────────────────────────────────────────────
 async function openMovementHistory(productId) {
-  const p = allProducts.find(x => x.id === productId);
+  const p = allProducts.find(x => Number(x.id) === Number(productId));
   const modal = document.getElementById('movement-modal');
   const title = document.getElementById('movement-modal-title');
   const timeline = document.getElementById('movement-timeline');
   if (!modal || !timeline) return;
 
   if (title) title.textContent = p ? `Movement History — ${p.name}` : 'Stock Movement History';
-  timeline.innerHTML = '<div style="text-align:center;padding:32px;color:#94a3b8;">Loading history...</div>';
+
+  // Populate modal meta bar
+  if (p) {
+    const qty = Number(p.stockQuantity || 0);
+    const threshold = Number(p.lowStockThreshold ?? 5);
+    const currEl = document.getElementById('modal-curr-stock-val');
+    const minEl = document.getElementById('modal-min-stock-val');
+    const pillEl = document.getElementById('modal-stock-status-pill');
+    if (currEl) currEl.textContent = `${qty} ${p.unit || 'pcs'}`;
+    if (minEl) minEl.textContent = `${threshold} ${p.unit || 'pcs'}`;
+    if (pillEl) {
+      if (qty <= 0) {
+        pillEl.className = 'badge badge-danger';
+        pillEl.textContent = 'Out of Stock';
+      } else if (qty <= threshold) {
+        pillEl.className = 'badge badge-warning';
+        pillEl.textContent = 'Low Stock';
+      } else {
+        pillEl.className = 'badge badge-success';
+        pillEl.textContent = 'Healthy';
+      }
+    }
+  }
+
+  timeline.innerHTML = '<div style="text-align:center;padding:32px;color:#94a3b8;">Loading audit history...</div>';
+  modal.classList.add('active');
   modal.classList.add('show');
+  modal.style.display = 'flex';
 
   try {
     const movements = await apiRequest('GET', `/api/products/${productId}/movements`);
@@ -353,49 +420,103 @@ async function openMovementHistory(productId) {
 }
 
 function closeMovementModal() {
-  document.getElementById('movement-modal')?.classList.remove('show');
+  const modal = document.getElementById('movement-modal');
+  if (modal) {
+    modal.classList.remove('active');
+    modal.classList.remove('show');
+    modal.style.display = 'none';
+  }
 }
 
 function renderMovementTimeline(container, movements) {
   if (!movements || movements.length === 0) {
-    container.innerHTML = `<div style="text-align:center;padding:40px 20px;color:#94a3b8;">
-      <div style="font-size:36px;margin-bottom:8px;">📋</div>
-      <div style="font-weight:600;font-size:14px;color:#64748b;">No movement history yet</div>
-      <div style="font-size:12px;margin-top:4px;">Stock changes will appear here once you start restocking or adjusting inventory.</div>
+    container.innerHTML = `<div style="text-align:center;padding:48px 20px;color:#94a3b8;">
+      <div style="width:48px;height:48px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;display:inline-flex;align-items:center;justify-content:center;margin-bottom:12px;">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+      </div>
+      <div style="font-weight:700;font-size:14px;color:#475569;">No Movement History Recorded</div>
+      <div style="font-size:12.5px;color:#94a3b8;margin-top:4px;max-width:320px;margin-left:auto;margin-right:auto;">Stock restocks, quick additions, and invoice deductions will appear here automatically.</div>
     </div>`;
     return;
   }
 
-  const reasonLabels = {
-    MANUAL_RESTOCK: { label: 'Manual Restock', color: '#059669', bg: '#ecfdf5', icon: '📦' },
-    QUICK_INCREMENT: { label: 'Quick Add', color: '#2563eb', bg: '#eff6ff', icon: '⚡' },
-    INVOICE_DEDUCT: { label: 'Invoice Deduction', color: '#dc2626', bg: '#fef2f2', icon: '🧾' },
-    ADJUSTMENT: { label: 'Adjustment', color: '#7c3aed', bg: '#f5f3ff', icon: '✏️' },
-    INITIAL_STOCK: { label: 'Initial Stock', color: '#0891b2', bg: '#ecfeff', icon: '🏁' },
+  const reasonMeta = {
+    MANUAL_RESTOCK: {
+      label: 'Manual Restock',
+      color: '#059669',
+      bg: '#ecfdf5',
+      border: '#a7f3d0',
+      iconSvg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>`
+    },
+    QUICK_INCREMENT: {
+      label: 'Quick Add',
+      color: '#0284c7',
+      bg: '#f0f9ff',
+      border: '#bae6fd',
+      iconSvg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>`
+    },
+    INVOICE_DEDUCT: {
+      label: 'Invoice Deduction',
+      color: '#dc2626',
+      bg: '#fef2f2',
+      border: '#fecaca',
+      iconSvg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="9" y1="15" x2="15" y2="15"></line></svg>`
+    },
+    ADJUSTMENT: {
+      label: 'Adjustment',
+      color: '#7c3aed',
+      bg: '#f5f3ff',
+      border: '#ddd6fe',
+      iconSvg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>`
+    },
+    INITIAL_STOCK: {
+      label: 'Initial Stock',
+      color: '#0891b2',
+      bg: '#ecfeff',
+      border: '#a5f3fc',
+      iconSvg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0891b2" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path><line x1="4" y1="22" x2="4" y2="15"></line></svg>`
+    }
   };
 
   container.innerHTML = movements.map(m => {
-    const meta = reasonLabels[m.reason] || { label: m.reason, color: '#475569', bg: '#f8fafc', icon: '📌' };
+    const meta = reasonMeta[m.reason] || {
+      label: m.reason || 'Movement',
+      color: '#475569',
+      bg: '#f8fafc',
+      border: '#e2e8f0',
+      iconSvg: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>`
+    };
     const isIn = m.delta >= 0;
     const deltaStr = isIn ? `+${m.delta}` : `${m.delta}`;
-    const when = m.createdAt ? timeAgo(m.createdAt) : '—';
-    const exact = m.createdAt ? new Date(m.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '';
-    const ref = m.reference ? `<span style="font-size:11px;background:#f1f5f9;padding:1px 6px;border-radius:4px;font-family:monospace;color:#475569;">${escapeHtml(m.reference)}</span>` : '';
+    const dt = m.createdAt ? new Date(m.createdAt) : null;
+    const when = dt && !isNaN(dt)
+      ? dt.toLocaleString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true
+        })
+      : '—';
+    const ref = m.reference ? `<span style="font-size:11px;background:#f1f5f9;border:1px solid #e2e8f0;padding:1px 6px;border-radius:4px;font-family:monospace;color:#475569;">${escapeHtml(m.reference)}</span>` : '';
     return `
-      <div style="display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #f1f5f9;">
-        <div style="flex-shrink:0;width:36px;height:36px;border-radius:50%;background:${meta.bg};display:flex;align-items:center;justify-content:center;font-size:16px;">${meta.icon}</div>
+      <div style="display:flex;gap:14px;padding:14px 0;border-bottom:1px solid #f1f5f9;align-items:flex-start;">
+        <div style="flex-shrink:0;width:38px;height:38px;border-radius:10px;background:${meta.bg};border:1px solid ${meta.border};display:flex;align-items:center;justify-content:center;box-shadow:0 1px 2px rgba(15,23,42,0.04);">
+          ${meta.iconSvg}
+        </div>
         <div style="flex:1;min-width:0;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <div style="display:flex;align-items:center;gap:6px;">
-              <span style="font-weight:700;font-size:14px;color:${isIn ? '#059669' : '#dc2626'};">${deltaStr} units</span>
-              <span style="font-size:11px;background:${meta.bg};color:${meta.color};padding:2px 7px;border-radius:999px;font-weight:600;">${meta.label}</span>
+            <div style="display:flex;align-items:center;gap:7px;">
+              <span style="font-weight:800;font-size:14px;color:${isIn ? '#059669' : '#dc2626'};">${deltaStr} units</span>
+              <span style="font-size:11px;background:${meta.bg};color:${meta.color};border:1px solid ${meta.border};padding:2px 8px;border-radius:999px;font-weight:700;">${meta.label}</span>
               ${ref}
             </div>
-            <span title="${exact}" style="font-size:11.5px;color:#94a3b8;cursor:default;">${when}</span>
+            <span style="font-size:12px;color:#64748b;font-weight:500;white-space:nowrap;">${when}</span>
           </div>
-          <div style="font-size:12px;color:#64748b;margin-top:3px;">
-            ${m.quantityBefore} → <strong style="color:#1e293b;">${m.quantityAfter}</strong> units
-            ${m.note ? `<span style="color:#94a3b8;"> · ${escapeHtml(m.note)}</span>` : ''}
+          <div style="font-size:12.5px;color:#64748b;margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span><span style="font-family:monospace;color:#475569;">${m.quantityBefore}</span> &rarr; <strong style="font-family:monospace;color:#0f172a;">${m.quantityAfter}</strong> units</span>
+            ${m.note ? `<span style="color:#cbd5e1;">&bull;</span><span style="color:#64748b;">${escapeHtml(m.note)}</span>` : ''}
           </div>
         </div>
       </div>

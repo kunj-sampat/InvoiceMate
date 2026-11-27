@@ -10,6 +10,7 @@ import java.util.List;
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
     List<Payment> findByUserId(Long userId);
     List<Payment> findByInvoiceId(Long invoiceId);
+    List<Payment> findByInvoiceIdIn(List<Long> invoiceIds);
     List<Payment> findByUserIdAndPaymentDateBetween(Long userId, LocalDate from, LocalDate to);
     
     @Query("SELECT COALESCE(SUM(p.amount), 0.0) FROM Payment p WHERE p.invoiceId = :invoiceId")

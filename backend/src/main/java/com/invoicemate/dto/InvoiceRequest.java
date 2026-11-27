@@ -1,22 +1,50 @@
 package com.invoicemate.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
+
 import java.time.LocalDate;
 import java.util.List;
 
 public class InvoiceRequest {
+    @NotNull(message = "Customer is required")
     private Long customerId;
+
     private LocalDate invoiceDate;
     private LocalDate dueDate;
+
+    @Valid
     private List<InvoiceItemRequest> items;
+
+    @DecimalMin(value = "0.0", message = "Discount percent cannot be negative")
+    @DecimalMax(value = "100.0", message = "Discount percent cannot exceed 100")
     private double discountPercent;
+
+    @DecimalMin(value = "0.0", message = "GST percent cannot be negative")
+    @DecimalMax(value = "100.0", message = "GST percent cannot exceed 100")
     private double gstPercent;
+
     private String template;
     private String notes;
+
+    @JsonProperty("isDraft")
+    @JsonAlias("draft")
     private boolean isDraft;
+
+    @JsonProperty("isEstimate")
+    @JsonAlias("estimate")
     private boolean isEstimate = false;
     private String businessName;
     private String upiId;
+
+    @PositiveOrZero(message = "Amount paid cannot be negative")
     private double amountPaid;
+
     private String invoiceNumber;
 
     public InvoiceRequest() {}

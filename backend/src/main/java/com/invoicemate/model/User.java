@@ -32,6 +32,9 @@ public class User {
     
     @Column(name = "next_estimate_number", nullable = false)
     private int nextEstimateNumber = 1;
+
+    @Column(name = "next_credit_note_number")
+    private Integer nextCreditNoteNumber = 1;
     
     private double defaultGst = 18.0;
     private int defaultPaymentTermsDays = 30;
@@ -91,6 +94,8 @@ public class User {
     public void setNextInvoiceNumber(int nextInvoiceNumber) { this.nextInvoiceNumber = nextInvoiceNumber; }
     public int getNextEstimateNumber() { return nextEstimateNumber; }
     public void setNextEstimateNumber(int nextEstimateNumber) { this.nextEstimateNumber = nextEstimateNumber; }
+    public int getNextCreditNoteNumber() { return nextCreditNoteNumber != null && nextCreditNoteNumber > 0 ? nextCreditNoteNumber : 1; }
+    public void setNextCreditNoteNumber(Integer nextCreditNoteNumber) { this.nextCreditNoteNumber = nextCreditNoteNumber; }
     public double getDefaultGst() { return defaultGst; }
     public void setDefaultGst(double defaultGst) { this.defaultGst = defaultGst; }
     public int getDefaultPaymentTermsDays() { return defaultPaymentTermsDays; }

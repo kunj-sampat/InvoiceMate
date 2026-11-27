@@ -5,7 +5,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "invoices")
+@Table(name = "invoices", indexes = {
+    @Index(name = "idx_invoice_user_created",  columnList = "userId, createdAt DESC"),
+    @Index(name = "idx_invoice_user_status",   columnList = "userId, status"),
+    @Index(name = "idx_invoice_user_customer", columnList = "userId, customerId"),
+    @Index(name = "idx_invoice_share_token",   columnList = "shareToken"),
+    @Index(name = "idx_invoice_due_date",      columnList = "dueDate")
+})
 public class Invoice {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -33,6 +39,15 @@ public class Invoice {
     private double gstAmount;
     private double grandTotal;
     private double amountPaid;
+
+    @Column(name = "credited_amount")
+    private Double creditedAmount = 0.0;
+
+    @Column(name = "converted_from_estimate_id")
+    private Long convertedFromEstimateId;
+
+    @Column(name = "converted_invoice_id")
+    private Long convertedInvoiceId;
     
     private String status = "DRAFT"; // DRAFT, PENDING, PAID, PARTIALLY_PAID, OVERDUE
     private String template = "modern";
@@ -94,6 +109,12 @@ public class Invoice {
     public void setGrandTotal(double grandTotal) { this.grandTotal = grandTotal; }
     public double getAmountPaid() { return amountPaid; }
     public void setAmountPaid(double amountPaid) { this.amountPaid = amountPaid; }
+    public double getCreditedAmount() { return creditedAmount != null ? creditedAmount : 0.0; }
+    public void setCreditedAmount(Double creditedAmount) { this.creditedAmount = creditedAmount != null ? creditedAmount : 0.0; }
+    public Long getConvertedFromEstimateId() { return convertedFromEstimateId; }
+    public void setConvertedFromEstimateId(Long convertedFromEstimateId) { this.convertedFromEstimateId = convertedFromEstimateId; }
+    public Long getConvertedInvoiceId() { return convertedInvoiceId; }
+    public void setConvertedInvoiceId(Long convertedInvoiceId) { this.convertedInvoiceId = convertedInvoiceId; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public String getTemplate() { return template; }
@@ -114,7 +135,8 @@ public class Invoice {
     public String getShareToken() { return shareToken; }
     public void setShareToken(String shareToken) { this.shareToken = shareToken; }
 
-    @OneToMany(fetch = FetchType.EAGER)
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @OneToMany(fetch = FetchType.LAZY)
     @JoinColumn(name = "invoiceId", insertable = false, updatable = false)
     private java.util.List<Payment> payments;
 

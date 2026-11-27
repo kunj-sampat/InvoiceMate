@@ -52,7 +52,8 @@ public class DashboardService {
 
         for (Invoice i : all) {
             if (!i.isEstimate() && !i.isDraft()) {
-                totalRevenue += i.getGrandTotal();
+                double netTotal = Math.max(0.0, i.getGrandTotal() - i.getCreditedAmount());
+                totalRevenue += netTotal;
                 totalPaid += i.getAmountPaid();
                 totalInvoices++;
 
@@ -97,8 +98,8 @@ public class DashboardService {
         p.setLabel("Current");
         p.setRevenue(invoiceRepository.sumGrandTotalByUserId(userId));
         p.setPaid(invoiceRepository.sumAmountPaidByUserId(userId));
-        p.setOutstanding(p.getRevenue() - p.getPaid());
-        p.setInvoiceCount(invoiceRepository.countByUserId(userId));
+        p.setOutstanding(Math.max(0.0, p.getRevenue() - p.getPaid()));
+        p.setInvoiceCount(invoiceRepository.countByUserIdAndIsEstimateFalse(userId));
         data.add(p);
         return data;
     }

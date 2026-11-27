@@ -2,6 +2,8 @@
 
 let currentExpenses = [];
 let currentProfitData = null;
+let currentExpPage = 0;
+let expPageSize = 10;
 
 document.addEventListener('DOMContentLoaded', () => {
   initExpensesPage();
@@ -34,13 +36,18 @@ function setupEventListeners() {
     searchInput.addEventListener('input', () => {
       clearTimeout(debounce);
       debounce = setTimeout(() => {
+        currentExpPage = 0;
         loadExpenses();
       }, 300);
     });
   }
 
-  document.getElementById('expense-category-filter')?.addEventListener('change', loadExpenses);
+  document.getElementById('expense-category-filter')?.addEventListener('change', () => {
+    currentExpPage = 0;
+    loadExpenses();
+  });
   document.getElementById('apply-expense-filters')?.addEventListener('click', () => {
+    currentExpPage = 0;
     loadExpenses();
     const from = document.getElementById('expense-from')?.value;
     const to = document.getElementById('expense-to')?.value;
@@ -52,6 +59,7 @@ function setupEventListeners() {
     if (document.getElementById('expense-category-filter')) document.getElementById('expense-category-filter').value = '';
     if (document.getElementById('expense-from')) document.getElementById('expense-from').value = '';
     if (document.getElementById('expense-to')) document.getElementById('expense-to').value = '';
+    currentExpPage = 0;
     loadExpenses();
     loadProfitSummary();
   });
@@ -107,7 +115,10 @@ async function loadExpenses() {
   const from = document.getElementById('expense-from')?.value || '';
   const to = document.getElementById('expense-to')?.value || '';
 
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({
+    page: String(currentExpPage),
+    size: String(expPageSize)
+  });
   if (search) params.append('search', search);
   if (category) params.append('category', category);
   if (from) params.append('from', from);
@@ -130,12 +141,13 @@ async function loadExpenses() {
   }
 
   try {
-    const data = await apiRequest('GET', `/api/expenses?${params.toString()}`);
-    currentExpenses = data || [];
+    const paged = await apiRequest('GET', `/api/expenses/paged?${params.toString()}`);
+    currentExpenses = paged?.content || [];
 
     const summaryEl = document.getElementById('expense-table-summary');
+    const totalCount = paged?.totalElements ?? currentExpenses.length;
     if (summaryEl) {
-      summaryEl.textContent = `${currentExpenses.length} expense${currentExpenses.length !== 1 ? 's' : ''} listed`;
+      summaryEl.textContent = `${totalCount} expense${totalCount !== 1 ? 's' : ''} listed`;
     }
 
     if (!tbody) return;
@@ -151,6 +163,7 @@ async function loadExpenses() {
           </td>
         </tr>
       `;
+      if (typeof renderPaginationBar === 'function') renderPaginationBar('expenses-pagination', paged);
       return;
     }
 
@@ -191,6 +204,15 @@ async function loadExpenses() {
       `;
       tbody.appendChild(tr);
     });
+
+    if (typeof renderPaginationBar === 'function') {
+      renderPaginationBar(
+        'expenses-pagination',
+        paged,
+        (nextPage) => { currentExpPage = nextPage; loadExpenses(); },
+        (newSize) => { expPageSize = newSize; currentExpPage = 0; loadExpenses(); }
+      );
+    }
 
   } catch (error) {
     if (typeof showToast === 'function') showToast('Failed to load expenses', 'error');

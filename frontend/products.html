@@ -201,6 +201,7 @@
                             </tbody>
                         </table>
                     </div>
+                    <div id="products-pagination"></div>
                 </div>
 
             </div>
@@ -306,7 +307,10 @@
         <div class="modal" style="max-width: 500px; width: 95%;">
             <div class="modal-header">
                 <div>
-                    <h3 class="modal-title">🏷️ Product Barcode</h3>
+                    <h3 class="modal-title" style="display:flex;align-items:center;gap:7px;">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
+                        <span>Product Barcode</span>
+                    </h3>
                     <p style="font-size: 12px; color: #64748b; margin-top: 2px;" id="barcode-modal-prod-title">Product Name</p>
                 </div>
                 <button class="modal-close" id="close-barcode-modal" onclick="closeBarcodeModal()">&times;</button>

@@ -4,6 +4,7 @@ import com.invoicemate.dto.InvoiceResponse;
 import com.invoicemate.dto.RecurringInvoiceRequest;
 import com.invoicemate.dto.RecurringInvoiceResponse;
 import com.invoicemate.service.RecurringInvoiceService;
+import jakarta.validation.Valid;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
@@ -34,7 +35,7 @@ public class RecurringInvoiceController {
     }
 
     @PostMapping
-    public RecurringInvoiceResponse createRecurringInvoice(@RequestBody RecurringInvoiceRequest req) {
+    public RecurringInvoiceResponse createRecurringInvoice(@Valid @RequestBody RecurringInvoiceRequest req) {
         return recurringService.createRecurringInvoice(getUserId(), req);
     }
 

@@ -60,4 +60,6 @@ public class CustomerResponse {
     public void setTotalPaid(double totalPaid) { this.totalPaid = totalPaid; }
     public double getOutstanding() { return outstanding; }
     public void setOutstanding(double outstanding) { this.outstanding = outstanding; }
+    public double getTotalOutstanding() { return outstanding; }
+    public void setTotalOutstanding(double totalOutstanding) { this.outstanding = totalOutstanding; }
 }

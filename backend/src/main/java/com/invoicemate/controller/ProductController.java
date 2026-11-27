@@ -1,9 +1,11 @@
 package com.invoicemate.controller;
 
+import com.invoicemate.dto.PagedResponse;
 import com.invoicemate.dto.ProductRequest;
 import com.invoicemate.dto.StockMovementDto;
 import com.invoicemate.model.Product;
 import com.invoicemate.service.ProductService;
+import jakarta.validation.Valid;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
@@ -32,23 +34,33 @@ public class ProductController {
         return productService.getProducts(getUserId());
     }
 
+    @GetMapping("/paged")
+    public PagedResponse<Product> getProductsPaged(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false, defaultValue = "ALL") String category,
+            @RequestParam(required = false, defaultValue = "ALL") String stockFilter,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "12") int size) {
+        return productService.getProductsPaged(getUserId(), search, category, stockFilter, page, size);
+    }
+
     @GetMapping("/{id}")
     public Product getProduct(@PathVariable Long id) {
         return productService.getProduct(getUserId(), id);
     }
 
     @PostMapping("/bulk")
-    public List<Product> bulkCreateProducts(@RequestBody List<ProductRequest> requests) {
+    public List<Product> bulkCreateProducts(@Valid @RequestBody List<@Valid ProductRequest> requests) {
         return productService.bulkUpsertProducts(getUserId(), requests);
     }
 
     @PostMapping
-    public Product createProduct(@RequestBody ProductRequest req) {
+    public Product createProduct(@Valid @RequestBody ProductRequest req) {
         return productService.createProduct(getUserId(), req);
     }
 
     @PutMapping("/{id}")
-    public Product updateProduct(@PathVariable Long id, @RequestBody ProductRequest req) {
+    public Product updateProduct(@PathVariable Long id, @Valid @RequestBody ProductRequest req) {
         return productService.updateProduct(getUserId(), id, req);
     }
 

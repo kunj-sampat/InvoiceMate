@@ -172,6 +172,7 @@
                 <div class="report-nav-tabs">
                     <button class="report-tab-btn active" id="tab-btn-gst">GST Tax Summary &amp; CA Filing Prep</button>
                     <button class="report-tab-btn" id="tab-btn-sales">Sales Overview &amp; Analytics</button>
+                    <button class="report-tab-btn" id="tab-btn-aging">AR Aging &amp; Receivables</button>
                     <button class="report-tab-btn" id="tab-btn-export">📦 Workspace Data Backups</button>
                 </div>
 
@@ -431,7 +432,73 @@
                 </div>
 
                 <!-- ==========================================
-                     TAB 3: WORKSPACE DATA BACKUPS
+                     TAB 3: AR AGING & RECEIVABLES
+                     ========================================== -->
+                <div id="tab-content-aging" style="display: none;">
+
+                    <!-- Summary Buckets -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; margin-bottom: 24px;" id="aging-buckets">
+                        <div class="summary-card" style="border-top: 3px solid #22c55e;">
+                            <div class="label">Not Yet Due</div>
+                            <div class="value" id="aging-current">₹0.00</div>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 4px;" id="aging-current-count">0 invoices</div>
+                        </div>
+                        <div class="summary-card" style="border-top: 3px solid #eab308;">
+                            <div class="label">1–30 Days</div>
+                            <div class="value" id="aging-0-30">₹0.00</div>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 4px;" id="aging-0-30-count">0 invoices</div>
+                        </div>
+                        <div class="summary-card" style="border-top: 3px solid #f97316;">
+                            <div class="label">31–60 Days</div>
+                            <div class="value" id="aging-31-60">₹0.00</div>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 4px;" id="aging-31-60-count">0 invoices</div>
+                        </div>
+                        <div class="summary-card" style="border-top: 3px solid #ef4444;">
+                            <div class="label">61–90 Days</div>
+                            <div class="value" id="aging-61-90">₹0.00</div>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 4px;" id="aging-61-90-count">0 invoices</div>
+                        </div>
+                        <div class="summary-card" style="border-top: 3px solid #7f1d1d;">
+                            <div class="label">90+ Days</div>
+                            <div class="value" id="aging-90plus" style="color: #dc2626;">₹0.00</div>
+                            <div style="font-size: 11px; color: #64748b; margin-top: 4px;" id="aging-90plus-count">0 invoices</div>
+                        </div>
+                    </div>
+
+                    <!-- Aging Table -->
+                    <div class="card" style="padding: 0; overflow: hidden;">
+                        <div style="padding: 18px 24px; border-bottom: 1px solid var(--color-border); display: flex; align-items: center; justify-content: space-between;">
+                            <div>
+                                <h3 style="margin: 0; font-size: 15px; font-weight: 700;">Outstanding Receivables — Aging Detail</h3>
+                                <p style="margin: 4px 0 0; font-size: 12.5px; color: #64748b;">All unpaid &amp; partially-paid invoices sorted by days overdue</p>
+                            </div>
+                            <button class="btn btn-secondary" onclick="loadArAging(true)" style="display:flex;align-items:center;gap:6px;font-size:13px;">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                                Refresh
+                            </button>
+                        </div>
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Invoice #</th>
+                                        <th>Customer</th>
+                                        <th>Due Date</th>
+                                        <th style="text-align: center;">Days Overdue</th>
+                                        <th style="text-align: center;">Bucket</th>
+                                        <th style="text-align: right;">Outstanding</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="aging-table-body">
+                                    <tr><td colspan="6" style="text-align:center;color:#64748b;padding:32px;">Loading aging data…</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ==========================================
+                     TAB 4: WORKSPACE DATA BACKUPS
                      ========================================== -->
                 <div id="tab-content-export" style="display: none;">
                     <div class="card" style="margin-bottom: 24px;">

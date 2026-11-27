@@ -39,6 +39,11 @@ public class ReportController {
         return reportService.getTopCustomers(getUserId(), from, to);
     }
 
+    @GetMapping("/aging")
+    public com.invoicemate.dto.ArAgingResponse getArAging() {
+        return reportService.getArAging(getUserId());
+    }
+
     @GetMapping("/gst-quarterly")
     public com.invoicemate.dto.GstQuarterlyResponse getGstQuarterly(
             @RequestParam(required = false) String periodType,

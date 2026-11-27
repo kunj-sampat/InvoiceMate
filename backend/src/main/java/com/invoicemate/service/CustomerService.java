@@ -2,34 +2,83 @@ package com.invoicemate.service;
 
 import com.invoicemate.dto.CustomerRequest;
 import com.invoicemate.dto.CustomerResponse;
+import com.invoicemate.dto.PagedResponse;
 import com.invoicemate.exception.ResourceNotFoundException;
 import com.invoicemate.exception.UnauthorizedException;
 import com.invoicemate.model.Customer;
 import com.invoicemate.model.Invoice;
+import com.invoicemate.model.Payment;
 import com.invoicemate.repository.CustomerRepository;
 import com.invoicemate.repository.InvoiceRepository;
+import com.invoicemate.repository.PaymentRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class CustomerService {
     
     private final CustomerRepository customerRepository;
     private final InvoiceRepository invoiceRepository;
+    private final PaymentRepository paymentRepository;
 
-    public CustomerService(CustomerRepository customerRepository, InvoiceRepository invoiceRepository) {
+    public CustomerService(CustomerRepository customerRepository,
+                           InvoiceRepository invoiceRepository,
+                           PaymentRepository paymentRepository) {
         this.customerRepository = customerRepository;
         this.invoiceRepository = invoiceRepository;
+        this.paymentRepository = paymentRepository;
     }
 
-    public List<Customer> getCustomers(Long userId) {
-        return customerRepository.findByUserId(userId);
+    public List<CustomerResponse> getCustomers(Long userId) {
+        List<Customer> customers = customerRepository.findByUserId(userId);
+        return mapToResponses(userId, customers);
     }
 
-    public List<Customer> searchCustomers(Long userId, String query) {
-        return customerRepository.findByUserIdAndNameContainingIgnoreCase(userId, query);
+    public List<CustomerResponse> searchCustomers(Long userId, String query) {
+        List<Customer> customers = customerRepository.findByUserIdAndNameContainingIgnoreCase(userId, query);
+        return mapToResponses(userId, customers);
+    }
+
+    public PagedResponse<CustomerResponse> getCustomersPaged(Long userId, String search, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 100);
+        String q = search != null ? search.trim() : "";
+        Page<Customer> paged = customerRepository.findPagedFiltered(userId, q, PageRequest.of(safePage, safeSize));
+        List<CustomerResponse> mapped = mapToResponses(userId, paged.getContent());
+        return PagedResponse.of(paged, mapped);
+    }
+
+    private List<CustomerResponse> mapToResponses(Long userId, List<Customer> customers) {
+        List<Invoice> allUserInvoices = invoiceRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        Map<Long, List<Invoice>> invsByCust = allUserInvoices.stream()
+            .filter(i -> i.getCustomerId() != null)
+            .collect(Collectors.groupingBy(Invoice::getCustomerId));
+
+        return customers.stream().map(c -> {
+            CustomerResponse res = new CustomerResponse(c);
+            List<Invoice> invoices = invsByCust.getOrDefault(c.getId(), Collections.emptyList());
+            int count = 0;
+            double billed = 0, paid = 0;
+            for (Invoice i : invoices) {
+                if (!i.isEstimate() && !i.isDraft()) {
+                    count++;
+                    billed += Math.max(0.0, i.getGrandTotal() - i.getCreditedAmount());
+                    paid += i.getAmountPaid();
+                }
+            }
+            res.setInvoiceCount(count);
+            res.setTotalBilled(billed);
+            res.setTotalPaid(paid);
+            res.setOutstanding(Math.max(0.0, billed - paid));
+            return res;
+        }).collect(Collectors.toList());
     }
 
     public CustomerResponse getCustomerDetail(Long userId, Long customerId) {
@@ -97,6 +146,13 @@ public class CustomerService {
             customerId, userId, from, to
         );
         
+        // Batch-load all payments for these invoices in 1 query (avoids LAZY/N+1 issues)
+        List<Long> invoiceIds = invoices.stream().map(Invoice::getId).collect(Collectors.toList());
+        Map<Long, List<Payment>> paymentsByInvoice = invoiceIds.isEmpty()
+            ? Collections.emptyMap()
+            : paymentRepository.findByInvoiceIdIn(invoiceIds).stream()
+                .collect(Collectors.groupingBy(Payment::getInvoiceId));
+
         // Build entries list
         List<com.invoicemate.dto.StatementEntryDto> entries = new java.util.ArrayList<>();
         double runningBalance = 0.0;
@@ -118,24 +174,23 @@ public class CustomerService {
             ));
             
             // Add payments for this invoice
-            if (inv.getPayments() != null) {
-                for (com.invoicemate.model.Payment payment : inv.getPayments()) {
-                    if (payment.getPaymentDate() != null &&
-                        !payment.getPaymentDate().isBefore(from) &&
-                        !payment.getPaymentDate().isAfter(to)) {
-                        double paidAmt = payment.getAmount();
-                        runningBalance -= paidAmt;
-                        totalPaid += paidAmt;
-                        entries.add(new com.invoicemate.dto.StatementEntryDto(
-                            payment.getPaymentDate(),
-                            "PAYMENT",
-                            payment.getPaymentMethod() != null ? payment.getPaymentMethod() : "Payment",
-                            "Payment for " + inv.getInvoiceNumber(),
-                            null,
-                            paidAmt,
-                            runningBalance
-                        ));
-                    }
+            List<Payment> invPayments = paymentsByInvoice.getOrDefault(inv.getId(), Collections.emptyList());
+            for (Payment payment : invPayments) {
+                if (payment.getPaymentDate() != null &&
+                    !payment.getPaymentDate().isBefore(from) &&
+                    !payment.getPaymentDate().isAfter(to)) {
+                    double paidAmt = payment.getAmount();
+                    runningBalance -= paidAmt;
+                    totalPaid += paidAmt;
+                    entries.add(new com.invoicemate.dto.StatementEntryDto(
+                        payment.getPaymentDate(),
+                        "PAYMENT",
+                        payment.getPaymentMethod() != null ? payment.getPaymentMethod() : "Payment",
+                        "Payment for " + inv.getInvoiceNumber(),
+                        null,
+                        paidAmt,
+                        runningBalance
+                    ));
                 }
             }
         }

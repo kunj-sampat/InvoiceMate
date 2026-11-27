@@ -1,17 +1,33 @@
 package com.invoicemate.dto;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotNull;
+
 import java.time.LocalDate;
 import java.util.List;
 
 public class RecurringInvoiceRequest {
+    @NotNull(message = "Customer is required")
     private Long customerId;
+
     private String profileName;
     private String frequency = "MONTHLY"; // WEEKLY, MONTHLY, QUARTERLY, YEARLY
     private LocalDate startDate;
     private String template = "modern";
+
+    @DecimalMin(value = "0.0", message = "Discount percent cannot be negative")
+    @DecimalMax(value = "100.0", message = "Discount percent cannot exceed 100")
     private double discountPercent = 0.0;
+
+    @DecimalMin(value = "0.0", message = "GST percent cannot be negative")
+    @DecimalMax(value = "100.0", message = "GST percent cannot exceed 100")
     private double gstPercent = 18.0;
+
     private String notes;
+
+    @Valid
     private List<InvoiceItemRequest> items;
 
     public RecurringInvoiceRequest() {}

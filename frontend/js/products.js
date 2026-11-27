@@ -1,4 +1,4 @@
-// js/products.js — Product & Service Catalog with Inventory Tracking
+﻿// js/products.js — Product & Service Catalog with Inventory Tracking
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -13,6 +13,9 @@ function escapeHtml(str) {
 let debounceTimer;
 let editingProductId = null;
 let allProducts = [];
+let currentProdPage = 0;
+let prodPageSize = 12;
+let lastProductsPaged = null;
 
 document.addEventListener('DOMContentLoaded', () => {
   loadProducts();
@@ -21,12 +24,12 @@ document.addEventListener('DOMContentLoaded', () => {
   if (searchInput) {
     searchInput.addEventListener('input', () => {
       clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(renderFilteredProducts, 200);
+      debounceTimer = setTimeout(() => { currentProdPage = 0; loadProducts(); }, 250);
     });
   }
 
-  document.getElementById('filter-category')?.addEventListener('change', renderFilteredProducts);
-  document.getElementById('filter-stock')?.addEventListener('change', renderFilteredProducts);
+  document.getElementById('filter-category')?.addEventListener('change', () => { currentProdPage = 0; loadProducts(); });
+  document.getElementById('filter-stock')?.addEventListener('change', () => { currentProdPage = 0; loadProducts(); });
 
   document.getElementById('add-product-btn')?.addEventListener('click', () => openProductModal(null));
   setupCsvAndBarcodeListeners();
@@ -54,14 +57,32 @@ function toggleInventoryFields() {
 
 async function loadProducts() {
   try {
-    const data = await apiRequest('GET', '/api/products');
-    allProducts = Array.isArray(data) ? data : [];
+    const q = (document.getElementById('product-search')?.value || '').trim();
+    const category = document.getElementById('filter-category')?.value || 'ALL';
+    const stockFilter = document.getElementById('filter-stock')?.value || 'ALL';
+    const params = new URLSearchParams({ category, stockFilter, page: String(currentProdPage), size: String(prodPageSize) });
+    if (q) params.append('search', q);
+    const paged = await apiRequest('GET', `/api/products/paged?${params.toString()}`);
+    lastProductsPaged = paged;
+    allProducts = Array.isArray(paged?.content) ? paged.content : [];
     window.allProducts = allProducts;
-    updateCatalogSummary(allProducts);
+    if (paged?.summary) updateCatalogSummaryFromServer(paged.summary);
+    else updateCatalogSummary(allProducts);
     renderFilteredProducts();
   } catch (error) {
     if (typeof showToast === 'function') showToast('Failed to load catalog', 'error');
   }
+}
+
+function updateCatalogSummaryFromServer(summary) {
+  const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  const lowStockCount = Number(summary.lowStockCount || 0);
+  setEl('cat-total-items', summary.totalItems ?? 0);
+  setEl('cat-split-sub', `${summary.prodCount ?? 0} Products • ${summary.servCount ?? 0} Services`);
+  setEl('cat-total-units', Number(summary.totalUnits || 0).toLocaleString('en-IN'));
+  setEl('cat-low-stock', lowStockCount);
+  setEl('cat-low-sub', lowStockCount > 0 ? `${lowStockCount} item(s) need attention` : 'All stock healthy');
+  setEl('cat-stock-value', formatCurrency(summary.totalStockValue || 0));
 }
 
 function updateCatalogSummary(items) {
@@ -102,44 +123,17 @@ function updateCatalogSummary(items) {
 function renderFilteredProducts() {
   const tbody = document.getElementById('products-body');
   if (!tbody) return;
-
-  const q = (document.getElementById('product-search')?.value || '').toLowerCase().trim();
-  const catFilter = document.getElementById('filter-category')?.value || 'ALL';
-  const stockFilter = document.getElementById('filter-stock')?.value || 'ALL';
-
-  const filtered = allProducts.filter(p => {
-    const isService = (p.category || 'PRODUCT') === 'SERVICE' || p.trackInventory === false;
-    const qty = Number(p.stockQuantity || 0);
-    const threshold = Number(p.lowStockThreshold ?? 5);
-
-    if (q) {
-      const hay = `${p.name || ''} ${p.sku || ''} ${p.description || ''}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-
-    if (catFilter === 'PRODUCT' && isService) return false;
-    if (catFilter === 'SERVICE' && !isService) return false;
-
-    if (stockFilter !== 'ALL') {
-      if (isService) return false;
-      if (stockFilter === 'OUT_OF_STOCK' && qty > 0) return false;
-      if (stockFilter === 'LOW_STOCK' && (qty === 0 || qty > threshold)) return false;
-      if (stockFilter === 'IN_STOCK' && qty <= threshold) return false;
-    }
-
-    return true;
-  });
-
+  const filtered = allProducts;
   tbody.innerHTML = '';
-
   if (filtered.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="7" style="text-align:center; padding: 48px 20px; color: var(--color-text-tertiary);">
+        <td colspan="8" style="text-align:center; padding: 48px 20px; color: var(--color-text-tertiary);">
           No catalog items match your filter. Click <strong>+ Add Item</strong> to add products or services.
         </td>
       </tr>
     `;
+    if (lastProductsPaged && typeof renderPaginationBar === 'function') renderPaginationBar('products-pagination', lastProductsPaged);
     return;
   }
 
@@ -164,9 +158,9 @@ function renderFilteredProducts() {
 
       stockCell = `
         <div class="stock-control">
-          <button class="stock-btn" onclick="quickAdjustStock(${p.id}, -1)" title="Decrease stock">&minus;</button>
-          <span style="min-width: 52px; text-align: center; font-weight: 700;">${qty} <small style="font-weight:500;color:var(--color-text-tertiary);">${unit}</small></span>
-          <button class="stock-btn" onclick="quickAdjustStock(${p.id}, 1)" title="Increase stock">+</button>
+          <button type="button" class="stock-btn stock-btn-minus" onclick="quickAdjustStock(${p.id}, -1)" title="Decrease stock">&minus;</button>
+          <span class="stock-qty-val" style="min-width: 52px; text-align: center; font-weight: 700;">${qty} <small style="font-weight:500;color:var(--color-text-tertiary);">${unit}</small></span>
+          <button type="button" class="stock-btn stock-btn-plus" onclick="quickAdjustStock(${p.id}, 1)" title="Increase stock">+</button>
         </div>
       `;
 
@@ -196,7 +190,10 @@ function renderFilteredProducts() {
       <td>${stockValueCell}</td>
       <td>
         <div style="display:flex;gap:5px;justify-content:flex-end;white-space:nowrap;">
-          <button class="btn btn-sm btn-secondary" onclick="openBarcodeModalById(${p.id})" title="Print Shelf Label & Barcode" style="padding: 3px 8px; font-size: 11.5px;">🏷️ Barcode</button>
+          <button class="btn btn-sm btn-secondary" onclick="openBarcodeModalById(${p.id})" title="Print Shelf Label & Barcode" style="padding: 4px 8px; font-size: 11.5px; display:inline-flex; align-items:center; gap:4px;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
+            <span>Barcode</span>
+          </button>
           <button class="btn btn-sm btn-secondary" onclick="editProduct(${p.id})" title="Edit Details" style="padding: 3px 8px; font-size: 11.5px;">Edit</button>
           <button class="btn btn-sm btn-danger" onclick="deleteProduct(${p.id})" title="Delete" style="padding: 3px 7px; font-size: 11.5px;">&times;</button>
         </div>
@@ -204,14 +201,52 @@ function renderFilteredProducts() {
     `;
     tbody.appendChild(tr);
   });
+  if (lastProductsPaged && typeof renderPaginationBar === 'function') {
+    renderPaginationBar(
+      'products-pagination',
+      lastProductsPaged,
+      (nextPage) => { currentProdPage = nextPage; loadProducts(); },
+      (newSize) => { prodPageSize = newSize; currentProdPage = 0; loadProducts(); }
+    );
+  }
 }
 
 async function quickAdjustStock(id, delta) {
+  const p = allProducts.find(x => Number(x.id) === Number(id));
+  if (!p) return;
+  const oldQty = Number(p.stockQuantity || 0);
+  const newQty = Math.max(0, oldQty + delta);
+
+  // 1. Optimistic UI update — instant visual change
+  p.stockQuantity = newQty;
+  updateCatalogSummary(allProducts);
+  renderFilteredProducts();
+
+  // 2. Clear API cache
+  if (typeof _apiCache !== 'undefined' && _apiCache.invalidatePattern) {
+    _apiCache.invalidatePattern('/api/products');
+  }
+
+  // 3. Send update to backend
   try {
-    await apiRequest('PATCH', `/api/products/${id}/stock`, { delta });
-    await loadProducts();
+    const updated = await apiRequest('PATCH', `/api/products/${id}/stock`, {
+      delta,
+      reason: delta >= 0 ? 'QUICK_INCREMENT' : 'ADJUSTMENT',
+      note: delta >= 0 ? 'Stock adjusted (+1) via catalog' : 'Stock adjusted (-1) via catalog'
+    });
+    if (updated && updated.stockQuantity !== undefined) {
+      p.stockQuantity = updated.stockQuantity;
+      updateCatalogSummary(allProducts);
+      renderFilteredProducts();
+    }
   } catch (e) {
-    if (typeof showToast === 'function') showToast('Failed to update stock', 'error');
+    // Revert on failure
+    p.stockQuantity = oldQty;
+    updateCatalogSummary(allProducts);
+    renderFilteredProducts();
+    if (typeof showToast === 'function') {
+      showToast('Failed to update stock: ' + (e.message || 'Server error'), 'error');
+    }
   }
 }
 

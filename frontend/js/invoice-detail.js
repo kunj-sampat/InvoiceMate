@@ -20,32 +20,68 @@ async function loadInvoice(id) {
     if (!data) return;
     currentInvoice = data;
 
-    document.title = `Invoice #${data.invoiceNumber} | InvoiceMate`;
+    document.title = `${data.estimate ? 'Estimate' : 'Invoice'} #${data.invoiceNumber} | InvoiceMate`;
+    const pageTitleEl = document.getElementById('page-title');
+    if (pageTitleEl) pageTitleEl.textContent = `${data.estimate ? 'Estimate' : 'Invoice'} #${data.invoiceNumber}`;
     renderInvoice(data);
-    
-    // Update summary panel
+
     const totalEl = document.getElementById('summary-total');
     if (totalEl) totalEl.textContent = formatCurrency(data.grandTotal);
-    
+
     const paidAmount = data.amountPaid || 0;
     const paidEl = document.getElementById('summary-paid');
     if (paidEl) paidEl.textContent = formatCurrency(paidAmount);
-    
-    const remaining = data.grandTotal - paidAmount;
+
+    const creditedAmount = data.creditedAmount || 0;
+    const creditedRow = document.getElementById('summary-credited-row');
+    const creditedEl = document.getElementById('summary-credited');
+    if (creditedRow && creditedEl) {
+      if (creditedAmount > 0) {
+        creditedRow.style.display = 'flex';
+        creditedEl.textContent = '-' + formatCurrency(creditedAmount);
+      } else {
+        creditedRow.style.display = 'none';
+      }
+    }
+
+    const remaining = Math.max(0, (data.grandTotal || 0) - paidAmount - creditedAmount);
     const remainingEl = document.getElementById('summary-remaining');
     if (remainingEl) remainingEl.textContent = formatCurrency(remaining);
-    
+
     const statusBadge = document.getElementById('summary-status');
     if (statusBadge) {
       statusBadge.textContent = data.status;
       statusBadge.className = `badge ${getStatusBadgeClass(data.status)}`;
     }
 
-    // Show reminder button if pending or overdue
+    const convertBtn = document.getElementById('convert-estimate-btn');
+    const viewConvertedBtn = document.getElementById('view-converted-invoice-btn');
+    const issueCnBtn = document.getElementById('issue-credit-note-btn');
+    const recordPayBtn = document.getElementById('record-payment-btn');
+
+    if (data.estimate) {
+      if (convertBtn) convertBtn.style.display = data.convertedInvoiceId ? 'none' : 'inline-flex';
+      if (viewConvertedBtn) {
+        if (data.convertedInvoiceId) {
+          viewConvertedBtn.href = `invoice-detail.html?id=${data.convertedInvoiceId}`;
+          viewConvertedBtn.style.display = 'inline-flex';
+        } else {
+          viewConvertedBtn.style.display = 'none';
+        }
+      }
+      if (issueCnBtn) issueCnBtn.style.display = 'none';
+      if (recordPayBtn) recordPayBtn.style.display = 'none';
+    } else {
+      if (convertBtn) convertBtn.style.display = 'none';
+      if (viewConvertedBtn) viewConvertedBtn.style.display = 'none';
+      if (issueCnBtn) issueCnBtn.style.display = data.draft ? 'none' : 'inline-flex';
+      if (recordPayBtn) recordPayBtn.style.display = remaining > 0.01 && !data.draft ? 'block' : 'none';
+    }
+
     const remindBtn = document.getElementById('whatsapp-remind-btn');
     if (remindBtn) {
       const s = (data.status || '').toUpperCase();
-      if (s === 'PENDING' || s === 'OVERDUE' || s === 'PARTIALLY_PAID') {
+      if (!data.estimate && (s === 'PENDING' || s === 'OVERDUE' || s === 'PARTIALLY_PAID')) {
         remindBtn.style.display = 'inline-flex';
       } else {
         remindBtn.style.display = 'none';
@@ -53,6 +89,7 @@ async function loadInvoice(id) {
     }
 
     loadPayments(id);
+    if (!data.estimate) loadCreditNotes(id);
     loadActivities(id);
 
   } catch (error) {
@@ -125,6 +162,50 @@ async function loadPayments(invoiceId) {
   } catch(e) {}
 }
 
+async function loadCreditNotes(invoiceId) {
+  const card = document.getElementById('credit-notes-card');
+  const list = document.getElementById('credit-notes-list');
+  if (!card || !list) return;
+  try {
+    const notes = await apiRequest('GET', `/api/credit-notes/invoice/${invoiceId}`);
+    if (!notes || notes.length === 0) {
+      card.style.display = 'none';
+      return;
+    }
+    card.style.display = 'block';
+    list.innerHTML = notes.map(cn => `
+      <div style="padding:10px 0;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+        <div>
+          <div style="font-weight:700;font-size:13px;color:#7c3aed;">${cn.creditNoteNumber} &bull; -${formatCurrency(cn.amount)}</div>
+          <div style="font-size:12px;color:#64748b;margin-top:2px;">${cn.reason} (${cn.refundMethod || 'Credit Balance'})</div>
+          <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${formatDate(cn.issueDate)}${cn.restockItems ? ' &bull; Items Restocked' : ''}</div>
+        </div>
+        <button type="button" onclick="voidDetailCreditNote(${cn.id}, ${invoiceId})" class="btn btn-sm btn-secondary" style="padding:3px 8px;font-size:11px;color:#dc2626;">Void</button>
+      </div>
+    `).join('');
+  } catch (e) {
+    card.style.display = 'none';
+  }
+}
+
+async function voidDetailCreditNote(cnId, invoiceId) {
+  const ok = await showConfirmDialog({
+    title: 'Void Credit Note?',
+    message: 'Are you sure you want to void this credit note? The credited amount will be added back to the invoice balance.',
+    confirmText: 'Void Credit Note',
+    isDanger: true
+  });
+  if (!ok) return;
+  try {
+    await apiRequest('DELETE', `/api/credit-notes/${cnId}`);
+    if (typeof showToast === 'function') showToast('Credit note voided', 'success');
+    await loadInvoice(invoiceId);
+  } catch (e) {
+    if (typeof showToast === 'function') showToast(e.message || 'Failed to void credit note', 'error');
+  }
+}
+window.voidDetailCreditNote = voidDetailCreditNote;
+
 async function loadActivities(invoiceId) {
   try {
     const data = await apiRequest('GET', `/api/invoices/${invoiceId}/activities`);
@@ -159,7 +240,7 @@ function setupEventListeners(id) {
 
     // Pre-fill remaining amount and today's date
     if (currentInvoice) {
-      const remaining = Math.max(0, (currentInvoice.grandTotal || 0) - (currentInvoice.paidAmount || 0));
+      const remaining = Math.max(0, (currentInvoice.grandTotal || 0) - (currentInvoice.amountPaid || 0) - (currentInvoice.creditedAmount || 0));
       const amtInput = document.getElementById('payment-amount');
       if (amtInput) amtInput.value = remaining > 0 ? remaining : (currentInvoice.grandTotal || 0);
 
@@ -180,6 +261,109 @@ function setupEventListeners(id) {
   if (paymentModal) {
     paymentModal.addEventListener('click', (e) => {
       if (e.target === paymentModal) closePaymentModal();
+    });
+  }
+
+  // Convert Estimate to Invoice button
+  const convertBtn = document.getElementById('convert-estimate-btn');
+  if (convertBtn) {
+    convertBtn.addEventListener('click', async () => {
+      const ok = await showConfirmDialog({
+        title: 'Convert Estimate to Invoice?',
+        message: 'This will create a numbered tax invoice and deduct tracked inventory stock.',
+        confirmText: 'Convert Now',
+        isDanger: false
+      });
+      if (!ok) return;
+      try {
+        convertBtn.disabled = true;
+        convertBtn.textContent = 'Converting...';
+        const res = await apiRequest('POST', `/api/invoices/${id}/convert`);
+        if (res && res.id) {
+          if (typeof showToast === 'function') showToast(`Converted to ${res.invoiceNumber}!`, 'success');
+          setTimeout(() => { window.location.href = `invoice-detail.html?id=${res.id}`; }, 800);
+        }
+      } catch (e) {
+        if (typeof showToast === 'function') showToast(e.message || 'Conversion failed', 'error');
+        convertBtn.disabled = false;
+        convertBtn.textContent = 'Convert to Invoice';
+      }
+    });
+  }
+
+  // Credit Note Modal handlers
+  const cnModal = document.getElementById('credit-note-modal');
+  const issueCnBtn = document.getElementById('issue-credit-note-btn');
+  const closeCnBtn = document.getElementById('close-cn-modal');
+  const cancelCnBtn = document.getElementById('cancel-cn-btn');
+  const saveCnBtn = document.getElementById('save-cn-btn');
+
+  function openCnModal() {
+    if (!cnModal || !currentInvoice) return;
+    const maxCredit = Math.max(0, (currentInvoice.grandTotal || 0) - (currentInvoice.creditedAmount || 0));
+    const amtInput = document.getElementById('cn-amount');
+    const hint = document.getElementById('cn-max-hint');
+    const dateInput = document.getElementById('cn-date');
+    if (amtInput) {
+      amtInput.max = maxCredit.toFixed(2);
+      amtInput.value = maxCredit > 0 ? maxCredit.toFixed(2) : '';
+    }
+    if (hint) hint.textContent = `Maximum creditable amount: ${formatCurrency(maxCredit)}`;
+    if (dateInput) dateInput.value = new Date().toISOString().split('T')[0];
+    cnModal.style.display = 'flex';
+    cnModal.classList.add('active');
+  }
+
+  function closeCnModal() {
+    if (!cnModal) return;
+    cnModal.style.display = 'none';
+    cnModal.classList.remove('active');
+  }
+
+  if (issueCnBtn) issueCnBtn.addEventListener('click', openCnModal);
+  if (closeCnBtn) closeCnBtn.addEventListener('click', closeCnModal);
+  if (cancelCnBtn) cancelCnBtn.addEventListener('click', closeCnModal);
+  if (cnModal) {
+    cnModal.addEventListener('click', (e) => {
+      if (e.target === cnModal) closeCnModal();
+    });
+  }
+
+  if (saveCnBtn) {
+    saveCnBtn.addEventListener('click', async () => {
+      const amount = Number(document.getElementById('cn-amount')?.value);
+      const issueDate = document.getElementById('cn-date')?.value || new Date().toISOString().split('T')[0];
+      const reason = document.getElementById('cn-reason')?.value || 'Goods Returned';
+      const refundMethod = document.getElementById('cn-method')?.value || 'Credit Balance';
+      const restockItems = Boolean(document.getElementById('cn-restock')?.checked);
+      const notes = document.getElementById('cn-notes')?.value || '';
+
+      if (isNaN(amount) || amount <= 0) {
+        if (typeof showToast === 'function') showToast('Please enter a valid credit amount', 'error');
+        return;
+      }
+
+      try {
+        saveCnBtn.disabled = true;
+        saveCnBtn.textContent = 'Issuing...';
+        await apiRequest('POST', '/api/credit-notes', {
+          invoiceId: Number(id),
+          amount,
+          issueDate,
+          reason,
+          refundMethod,
+          restockItems,
+          notes
+        });
+        closeCnModal();
+        if (typeof showToast === 'function') showToast('Credit note issued successfully!', 'success');
+        await loadInvoice(id);
+      } catch (e) {
+        if (typeof showToast === 'function') showToast(e.message || 'Failed to issue credit note', 'error');
+      } finally {
+        saveCnBtn.disabled = false;
+        saveCnBtn.textContent = 'Issue Credit Note';
+      }
     });
   }
 

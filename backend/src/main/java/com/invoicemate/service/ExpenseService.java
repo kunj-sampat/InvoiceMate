@@ -2,6 +2,7 @@ package com.invoicemate.service;
 
 import com.invoicemate.dto.ExpenseRequest;
 import com.invoicemate.dto.ExpenseResponse;
+import com.invoicemate.dto.PagedResponse;
 import com.invoicemate.dto.ProfitSummaryDto;
 import com.invoicemate.exception.ResourceNotFoundException;
 import com.invoicemate.exception.UnauthorizedException;
@@ -11,6 +12,8 @@ import com.invoicemate.model.Payment;
 import com.invoicemate.repository.ExpenseRepository;
 import com.invoicemate.repository.InvoiceRepository;
 import com.invoicemate.repository.PaymentRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,8 +38,28 @@ public class ExpenseService {
     }
 
     public List<ExpenseResponse> getExpenses(Long userId, String category, LocalDate from, LocalDate to, String search) {
-        List<Expense> list = expenseRepository.searchAndFilter(userId, category, search, from, to);
+        String cat = category != null ? category.trim() : "";
+        String q = search != null ? search.trim() : "";
+        LocalDate fromDate = from != null ? from : LocalDate.of(1900, 1, 1);
+        LocalDate toDate = to != null ? to : LocalDate.of(2999, 12, 31);
+        List<Expense> list = expenseRepository.searchAndFilter(userId, cat, q, fromDate, toDate);
         return list.stream().map(ExpenseResponse::fromExpense).collect(Collectors.toList());
+    }
+
+    public PagedResponse<ExpenseResponse> getExpensesPaged(
+            Long userId, String category, LocalDate from, LocalDate to, String search, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(Math.max(1, size), 100);
+        String cat = category != null ? category.trim() : "";
+        String q = search != null ? search.trim() : "";
+        LocalDate fromDate = from != null ? from : LocalDate.of(1900, 1, 1);
+        LocalDate toDate = to != null ? to : LocalDate.of(2999, 12, 31);
+
+        Page<Expense> paged = expenseRepository.findPagedFiltered(
+                userId, cat, q, fromDate, toDate, PageRequest.of(safePage, safeSize));
+        List<ExpenseResponse> mapped = paged.getContent().stream()
+                .map(ExpenseResponse::fromExpense).collect(Collectors.toList());
+        return PagedResponse.of(paged, mapped);
     }
 
     public ExpenseResponse getExpense(Long userId, Long id) {

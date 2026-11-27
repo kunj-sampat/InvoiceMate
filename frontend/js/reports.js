@@ -40,16 +40,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 function setupTabs() {
-  const tabGst = document.getElementById('tab-btn-gst');
-  const tabSales = document.getElementById('tab-btn-sales');
+  const tabGst    = document.getElementById('tab-btn-gst');
+  const tabSales  = document.getElementById('tab-btn-sales');
+  const tabAging  = document.getElementById('tab-btn-aging');
   const tabExport = document.getElementById('tab-btn-export');
 
-  const contentGst = document.getElementById('tab-content-gst');
-  const contentSales = document.getElementById('tab-content-sales');
+  const contentGst    = document.getElementById('tab-content-gst');
+  const contentSales  = document.getElementById('tab-content-sales');
+  const contentAging  = document.getElementById('tab-content-aging');
   const contentExport = document.getElementById('tab-content-export');
 
-  const allTabs = [tabGst, tabSales, tabExport];
-  const allContents = [contentGst, contentSales, contentExport];
+  const allTabs     = [tabGst, tabSales, tabAging, tabExport];
+  const allContents = [contentGst, contentSales, contentAging, contentExport];
 
   function activateTab(activeTab, activeContent) {
     allTabs.forEach(t => t && t.classList.remove('active'));
@@ -68,6 +70,13 @@ function setupTabs() {
     tabSales.addEventListener('click', () => {
       activateTab(tabSales, contentSales);
       loadSalesReport();
+    });
+  }
+
+  if (tabAging) {
+    tabAging.addEventListener('click', () => {
+      activateTab(tabAging, contentAging);
+      loadArAging();
     });
   }
 
@@ -421,3 +430,72 @@ async function downloadBackup(type) {
 
 window.downloadBackup = downloadBackup;
 window.loadAiInsights = loadAiInsights;
+
+// ================================================================
+// AR AGING & RECEIVABLES
+// ================================================================
+async function loadArAging(forceRefresh = false) {
+  const tbody = document.getElementById('aging-table-body');
+  if (!tbody) return;
+  tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:32px;">Loading…</td></tr>';
+
+  try {
+    if (forceRefresh && typeof _apiCache !== 'undefined') {
+      _apiCache.invalidateAll();
+    }
+    const data = await apiRequest('GET', '/api/reports/aging');
+    if (!data) return;
+
+    const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const fmt = v => typeof formatCurrency === 'function'
+      ? formatCurrency(v || 0)
+      : '₹' + (v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
+    const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+
+    setEl('aging-current',       fmt(data.current));
+    setEl('aging-0-30',          fmt(data.bucket0to30));
+    setEl('aging-31-60',         fmt(data.bucket31to60));
+    setEl('aging-61-90',         fmt(data.bucket61to90));
+    setEl('aging-90plus',        fmt(data.bucket90plus));
+    setEl('aging-current-count', (data.countCurrent  || 0) + ' invoice' + (data.countCurrent  === 1 ? '' : 's'));
+    setEl('aging-0-30-count',    (data.count0to30    || 0) + ' invoice' + (data.count0to30    === 1 ? '' : 's'));
+    setEl('aging-31-60-count',   (data.count31to60   || 0) + ' invoice' + (data.count31to60   === 1 ? '' : 's'));
+    setEl('aging-61-90-count',   (data.count61to90   || 0) + ' invoice' + (data.count61to90   === 1 ? '' : 's'));
+    setEl('aging-90plus-count',  (data.count90plus   || 0) + ' invoice' + (data.count90plus   === 1 ? '' : 's'));
+
+    const invoices = data.invoices || [];
+    if (invoices.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#22c55e;padding:32px;font-weight:600;">No outstanding receivables — all invoices are current or paid!</td></tr>';
+      return;
+    }
+
+    const bucketColors = {
+      'CURRENT': { bg: '#f0fdf4', color: '#16a34a', label: 'Current' },
+      '0-30':    { bg: '#fefce8', color: '#ca8a04', label: '1–30 days' },
+      '31-60':   { bg: '#fff7ed', color: '#ea580c', label: '31–60 days' },
+      '61-90':   { bg: '#fef2f2', color: '#dc2626', label: '61–90 days' },
+      '90+':     { bg: '#fef2f2', color: '#7f1d1d', label: '90+ days' }
+    };
+
+    tbody.innerHTML = invoices.map(inv => {
+      const bc = bucketColors[inv.bucket] || bucketColors['CURRENT'];
+      const daysLabel = inv.daysOverdue > 0 ? `${inv.daysOverdue} days` : 'Not due';
+      return `<tr>
+        <td><a href="invoice-detail.html?id=${encodeURIComponent(inv.id)}" style="color:#205646;font-weight:600;">${esc(inv.invoiceNumber)}</a></td>
+        <td>${esc(inv.customerName)}</td>
+        <td style="color:#64748b;">${esc(inv.dueDate)}</td>
+        <td style="text-align:center;font-weight:600;color:${bc.color};">${daysLabel}</td>
+        <td style="text-align:center;">
+          <span style="background:${bc.bg};color:${bc.color};padding:3px 10px;border-radius:12px;font-size:11.5px;font-weight:600;">${bc.label}</span>
+        </td>
+        <td style="text-align:right;font-weight:700;color:#1e293b;">${fmt(inv.outstanding)}</td>
+      </tr>`;
+    }).join('');
+
+  } catch (err) {
+    console.error('AR Aging error:', err);
+    if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#ef4444;padding:32px;">Failed to load aging data. Please try again.</td></tr>';
+  }
+}
+
+window.loadArAging = loadArAging;

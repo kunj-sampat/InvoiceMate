@@ -1,6 +1,8 @@
 // js/estimates.js
-// Estimates page — lists invoices that have isEstimate flag
-// Estimates are stored using the same invoice API with ?isEstimate=true filter
+// Estimates page — lists invoices with isEstimate=true using server-side Pageable
+
+let currentEstPage = 0;
+let estPageSize = 10;
 
 document.addEventListener('DOMContentLoaded', () => {
   loadEstimates();
@@ -10,51 +12,77 @@ document.addEventListener('DOMContentLoaded', () => {
     let timer;
     searchInput.addEventListener('input', () => {
       clearTimeout(timer);
-      timer = setTimeout(loadEstimates, 300);
+      timer = setTimeout(() => {
+        currentEstPage = 0;
+        loadEstimates();
+      }, 300);
     });
   }
 
+  document.getElementById('estimate-status-filter')?.addEventListener('change', () => {
+    currentEstPage = 0;
+    loadEstimates();
+  });
+
   const applyBtn = document.getElementById('apply-estimate-filters');
-  if (applyBtn) applyBtn.addEventListener('click', loadEstimates);
+  if (applyBtn) applyBtn.addEventListener('click', () => {
+    currentEstPage = 0;
+    loadEstimates();
+  });
 });
 
 async function loadEstimates() {
-  const search = document.getElementById('estimate-search')?.value || '';
+  const search = document.getElementById('estimate-search')?.value.trim() || '';
   const status = document.getElementById('estimate-status-filter')?.value || '';
 
-  const params = new URLSearchParams({ isEstimate: 'true' });
+  const params = new URLSearchParams({
+    isEstimate: 'true',
+    page: String(currentEstPage),
+    size: String(estPageSize)
+  });
   if (search) params.append('search', search);
   if (status) params.append('status', status);
 
   try {
-    const data = await apiRequest('GET', `/api/invoices?${params.toString()}`);
+    const paged = await apiRequest('GET', `/api/invoices/paged?${params.toString()}`);
+    const data = paged?.content || [];
     const tbody = document.getElementById('estimates-body');
     if (!tbody) return;
 
     tbody.innerHTML = '';
 
-    if (!data || data.length === 0) {
+    if (paged?.summary) {
+      updateSummaryFromServer(paged.summary);
+    } else {
+      updateSummary(data);
+    }
+
+    if (data.length === 0) {
       tbody.innerHTML = `
         <tr><td colspan="7" style="text-align:center; padding:48px; color:var(--color-text-tertiary);">
-          No estimates yet. Create your first estimate.
+          No estimates found. Create your first estimate.
         </td></tr>`;
-      updateSummary([]);
+      if (typeof renderPaginationBar === 'function') renderPaginationBar('estimates-pagination', paged);
       return;
     }
 
     data.forEach(est => {
       const tr = document.createElement('tr');
+      const convertAction = est.convertedInvoiceId
+        ? `<a href="invoice-detail.html?id=${est.convertedInvoiceId}" style="color:#059669;font-size:13px;font-weight:600;">View Invoice &rarr;</a>`
+        : `<button onclick="convertToInvoice('${est.id}')" style="color:#059669; background:none; border:none; font-size:13px; cursor:pointer; font-weight:600;">Convert to Invoice</button>`;
+
       tr.innerHTML = `
-        <td><a href="invoice-detail.html?id=${est.id}" style="font-weight:500;">${est.invoiceNumber}</a></td>
+        <td><a href="invoice-detail.html?id=${est.id}" style="font-weight:600;">${est.invoiceNumber}</a></td>
         <td>${est.customerName || 'N/A'}</td>
         <td>${formatDate(est.invoiceDate)}</td>
         <td>${formatDate(est.dueDate)}</td>
-        <td style="font-weight:600;">${formatCurrency(est.grandTotal)}</td>
-        <td><span class="badge ${getEstimateBadgeClass(est.status)}">${est.status || 'DRAFT'}</span></td>
+        <td style="text-align:right;font-weight:600;">${formatCurrency(est.grandTotal)}</td>
+        <td style="text-align:center;"><span class="badge ${getEstimateBadgeClass(est.status)}">${est.status || 'DRAFT'}</span></td>
         <td>
-          <div class="action-links">
+          <div class="action-links" style="justify-content:center;">
             <a href="invoice-detail.html?id=${est.id}">View</a>
-            <button onclick="convertToInvoice('${est.id}')" style="color:var(--color-success); background:none; border:none; font-size:13px; cursor:pointer; font-weight:500;">Convert</button>
+            ${convertAction}
             <button onclick="deleteEstimate('${est.id}')" style="color:var(--color-danger); background:none; border:none; font-size:13px; cursor:pointer; font-weight:500;">Delete</button>
           </div>
         </td>
@@ -62,8 +90,14 @@ async function loadEstimates() {
       tbody.appendChild(tr);
     });
 
-    updateSummary(data);
-
+    if (typeof renderPaginationBar === 'function') {
+      renderPaginationBar(
+        'estimates-pagination',
+        paged,
+        (nextPage) => { currentEstPage = nextPage; loadEstimates(); },
+        (newSize) => { estPageSize = newSize; currentEstPage = 0; loadEstimates(); }
+      );
+    }
   } catch (error) {
     if (typeof showToast === 'function') showToast('Failed to load estimates', 'error');
   }
@@ -71,57 +105,44 @@ async function loadEstimates() {
 
 function getEstimateBadgeClass(status) {
   const s = (status || '').toUpperCase();
-  if (s === 'ACCEPTED') return 'badge-success';
+  if (s === 'ACCEPTED' || s === 'CONVERTED') return 'badge-success';
   if (s === 'DECLINED') return 'badge-danger';
-  if (s === 'SENT')     return 'badge-info';
-  return 'badge-secondary'; // DRAFT
+  if (s === 'SENT') return 'badge-info';
+  return 'badge-secondary';
+}
+
+function updateSummaryFromServer(summary) {
+  const el = id => document.getElementById(id);
+  if (el('est-total-count')) el('est-total-count').textContent = summary.totalCount ?? 0;
+  if (el('est-accepted-count')) el('est-accepted-count').textContent = summary.acceptedCount ?? 0;
+  if (el('est-pending-count')) el('est-pending-count').textContent = summary.pendingCount ?? 0;
+  if (el('est-total-value')) el('est-total-value').textContent = formatCurrency(summary.totalValue || 0);
 }
 
 function updateSummary(estimates) {
   const total = estimates.length;
-  const accepted = estimates.filter(e => (e.status || '').toUpperCase() === 'ACCEPTED').length;
-  const pending  = estimates.filter(e => (e.status || '').toUpperCase() !== 'ACCEPTED' && (e.status || '').toUpperCase() !== 'DECLINED').length;
+  const accepted = estimates.filter(e => ['ACCEPTED', 'CONVERTED'].includes((e.status || '').toUpperCase())).length;
+  const pending = estimates.filter(e => !['ACCEPTED', 'DECLINED', 'CONVERTED'].includes((e.status || '').toUpperCase())).length;
   const totalValue = estimates.reduce((sum, e) => sum + (e.grandTotal || 0), 0);
-
-  const el = id => document.getElementById(id);
-  if (el('est-total-count'))   el('est-total-count').textContent   = total;
-  if (el('est-accepted-count')) el('est-accepted-count').textContent = accepted;
-  if (el('est-pending-count')) el('est-pending-count').textContent  = pending;
-  if (el('est-total-value'))   el('est-total-value').textContent    = formatCurrency(totalValue);
+  updateSummaryFromServer({ totalCount: total, acceptedCount: accepted, pendingCount: pending, totalValue });
 }
 
 async function convertToInvoice(id) {
   const ok = await showConfirmDialog({
     title: 'Convert to Invoice?',
-    message: 'Convert this estimate into a full invoice with billing line items?',
+    message: 'Convert this estimate into a numbered tax invoice and deduct tracked inventory stock?',
     confirmText: 'Convert Now',
     cancelText: 'Keep as Estimate',
     isDanger: false
   });
   if (!ok) return;
   try {
-    // Duplicate the estimate as a regular invoice by posting to duplicate and then updating
-    const est = await apiRequest('GET', `/api/invoices/${id}`);
-    if (!est) return;
-
-    // Create a new invoice with the same data but isEstimate: false
-    const payload = {
-      customerId: est.customerId,
-      invoiceDate: est.invoiceDate,
-      dueDate: est.dueDate,
-      items: est.items.map(i => ({ productId: i.productId, name: i.name, quantity: i.quantity, price: i.price })),
-      discountPercent: est.discountPercent,
-      gstPercent: est.gstPercent,
-      template: est.template || 'modern',
-      notes: est.notes,
-      isDraft: false,
-      isEstimate: false
-    };
-
-    const newInvoice = await apiRequest('POST', '/api/invoices', payload);
+    const newInvoice = await apiRequest('POST', `/api/invoices/${id}/convert`);
     if (newInvoice && newInvoice.id) {
-      if (typeof showToast === 'function') showToast('Converted to invoice successfully!', 'success');
-      setTimeout(() => { window.location.href = `invoice-detail.html?id=${newInvoice.id}`; }, 1200);
+      if (typeof showToast === 'function') {
+        showToast(`Converted to ${newInvoice.invoiceNumber}!`, 'success');
+      }
+      setTimeout(() => { window.location.href = `invoice-detail.html?id=${newInvoice.id}`; }, 900);
     }
   } catch (error) {
     if (typeof showToast === 'function') showToast(error.message || 'Conversion failed', 'error');

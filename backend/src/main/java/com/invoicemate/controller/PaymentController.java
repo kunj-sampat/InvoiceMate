@@ -3,6 +3,7 @@ package com.invoicemate.controller;
 import com.invoicemate.dto.PaymentRequest;
 import com.invoicemate.dto.PaymentResponse;
 import com.invoicemate.service.PaymentService;
+import jakarta.validation.Valid;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
@@ -32,7 +33,7 @@ public class PaymentController {
     }
 
     @PostMapping
-    public PaymentResponse recordPayment(@RequestBody PaymentRequest req) {
+    public PaymentResponse recordPayment(@Valid @RequestBody PaymentRequest req) {
         return paymentService.recordPayment(getUserId(), req);
     }
 }

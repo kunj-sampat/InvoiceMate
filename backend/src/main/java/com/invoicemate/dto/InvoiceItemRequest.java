@@ -1,10 +1,21 @@
 package com.invoicemate.dto;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+
 public class InvoiceItemRequest {
     private Long productId;
+
+    @NotBlank(message = "Item name is required")
     private String name;
+
     private String hsnSacCode;
+
+    @Positive(message = "Item quantity must be at least 1")
     private int quantity;
+
+    @PositiveOrZero(message = "Item price cannot be negative")
     private double price;
 
     public InvoiceItemRequest() {}
