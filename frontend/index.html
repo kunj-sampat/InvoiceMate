@@ -891,32 +891,340 @@
 
         /* ── FOOTER ── */
         .invoza-footer {
-            border-top: 1px solid rgba(203, 213, 225, 0.6);
-            padding: 36px 24px;
+            background: #0f172a;
+            color: #94a3b8;
+            padding: 0;
+            margin-top: 80px;
+        }
+
+        .invoza-footer-inner {
             max-width: 1220px;
-            margin: 40px auto 0 auto;
+            margin: 0 auto;
+            padding: 64px 32px 40px;
+            display: grid;
+            grid-template-columns: 2fr 1fr 1fr 1fr;
+            gap: 48px;
+        }
+
+        .footer-brand-col .footer-brand-logo {
+            font-size: 22px;
+            font-weight: 900;
+            letter-spacing: -0.5px;
+            text-decoration: none;
+            display: inline-block;
+            margin-bottom: 14px;
+        }
+
+        .footer-brand-col .footer-brand-logo .brand-invoice { color: #fff; }
+        .footer-brand-col .footer-brand-logo .brand-mate    { color: #34d399; }
+        .footer-brand-col .footer-brand-logo .brand-dot     { color: #34d399; }
+
+        .footer-brand-col p {
+            font-size: 13.5px;
+            color: #64748b;
+            line-height: 1.75;
+            max-width: 260px;
+            margin: 0 0 22px 0;
+        }
+
+        .footer-social-links {
+            display: flex;
+            gap: 12px;
+        }
+
+        .footer-social-links a {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            border: 1px solid #1e293b;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #64748b;
+            text-decoration: none;
+            transition: border-color 0.15s, color 0.15s, background 0.15s;
+        }
+
+        .footer-social-links a:hover {
+            border-color: #34d399;
+            color: #34d399;
+            background: rgba(52,211,153,0.07);
+        }
+
+        .footer-col h4 {
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: #475569;
+            margin: 0 0 18px 0;
+        }
+
+        .footer-col ul {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 11px;
+        }
+
+        .footer-col ul li a {
+            font-size: 13.5px;
+            color: #94a3b8;
+            text-decoration: none;
+            transition: color 0.15s;
+        }
+
+        .footer-col ul li a:hover {
+            color: #e2e8f0;
+        }
+
+        .footer-bottom-bar {
+            border-top: 1px solid #1e293b;
+            padding: 20px 32px;
+            max-width: 1220px;
+            margin: 0 auto;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            font-size: 13px;
-            color: #64748b;
+            font-size: 12.5px;
+            color: #475569;
         }
 
-        .footer-links {
+        .footer-bottom-bar a {
+            color: #475569;
+            text-decoration: none;
+            transition: color 0.15s;
+        }
+
+        .footer-bottom-bar a:hover { color: #94a3b8; }
+
+        .footer-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(52,211,153,0.08);
+            border: 1px solid rgba(52,211,153,0.2);
+            color: #34d399;
+            font-size: 11.5px;
+            font-weight: 600;
+            padding: 4px 12px;
+            border-radius: 999px;
+        }
+
+        @media (max-width: 900px) {
+            .invoza-footer-inner {
+                grid-template-columns: 1fr 1fr;
+                gap: 36px;
+                padding: 48px 24px 32px;
+            }
+            .footer-brand-col { grid-column: 1 / -1; }
+        }
+
+        @media (max-width: 540px) {
+            .invoza-footer-inner { grid-template-columns: 1fr; }
+            .footer-bottom-bar { flex-direction: column; gap: 8px; text-align: center; }
+        }
+
+        /* ── DEVELOPER CARD MODAL ── */
+        .dev-card-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.55);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            z-index: 9900;
             display: flex;
             align-items: center;
-            gap: 20px;
-            list-style: none;
+            justify-content: center;
+            padding: 24px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.22s ease;
         }
 
-        .footer-links a {
-            color: #64748b;
+        .dev-card-overlay.open {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        .dev-card {
+            background: #fff;
+            border-radius: 24px;
+            box-shadow: 0 32px 80px rgba(0,0,0,0.22), 0 0 0 1px rgba(0,0,0,0.04);
+            width: 100%;
+            max-width: 420px;
+            overflow: hidden;
+            transform: translateY(16px) scale(0.97);
+            transition: transform 0.28s cubic-bezier(0.34,1.56,0.64,1);
+        }
+
+        .dev-card-overlay.open .dev-card {
+            transform: translateY(0) scale(1);
+        }
+
+        .dev-card-header {
+            background: linear-gradient(135deg, #205646 0%, #1a4035 100%);
+            padding: 36px 32px 28px;
+            position: relative;
+        }
+
+        .dev-card-close {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.15);
+            color: #fff;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            line-height: 1;
+            transition: background 0.15s;
+        }
+
+        .dev-card-close:hover { background: rgba(255,255,255,0.2); }
+
+        .dev-card-avatar {
+            width: 72px;
+            height: 72px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #34d399, #059669);
+            border: 3px solid rgba(255,255,255,0.25);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 26px;
+            font-weight: 900;
+            color: #fff;
+            margin-bottom: 16px;
+            letter-spacing: -1px;
+        }
+
+        .dev-card-name {
+            font-size: 22px;
+            font-weight: 800;
+            color: #fff;
+            margin: 0 0 4px 0;
+            letter-spacing: -0.3px;
+        }
+
+        .dev-card-title {
+            font-size: 13.5px;
+            color: rgba(255,255,255,0.65);
+            font-weight: 500;
+            margin: 0;
+        }
+
+        .dev-card-body {
+            padding: 28px 32px 32px;
+        }
+
+        .dev-card-section-label {
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: #94a3b8;
+            margin: 0 0 12px 0;
+        }
+
+        .dev-card-tech-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 28px;
+        }
+
+        .dev-tech-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            background: #f1f5f9;
+            border: 1px solid #e2e8f0;
+            color: #334155;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 5px 12px;
+            border-radius: 8px;
+        }
+
+        .dev-tech-pill svg { flex-shrink: 0; }
+
+        .dev-card-divider {
+            height: 1px;
+            background: #f1f5f9;
+            margin: 0 0 24px 0;
+        }
+
+        .dev-card-links {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .dev-card-link-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 14px;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
             text-decoration: none;
-            transition: color 0.15s ease;
+            color: #0f172a;
+            font-size: 13.5px;
+            font-weight: 600;
+            transition: border-color 0.15s, background 0.15s, transform 0.12s;
         }
 
-        .footer-links a:hover {
-            color: #0f172a;
+        .dev-card-link-row:hover {
+            border-color: #205646;
+            background: #f0fdf4;
+            transform: translateX(2px);
+            color: #205646;
+        }
+
+        .dev-card-link-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .dev-card-link-icon.github-ic  { background: #0f172a; }
+        .dev-card-link-icon.linkedin-ic { background: #0077b5; }
+        .dev-card-link-icon.portfolio-ic { background: #205646; }
+
+        .dev-card-link-meta {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .dev-card-link-meta span {
+            display: block;
+            font-size: 11px;
+            font-weight: 500;
+            color: #94a3b8;
+            margin-top: 1px;
+        }
+
+        .dev-card-link-arrow {
+            color: #cbd5e1;
+            transition: color 0.15s, transform 0.15s;
+        }
+
+        .dev-card-link-row:hover .dev-card-link-arrow {
+            color: #205646;
+            transform: translateX(2px);
         }
 
         /* ── 2. HOW IT WORKS 3-STEP GRID ── */
@@ -1154,7 +1462,7 @@
                 <li><a href="#comparison">Why Us</a></li>
                 <li><a href="#pricing">Pricing</a></li>
                 <li><a href="#testimonials">Reviews</a></li>
-                <li><a href="#about-developer">About Developer</a></li>
+                <li><a href="#" id="nav-about-dev-link" onclick="openDevCard(event)">About Developer</a></li>
             </ul>
 
             <div class="invoza-nav-actions" id="nav-actions">
@@ -1629,64 +1937,150 @@
 
     <!-- FOOTER -->
     <footer class="invoza-footer">
-        <a href="index.html" class="invoza-brand-wordmark" style="font-size: 19px;">
-            <span class="brand-invoice">Invoice</span><span class="brand-mate">Mate</span><span class="brand-dot">.</span>
-        </a>
-
-        <div>
-            &copy; 2026 InvoiceMate &bull; Simple Invoicing. Smarter Business. GST Compliant.
-        </div>
-
-        <ul class="footer-links">
-            <li><a href="login.html">Sign In</a></li>
-            <li><a href="register.html">Register</a></li>
-            <li><a href="#features">Features</a></li>
-            <li><a href="#how-it-works">How It Works</a></li>
-            <li><a href="#comparison">Why Us</a></li>
-            <li><a href="#pricing">Pricing</a></li>
-            <li><a href="privacy.html">Privacy Policy</a></li>
-            <li><a href="terms.html">Terms of Service</a></li>
-        </ul>
-    </footer>
-
-    <!-- ABOUT DEVELOPER SECTION -->
-    <section id="about-developer" style="background:#f8fafc;padding:80px 0;border-top:1px solid #e2e8f0;">
-        <div style="max-width:900px;margin:0 auto;padding:0 24px;text-align:center;">
-            <div style="display:inline-flex;align-items:center;gap:8px;background:#ecfdf5;color:#059669;font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;padding:6px 14px;border-radius:999px;margin-bottom:20px;">
-                <span>👨‍💻</span> About the Developer
-            </div>
-            <h2 style="font-size:clamp(28px,4vw,40px);font-weight:900;color:#0f172a;margin:0 0 16px 0;">Built by a Developer,<br><span style="color:#205646;">for Indian Businesses.</span></h2>
-            <p style="font-size:16px;color:#475569;max-width:600px;margin:0 auto 40px auto;line-height:1.7;">
-                InvoiceMate was crafted with a passion for solving real problems faced by freelancers and small businesses in India — fast, clean, and without unnecessary complexity.
-            </p>
-            <div style="display:flex;justify-content:center;gap:20px;flex-wrap:wrap;">
-                <div style="background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:28px 32px;max-width:320px;text-align:left;box-shadow:0 2px 8px rgba(0,0,0,0.04);">
-                    <div style="width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#205646,#34d399);display:flex;align-items:center;justify-content:center;font-size:22px;color:#fff;font-weight:900;margin-bottom:14px;">K</div>
-                    <div style="font-size:18px;font-weight:800;color:#0f172a;margin-bottom:4px;">Kunj Sampat</div>
-                    <div style="font-size:13px;color:#64748b;margin-bottom:16px;">Full-Stack Developer · India</div>
-                    <div style="font-size:13px;color:#475569;line-height:1.6;">Building tools that make financial management effortless for every Indian entrepreneur and freelancer.</div>
-                    <div style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap;">
-                        <span style="background:#f1f5f9;color:#334155;font-size:12px;font-weight:600;padding:4px 10px;border-radius:6px;">Spring Boot</span>
-                        <span style="background:#f1f5f9;color:#334155;font-size:12px;font-weight:600;padding:4px 10px;border-radius:6px;">JavaScript</span>
-                        <span style="background:#f1f5f9;color:#334155;font-size:12px;font-weight:600;padding:4px 10px;border-radius:6px;">PostgreSQL</span>
-                        <span style="background:#f1f5f9;color:#334155;font-size:12px;font-weight:600;padding:4px 10px;border-radius:6px;">GST APIs</span>
-                    </div>
-                </div>
-                <div style="background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:28px 32px;max-width:320px;text-align:left;box-shadow:0 2px 8px rgba(0,0,0,0.04);">
-                    <div style="font-size:13px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:14px;">The Mission</div>
-                    <div style="font-size:14.5px;color:#475569;line-height:1.75;">
-                        <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:10px;"><span style="color:#205646;font-weight:700;">✓</span> Replace 5 disconnected tools with one</div>
-                        <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:10px;"><span style="color:#205646;font-weight:700;">✓</span> GST-compliant invoicing in seconds</div>
-                        <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:10px;"><span style="color:#205646;font-weight:700;">✓</span> UPI QR + WhatsApp delivery built-in</div>
-                        <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:10px;"><span style="color:#205646;font-weight:700;">✓</span> Real-time stock management</div>
-                        <div style="display:flex;align-items:flex-start;gap:8px;"><span style="color:#205646;font-weight:700;">✓</span> Zero learning curve for small teams</div>
-                    </div>
+        <div class="invoza-footer-inner">
+            <!-- Brand Col -->
+            <div class="footer-brand-col">
+                <a href="index.html" class="footer-brand-logo">
+                    <span class="brand-invoice">Invoice</span><span class="brand-mate">Mate</span><span class="brand-dot">.</span>
+                </a>
+                <p>Simple Invoicing. Smarter Business.<br>GST-compliant invoicing built for Indian freelancers &amp; SMEs.</p>
+                <div class="footer-social-links">
+                    <!-- GitHub -->
+                    <a href="https://github.com/kunj-sampat" target="_blank" rel="noopener" aria-label="GitHub">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
+                    </a>
+                    <!-- LinkedIn -->
+                    <a href="https://www.linkedin.com/in/kunjsampat" target="_blank" rel="noopener" aria-label="LinkedIn">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
+                    </a>
+                    <!-- Portfolio -->
+                    <a href="#" aria-label="Portfolio">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>
+                    </a>
                 </div>
             </div>
-        </div>
-    </section>
 
+            <!-- Product Col -->
+            <div class="footer-col">
+                <h4>Product</h4>
+                <ul>
+                    <li><a href="#features">Features</a></li>
+                    <li><a href="#how-it-works">How It Works</a></li>
+                    <li><a href="#pricing">Pricing</a></li>
+                    <li><a href="#comparison">Why Us</a></li>
+                    <li><a href="#testimonials">Reviews</a></li>
+                </ul>
+            </div>
+
+            <!-- Account Col -->
+            <div class="footer-col">
+                <h4>Account</h4>
+                <ul>
+                    <li><a href="login.html">Sign In</a></li>
+                    <li><a href="register.html">Get Started Free</a></li>
+                    <li><a href="mailto:support@invoicemate.com">Support</a></li>
+                    <li><a href="#" onclick="openDevCard(event)">About Developer</a></li>
+                </ul>
+            </div>
+
+            <!-- Legal Col -->
+            <div class="footer-col">
+                <h4>Legal</h4>
+                <ul>
+                    <li><a href="privacy.html">Privacy Policy</a></li>
+                    <li><a href="terms.html">Terms of Service</a></li>
+                </ul>
+                <div style="margin-top:28px;">
+                    <div class="footer-badge">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                        GST Compliant
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom bar -->
+        <div class="footer-bottom-bar">
+            <span>&copy; 2026 InvoiceMate &bull; All rights reserved.</span>
+            <span>Built with ♥ in India &bull; <a href="#" onclick="openDevCard(event)">Kunj Sampat</a></span>
+        </div>
     </footer>
+
+    <!-- DEVELOPER CARD MODAL -->
+    <div class="dev-card-overlay" id="dev-card-overlay" aria-modal="true" role="dialog" aria-label="Developer Profile">
+        <div class="dev-card" id="dev-card">
+            <!-- Header -->
+            <div class="dev-card-header">
+                <button class="dev-card-close" onclick="closeDevCard()" aria-label="Close">&times;</button>
+                <div class="dev-card-avatar">KS</div>
+                <h2 class="dev-card-name">Kunj Sampat</h2>
+                <p class="dev-card-title">Full Stack Developer &nbsp;&bull;&nbsp; India</p>
+            </div>
+
+            <!-- Body -->
+            <div class="dev-card-body">
+                <!-- Tech Stack -->
+                <p class="dev-card-section-label">InvoiceMate Tech Stack</p>
+                <div class="dev-card-tech-pills">
+                    <span class="dev-tech-pill">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6ea96e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+                        Spring Boot
+                    </span>
+                    <span class="dev-tech-pill">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#f0c45a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                        JavaScript
+                    </span>
+                    <span class="dev-tech-pill">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#336791" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4.03 3-9 3S3 13.66 3 12"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/></svg>
+                        PostgreSQL
+                    </span>
+                    <span class="dev-tech-pill">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ff6b35" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 10c-.83 0-1.5-.67-1.5-1.5v-5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5v5c0 .83-.67 1.5-1.5 1.5z"/><path d="M20.5 10H19V8.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/><path d="M9.5 14c.83 0 1.5.67 1.5 1.5v5c0 .83-.67 1.5-1.5 1.5S8 21.33 8 20.5v-5c0-.83.67-1.5 1.5-1.5z"/><path d="M3.5 14H5v1.5c0 .83-.67 1.5-1.5 1.5S2 16.33 2 15.5 2.67 14 3.5 14z"/><path d="M14 14.5c0-.83.67-1.5 1.5-1.5h5c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5h-5c-.83 0-1.5-.67-1.5-1.5z"/><path d="M15.5 9H14v1.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5S16.33 9 15.5 9z"/><path d="M10 9.5c0 .83-.67 1.5-1.5 1.5h-5C2.67 11 2 10.33 2 9.5S2.67 8 3.5 8h5c.83 0 1.5.67 1.5 1.5z"/><path d="M8.5 15H10v-1.5c0-.83-.67-1.5-1.5-1.5S7 12.67 7 13.5 7.67 15 8.5 15z"/></svg>
+                        GST APIs
+                    </span>
+                </div>
+
+                <div class="dev-card-divider"></div>
+
+                <!-- Links -->
+                <p class="dev-card-section-label">Connect</p>
+                <div class="dev-card-links">
+                    <a href="https://github.com/kunj-sampat" target="_blank" rel="noopener" class="dev-card-link-row">
+                        <div class="dev-card-link-icon github-ic">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"/></svg>
+                        </div>
+                        <div class="dev-card-link-meta">
+                            GitHub
+                            <span>github.com/kunj-sampat</span>
+                        </div>
+                        <svg class="dev-card-link-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                    </a>
+
+                    <a href="https://www.linkedin.com/in/kunjsampat" target="_blank" rel="noopener" class="dev-card-link-row">
+                        <div class="dev-card-link-icon linkedin-ic">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
+                        </div>
+                        <div class="dev-card-link-meta">
+                            LinkedIn
+                            <span>linkedin.com/in/kunjsampat</span>
+                        </div>
+                        <svg class="dev-card-link-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                    </a>
+
+                    <a href="#" class="dev-card-link-row">
+                        <div class="dev-card-link-icon portfolio-ic">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>
+                        </div>
+                        <div class="dev-card-link-meta">
+                            Portfolio
+                            <span>Coming soon&hellip;</span>
+                        </div>
+                        <svg class="dev-card-link-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
@@ -1715,6 +2109,34 @@
                         periodPro.textContent = '/ month';
                         periodScale.textContent = '/ month';
                     }
+                });
+            }
+        });
+
+        /* ── DEVELOPER CARD MODAL ── */
+        function openDevCard(e) {
+            if (e) e.preventDefault();
+            const overlay = document.getElementById('dev-card-overlay');
+            overlay.classList.add('open');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeDevCard() {
+            const overlay = document.getElementById('dev-card-overlay');
+            overlay.classList.remove('open');
+            document.body.style.overflow = '';
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            const overlay = document.getElementById('dev-card-overlay');
+            if (overlay) {
+                // Close on outside click
+                overlay.addEventListener('click', function (e) {
+                    if (e.target === overlay) closeDevCard();
+                });
+                // Close on Escape key
+                document.addEventListener('keydown', function (e) {
+                    if (e.key === 'Escape') closeDevCard();
                 });
             }
         });

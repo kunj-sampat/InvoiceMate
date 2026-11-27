@@ -23,12 +23,13 @@
 
 .action-links {
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
+  flex-wrap: wrap;
 }
 
-.action-links a,
-.action-links button {
+.action-links a:not(.btn),
+.action-links button:not(.btn) {
   background: none;
   border: none;
   color: var(--color-text-secondary);
@@ -39,13 +40,117 @@
   font-weight: 500;
 }
 
-.action-links a:hover,
-.action-links button:hover {
+.action-links a:not(.btn):hover,
+.action-links button:not(.btn):hover {
   color: var(--color-primary);
 }
 
 .action-links button.text-danger:hover {
   color: var(--color-danger);
+}
+
+/* Invoice Detail Action Toolbar */
+.invoice-detail-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: #ffffff;
+  border: 1px solid #eef2f6;
+  border-radius: 14px;
+  padding: 12px 16px;
+  margin-bottom: 22px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+
+.invoice-detail-toolbar-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.invoice-detail-toolbar .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 13px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 9px;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.invoice-detail-toolbar .btn-secondary {
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+}
+
+.invoice-detail-toolbar .btn-secondary:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.invoice-detail-toolbar .btn-share-link {
+  background: #f0f9ff;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+.invoice-detail-toolbar .btn-share-link:hover {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+}
+
+.invoice-detail-toolbar .btn-whatsapp {
+  background: #16a34a;
+  color: #ffffff;
+  border: 1px solid #16a34a;
+}
+
+.invoice-detail-toolbar .btn-whatsapp:hover {
+  background: #15803d;
+  border-color: #15803d;
+}
+
+.invoice-detail-toolbar .btn-reminder {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.invoice-detail-toolbar .btn-reminder:hover {
+  background: #d1fae5;
+  border-color: #6ee7b7;
+}
+
+.invoice-detail-toolbar .btn-credit-note {
+  background: #f5f3ff;
+  color: #6d28d9;
+  border: 1px solid #ddd6fe;
+}
+
+.invoice-detail-toolbar .btn-credit-note:hover {
+  background: #ede9fe;
+  border-color: #c4b5fd;
+}
+
+.invoice-detail-toolbar .btn-delete-soft {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.invoice-detail-toolbar .btn-delete-soft:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
 }
 
 /* Create Invoice specific */
@@ -131,21 +236,25 @@
 /* Detail page */
 .invoice-detail-layout {
   display: grid;
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
   gap: 24px;
+  align-items: start;
 }
 
 .invoice-detail-main {
-  background-color: var(--color-bg);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: 40px;
+  background-color: #ffffff;
+  border: 1px solid #eef2f6;
+  border-radius: 16px;
+  padding: 28px;
+  min-width: 0;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
 }
 
 .invoice-detail-sidebar {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
+  min-width: 0;
 }
 
 .timeline-list {
