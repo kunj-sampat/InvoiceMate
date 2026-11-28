@@ -13,6 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 let currentInvoice = null;
+let activeReminderStage = 'REMINDER_UPCOMING';
 
 async function loadInvoice(id) {
   try {
@@ -91,6 +92,7 @@ async function loadInvoice(id) {
     loadPayments(id);
     if (!data.estimate) loadCreditNotes(id);
     loadActivities(id);
+    initReminderStageForInvoice(data);
 
   } catch (error) {
     if(typeof showToast === 'function') showToast('Failed to load invoice details', 'error');
@@ -537,42 +539,21 @@ function setupEventListeners(id) {
     });
   }
 
-  // Generate Reminder in WhatsApp reminder box
-  const genReminderBtn = document.getElementById('reminder-btn') || document.getElementById('generate-reminder-btn');
-  function generateReminderText() {
-    if (!currentInvoice) return '';
-    let text = '';
-    if (typeof buildShareMessage === 'function') {
-      text = buildShareMessage(currentInvoice, 'reminder');
-    } else {
-      const remaining = Math.max(0, (currentInvoice.grandTotal || 0) - (currentInvoice.paidAmount || 0));
-      const bizName = currentInvoice.businessName || localStorage.getItem('businessName') || 'InvoiceMate';
-      const custName = currentInvoice.customerName || 'Valued Client';
-      const num = currentInvoice.invoiceNumber || 'INV';
-      const dueDate = formatDate(currentInvoice.dueDate) || 'Due Date';
-      const amount = formatCurrency(remaining);
-      const token = currentInvoice.shareToken || currentInvoice.id;
-      const link = token ? `${window.location.origin}/pay.html?token=${token}` : '';
-      text = `*PAYMENT REMINDER*\n\n` +
-        `Dear *${custName}*,\n\n` +
-        `This is a courteous reminder that Invoice *#${num}* from *${bizName}* was due on *${dueDate}*.\n\n` +
-        `- *Invoice Number:* #${num}\n` +
-        `- *Due Date:* ${dueDate}\n` +
-        `- *Outstanding Balance:* ${amount}\n\n` +
-        (link ? `View or Pay Invoice Online:\n${link}\n\n` : '') +
-        `Kindly arrange for payment at your earliest convenience. If you have already settled this invoice, please disregard this notice.\n\n` +
-        `Thank you for your prompt attention.\n\n` +
-        `Sincerely,\n*${bizName}*`;
-    }
-    const ta = document.getElementById('reminder-text');
-    if (ta) ta.value = text;
-    return text;
-  }
+  // 3-Stage Escalation Reminders + Email Dispatch
+  const stagePills = document.querySelectorAll('#reminder-stage-pills .reminder-stage-pill');
+  stagePills.forEach(pill => {
+    pill.addEventListener('click', () => {
+      activeReminderStage = pill.dataset.stage || 'REMINDER_UPCOMING';
+      stagePills.forEach(p => p.classList.toggle('active', p === pill));
+      generateReminderText(activeReminderStage);
+    });
+  });
 
+  const genReminderBtn = document.getElementById('reminder-btn') || document.getElementById('generate-reminder-btn');
   if (genReminderBtn) {
     genReminderBtn.addEventListener('click', () => {
-      generateReminderText();
-      if (typeof showToast === 'function') showToast('Payment reminder generated', 'info');
+      generateReminderText(activeReminderStage);
+      if (typeof showToast === 'function') showToast('Reminder draft updated', 'info');
     });
   }
 
@@ -580,25 +561,17 @@ function setupEventListeners(id) {
   if (copyBtn) {
     copyBtn.addEventListener('click', () => {
       const ta = document.getElementById('reminder-text');
-      if (ta && ta.value) {
-        navigator.clipboard.writeText(ta.value);
-        if (typeof showToast === 'function') showToast('Copied to clipboard', 'success');
-      } else {
-        generateReminderText();
-        navigator.clipboard.writeText(document.getElementById('reminder-text')?.value || '');
-        if (typeof showToast === 'function') showToast('Generated & copied to clipboard', 'success');
-      }
+      const text = (ta && ta.value) ? ta.value : generateReminderText(activeReminderStage);
+      navigator.clipboard.writeText(text || '');
+      if (typeof showToast === 'function') showToast('Reminder copied to clipboard', 'success');
     });
   }
 
   const copyWaBtn = document.getElementById('copy-whatsapp-btn');
   if (copyWaBtn) {
     copyWaBtn.addEventListener('click', () => {
-      let ta = document.getElementById('reminder-text');
-      let text = ta?.value;
-      if (!text) {
-        text = generateReminderText();
-      }
+      const ta = document.getElementById('reminder-text');
+      const text = (ta && ta.value) ? ta.value : generateReminderText(activeReminderStage);
       if (!text) return;
 
       const rawPhone = currentInvoice?.customerPhone || '';
@@ -614,4 +587,216 @@ function setupEventListeners(id) {
       }
     });
   }
+
+  // Email Dispatch Modal wiring
+  const emailModal = document.getElementById('email-dispatch-modal');
+  const emailModeSelect = document.getElementById('email-mode');
+  const emailToInput = document.getElementById('email-to');
+  const emailSubjectInput = document.getElementById('email-subject');
+  const emailMessageInput = document.getElementById('email-message');
+  const emailAttachCb = document.getElementById('email-attach-pdf');
+  const emailAttachLabel = document.getElementById('email-attach-label');
+  const emailModalTitle = document.getElementById('email-modal-title');
+  const sendEmailSubmitBtn = document.getElementById('send-email-submit-btn');
+
+  function populateEmailFormForMode(mode) {
+    if (!currentInvoice) return;
+    const docNum = currentInvoice.invoiceNumber || `INV-${id}`;
+    const bizName = currentInvoice.businessName || localStorage.getItem('businessName') || 'Our Business';
+    const isEst = Boolean(currentInvoice.estimate);
+    const effectiveMode = mode || (isEst ? 'ESTIMATE' : 'INVOICE');
+
+    if (emailModeSelect) emailModeSelect.value = effectiveMode;
+    if (emailSubjectInput) {
+      if (effectiveMode === 'REMINDER_UPCOMING') {
+        emailSubjectInput.value = `Friendly Reminder: Invoice #${docNum} from ${bizName}`;
+      } else if (effectiveMode === 'REMINDER_DUE_TODAY') {
+        emailSubjectInput.value = `Payment Due Today: Invoice #${docNum} from ${bizName}`;
+      } else if (effectiveMode === 'REMINDER_OVERDUE') {
+        emailSubjectInput.value = `Overdue Notice: Immediate Attention for Invoice #${docNum} (${bizName})`;
+      } else if (isEst || effectiveMode === 'ESTIMATE') {
+        emailSubjectInput.value = `Quotation / Estimate #${docNum} from ${bizName}`;
+      } else {
+        emailSubjectInput.value = `Tax Invoice #${docNum} from ${bizName}`;
+      }
+    }
+
+    if (emailMessageInput) {
+      emailMessageInput.value = buildEmailPlainBody(currentInvoice, effectiveMode);
+    }
+
+    if (emailAttachLabel) {
+      emailAttachLabel.textContent = `Attach PDF (${isEst ? 'Estimate' : 'Invoice'}_${docNum}.pdf)`;
+    }
+    if (emailModalTitle) {
+      emailModalTitle.textContent = effectiveMode.startsWith('REMINDER_')
+        ? 'Send Payment Reminder by Email'
+        : `Send ${isEst ? 'Estimate' : 'Invoice'} by Email`;
+    }
+  }
+
+  function openEmailModal(preferredMode = null) {
+    if (!emailModal || !currentInvoice) return;
+    const defaultMode = preferredMode || (currentInvoice.estimate ? 'ESTIMATE' : 'INVOICE');
+    if (emailToInput && !emailToInput.value) {
+      emailToInput.value = currentInvoice.customerEmail || '';
+    } else if (emailToInput && currentInvoice.customerEmail) {
+      emailToInput.value = currentInvoice.customerEmail;
+    }
+    if (emailAttachCb) emailAttachCb.checked = true;
+    populateEmailFormForMode(defaultMode);
+    emailModal.style.display = 'flex';
+    emailModal.classList.add('active');
+    setTimeout(() => emailToInput?.focus(), 20);
+  }
+
+  function closeEmailModal() {
+    if (!emailModal) return;
+    emailModal.style.display = 'none';
+    emailModal.classList.remove('active');
+  }
+
+  document.getElementById('email-invoice-btn')?.addEventListener('click', () => {
+    openEmailModal(currentInvoice?.estimate ? 'ESTIMATE' : 'INVOICE');
+  });
+
+  document.getElementById('email-reminder-btn')?.addEventListener('click', () => {
+    openEmailModal(activeReminderStage || 'REMINDER_UPCOMING');
+  });
+
+  document.getElementById('close-email-modal')?.addEventListener('click', closeEmailModal);
+  document.getElementById('cancel-email-btn')?.addEventListener('click', closeEmailModal);
+  if (emailModal) {
+    emailModal.addEventListener('click', (e) => {
+      if (e.target === emailModal) closeEmailModal();
+    });
+  }
+
+  if (emailModeSelect) {
+    emailModeSelect.addEventListener('change', () => {
+      populateEmailFormForMode(emailModeSelect.value);
+    });
+  }
+
+  if (sendEmailSubmitBtn) {
+    sendEmailSubmitBtn.addEventListener('click', async () => {
+      const toEmail = (emailToInput?.value || '').trim();
+      if (!toEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toEmail)) {
+        if (typeof showToast === 'function') showToast('Please enter a valid recipient email address', 'error');
+        emailToInput?.focus();
+        return;
+      }
+
+      const mode = emailModeSelect?.value || 'INVOICE';
+      const subject = (emailSubjectInput?.value || '').trim();
+      const message = (emailMessageInput?.value || '').trim();
+      const attachPdf = Boolean(emailAttachCb?.checked);
+
+      const origText = sendEmailSubmitBtn.textContent;
+      try {
+        sendEmailSubmitBtn.disabled = true;
+        sendEmailSubmitBtn.textContent = 'Sending...';
+        await apiRequest('POST', `/api/invoices/${id}/email`, {
+          toEmail,
+          subject,
+          message,
+          mode,
+          attachPdf,
+          publicBaseUrl: window.location.origin
+        });
+        closeEmailModal();
+        if (typeof showToast === 'function') {
+          showToast(`Email sent to ${toEmail}${attachPdf ? ' with PDF attached!' : '!'}`, 'success');
+        }
+        await loadActivities(id);
+      } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'Failed to send email', 'error');
+      } finally {
+        sendEmailSubmitBtn.disabled = false;
+        sendEmailSubmitBtn.textContent = origText;
+      }
+    });
+  }
+}
+
+function initReminderStageForInvoice(inv) {
+  if (!inv) return;
+  const status = (inv.status || '').toUpperCase();
+  const todayStr = new Date().toISOString().split('T')[0];
+  const dueStr = inv.dueDate ? String(inv.dueDate).slice(0, 10) : '';
+
+  if (status === 'OVERDUE' || (dueStr && dueStr < todayStr && status !== 'PAID' && status !== 'CREDITED')) {
+    activeReminderStage = 'REMINDER_OVERDUE';
+  } else if (dueStr && dueStr === todayStr && status !== 'PAID' && status !== 'CREDITED') {
+    activeReminderStage = 'REMINDER_DUE_TODAY';
+  } else {
+    activeReminderStage = 'REMINDER_UPCOMING';
+  }
+
+  document.querySelectorAll('#reminder-stage-pills .reminder-stage-pill').forEach(p => {
+    p.classList.toggle('active', p.dataset.stage === activeReminderStage);
+  });
+  generateReminderText(activeReminderStage);
+}
+
+function buildEmailPlainBody(inv, mode) {
+  const num = inv.invoiceNumber || 'INV';
+  const bizName = inv.businessName || localStorage.getItem('businessName') || 'My Business';
+  const dueDate = formatDate(inv.dueDate) || 'Due Date';
+  const remaining = Math.max(0, (inv.grandTotal || 0) - (inv.amountPaid || 0) - (inv.creditedAmount || 0));
+  const amountText = formatCurrency(remaining > 0 ? remaining : (inv.grandTotal || 0));
+
+  if (mode === 'REMINDER_UPCOMING') {
+    return `This is a friendly reminder that Invoice #${num} for ${amountText} is coming due on ${dueDate}.\n\nPlease find the invoice PDF attached and use the button below to view or pay online at your convenience.`;
+  }
+  if (mode === 'REMINDER_DUE_TODAY') {
+    return `This is a courteous notice that Invoice #${num} for ${amountText} is due today (${dueDate}).\n\nKindly arrange settlement using the online payment button below or bank details on the attached PDF. Please disregard if already paid.`;
+  }
+  if (mode === 'REMINDER_OVERDUE') {
+    return `Our records indicate that Invoice #${num} (due ${dueDate}) remains unpaid with an outstanding balance of ${amountText}.\n\nKindly prioritize clearing this overdue invoice using the payment link below, or reply to this email with your payment reference.`;
+  }
+  if (inv.estimate || mode === 'ESTIMATE') {
+    return `Please find attached Quotation / Estimate #${num} from ${bizName}.\n\nYou can review the complete proposal online using the button below and let us know if you would like to proceed.`;
+  }
+  return `Thank you for your business! Please find attached Tax Invoice #${num} from ${bizName}.\n\nYou can view the invoice details or pay instantly via UPI using the button below.`;
+}
+
+function generateReminderText(stage = activeReminderStage) {
+  if (!currentInvoice) return '';
+  const remaining = Math.max(0, (currentInvoice.grandTotal || 0) - (currentInvoice.amountPaid || 0) - (currentInvoice.creditedAmount || 0));
+  const bizName = currentInvoice.businessName || localStorage.getItem('businessName') || 'InvoiceMate';
+  const custName = currentInvoice.customerName || 'Valued Client';
+  const num = currentInvoice.invoiceNumber || 'INV';
+  const dueDate = formatDate(currentInvoice.dueDate) || 'Due Date';
+  const amount = formatCurrency(remaining > 0 ? remaining : (currentInvoice.grandTotal || 0));
+  const token = currentInvoice.shareToken || currentInvoice.id;
+  const link = token ? `${window.location.origin}/pay.html?token=${token}` : '';
+
+  let header = '*PAYMENT REMINDER*';
+  let intro = `This is a courteous reminder that Invoice *#${num}* from *${bizName}* is coming due on *${dueDate}*.`;
+  let closing = 'Kindly arrange payment at your earliest convenience. Thank you for your prompt attention.';
+
+  if (stage === 'REMINDER_DUE_TODAY') {
+    header = '*PAYMENT DUE TODAY*';
+    intro = `Just a quick reminder that Invoice *#${num}* from *${bizName}* for *${amount}* is due *today (${dueDate})*.`;
+    closing = 'Please share confirmation once paid so we can update your ledger immediately.';
+  } else if (stage === 'REMINDER_OVERDUE') {
+    header = '*OVERDUE PAYMENT NOTICE*';
+    intro = `Our records indicate that Invoice *#${num}* from *${bizName}* (due *${dueDate}*) is now *overdue* with an unpaid balance of *${amount}*.`;
+    closing = 'Please prioritize settlement today or reply with your expected payment date to avoid service disruption.';
+  }
+
+  const text = `${header}\n\n` +
+    `Dear *${custName}*,\n\n` +
+    `${intro}\n\n` +
+    `- *Invoice Number:* #${num}\n` +
+    `- *Due Date:* ${dueDate}\n` +
+    `- *Outstanding Balance:* ${amount}\n\n` +
+    (link ? `View or Pay Online:\n${link}\n\n` : '') +
+    `${closing}\n\n` +
+    `Sincerely,\n*${bizName}*`;
+
+  const ta = document.getElementById('reminder-text');
+  if (ta) ta.value = text;
+  return text;
 }

@@ -1,4 +1,4 @@
-﻿// js/products.js — Product & Service Catalog with Inventory Tracking
+// js/products.js — Product & Service Catalog with Inventory Tracking
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -18,9 +18,15 @@ let prodPageSize = 12;
 let lastProductsPaged = null;
 
 document.addEventListener('DOMContentLoaded', () => {
+  const urlParams = new URLSearchParams(window.location.search);
+  const initialSearch = urlParams.get('search');
+  const searchInput = document.getElementById('product-search');
+  if (initialSearch && searchInput) {
+    searchInput.value = initialSearch;
+  }
+
   loadProducts();
 
-  const searchInput = document.getElementById('product-search');
   if (searchInput) {
     searchInput.addEventListener('input', () => {
       clearTimeout(debounceTimer);

@@ -7,12 +7,19 @@ let invPageSize = 10;
 let currentCnPage = 0;
 let cnPageSize = 10;
 let currentLoadedInvoices = [];
+const selectedInvoices = new Map();
 
 document.addEventListener('DOMContentLoaded', () => {
+  const urlParams = new URLSearchParams(window.location.search);
+  const initialSearch = urlParams.get('search');
+  const searchInput = document.getElementById('invoice-search');
+  if (initialSearch && searchInput) {
+    searchInput.value = initialSearch;
+  }
+
   loadInvoices();
   setupSubTabs();
-
-  const searchInput = document.getElementById('invoice-search');
+  setupBulkActions();
   if (searchInput) {
     searchInput.addEventListener('input', () => {
       clearTimeout(debounceTimer);
@@ -177,6 +184,7 @@ async function loadInvoices() {
   if (tbody && !search && !status && !dateFrom && !dateTo) {
     tbody.innerHTML = Array(5).fill(0).map(() => `
       <tr>
+        <td style="text-align:center"><span class="skeleton skeleton-text" style="width:16px;margin:0 auto;display:block"></span></td>
         <td><span class="skeleton skeleton-text" style="width:70px"></span></td>
         <td><span class="skeleton skeleton-text" style="width:110px"></span></td>
         <td><span class="skeleton skeleton-text" style="width:70px"></span></td>
@@ -197,17 +205,25 @@ async function loadInvoices() {
     tbody.innerHTML = '';
 
     if (data.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" class="text-center" style="padding:32px;color:#94a3b8;">No invoices found.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" class="text-center" style="padding:32px;color:#94a3b8;">No invoices found.</td></tr>';
       if (typeof renderPaginationBar === 'function') renderPaginationBar('invoices-pagination', paged);
+      syncSelectAllCheckbox();
+      updateBulkBarUI();
       return;
     }
 
     data.forEach(inv => {
       const tr = document.createElement('tr');
+      const isSelected = selectedInvoices.has(inv.id);
+      if (isSelected) tr.classList.add('bulk-row-selected');
+
       const creditedNote = inv.creditedAmount > 0
         ? `<div style="font-size:11px;color:#7c3aed;font-weight:600;">Credited: -${formatCurrency(inv.creditedAmount)}</div>`
         : '';
       tr.innerHTML = `
+        <td style="text-align:center;">
+          <input type="checkbox" class="inv-row-checkbox" data-inv-id="${inv.id}" ${isSelected ? 'checked' : ''} aria-label="Select invoice ${inv.invoiceNumber}">
+        </td>
         <td><a href="invoice-detail.html?id=${inv.id}">${inv.invoiceNumber}</a></td>
         <td>${inv.customerName || 'N/A'}</td>
         <td>${formatDate(inv.invoiceDate)}</td>
@@ -225,8 +241,27 @@ async function loadInvoices() {
           <button onclick="deleteInvoice('${inv.id}')" class="btn btn-sm btn-danger">Delete</button>
         </td>
       `;
+
+      const cb = tr.querySelector('.inv-row-checkbox');
+      if (cb) {
+        cb.addEventListener('change', () => {
+          if (cb.checked) {
+            selectedInvoices.set(inv.id, inv);
+            tr.classList.add('bulk-row-selected');
+          } else {
+            selectedInvoices.delete(inv.id);
+            tr.classList.remove('bulk-row-selected');
+          }
+          syncSelectAllCheckbox();
+          updateBulkBarUI();
+        });
+      }
+
       tbody.appendChild(tr);
     });
+
+    syncSelectAllCheckbox();
+    updateBulkBarUI();
 
     if (typeof renderPaginationBar === 'function') {
       renderPaginationBar(
@@ -238,7 +273,219 @@ async function loadInvoices() {
     }
   } catch (error) {
     if (typeof showToast === 'function') showToast('Failed to load invoices', 'error');
-    if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="text-center" style="padding:32px;color:#94a3b8;">Failed to load invoices. Please check your connection.</td></tr>';
+    if (tbody) tbody.innerHTML = '<tr><td colspan="8" class="text-center" style="padding:32px;color:#94a3b8;">Failed to load invoices. Please check your connection.</td></tr>';
+  }
+}
+
+function syncSelectAllCheckbox() {
+  const selectAll = document.getElementById('select-all-invoices');
+  if (!selectAll) return;
+  if (!currentLoadedInvoices || currentLoadedInvoices.length === 0) {
+    selectAll.checked = false;
+    selectAll.indeterminate = false;
+    return;
+  }
+  const checkedOnPage = currentLoadedInvoices.filter(inv => selectedInvoices.has(inv.id)).length;
+  selectAll.checked = checkedOnPage === currentLoadedInvoices.length;
+  selectAll.indeterminate = checkedOnPage > 0 && checkedOnPage < currentLoadedInvoices.length;
+}
+
+function updateBulkBarUI() {
+  const bar = document.getElementById('bulk-action-bar');
+  const countEl = document.getElementById('bulk-selected-count');
+  const totalEl = document.getElementById('bulk-selected-total');
+  if (!bar) return;
+
+  const count = selectedInvoices.size;
+  if (count === 0) {
+    bar.classList.remove('active');
+    return;
+  }
+
+  let totalSum = 0;
+  selectedInvoices.forEach(inv => {
+    totalSum += Number(inv.grandTotal || 0);
+  });
+
+  if (countEl) countEl.textContent = String(count);
+  if (totalEl) totalEl.textContent = formatCurrency(totalSum);
+  bar.classList.add('active');
+}
+
+function clearBulkSelection() {
+  selectedInvoices.clear();
+  document.querySelectorAll('#invoices-body .inv-row-checkbox').forEach(cb => {
+    cb.checked = false;
+    cb.closest('tr')?.classList.remove('bulk-row-selected');
+  });
+  syncSelectAllCheckbox();
+  updateBulkBarUI();
+}
+
+function setupBulkActions() {
+  const selectAll = document.getElementById('select-all-invoices');
+  if (selectAll) {
+    selectAll.addEventListener('change', () => {
+      const check = selectAll.checked;
+      currentLoadedInvoices.forEach(inv => {
+        if (check) selectedInvoices.set(inv.id, inv);
+        else selectedInvoices.delete(inv.id);
+      });
+      document.querySelectorAll('#invoices-body .inv-row-checkbox').forEach(cb => {
+        cb.checked = check;
+        const tr = cb.closest('tr');
+        if (tr) tr.classList.toggle('bulk-row-selected', check);
+      });
+      selectAll.indeterminate = false;
+      updateBulkBarUI();
+    });
+  }
+
+  document.getElementById('bulk-clear-btn')?.addEventListener('click', clearBulkSelection);
+  document.getElementById('bulk-mark-paid-btn')?.addEventListener('click', bulkMarkInvoicesPaid);
+  document.getElementById('bulk-zip-pdf-btn')?.addEventListener('click', bulkDownloadPdfZip);
+  document.getElementById('bulk-csv-btn')?.addEventListener('click', bulkExportSelectedCsv);
+  document.getElementById('bulk-delete-btn')?.addEventListener('click', bulkDeleteSelectedInvoices);
+}
+
+async function bulkMarkInvoicesPaid() {
+  const ids = Array.from(selectedInvoices.keys());
+  if (ids.length === 0) return;
+
+  const method = document.getElementById('bulk-pay-method')?.value || 'Bank Transfer';
+  const ok = await showConfirmDialog({
+    title: `Mark ${ids.length} Invoice(s) as Paid?`,
+    message: `Remaining balances on selected unpaid invoices will be recorded as paid via ${method}. Already-paid invoices will be skipped.`,
+    confirmText: 'Mark Paid',
+    isDanger: false
+  });
+  if (!ok) return;
+
+  const btn = document.getElementById('bulk-mark-paid-btn');
+  try {
+    if (btn) btn.disabled = true;
+    const res = await apiRequest('POST', '/api/invoices/bulk/mark-paid', {
+      ids,
+      paymentMethod: method
+    });
+    const updated = res?.updatedCount || 0;
+    const skipped = res?.skippedCount || 0;
+    const msg = skipped > 0
+      ? `Marked ${updated} invoice(s) paid (${skipped} skipped)`
+      : `Marked ${updated} invoice(s) paid (${formatCurrency(res?.totalAmountRecorded || 0)})`;
+    if (typeof showToast === 'function') showToast(msg, updated > 0 ? 'success' : 'info');
+    clearBulkSelection();
+    loadInvoices();
+  } catch (err) {
+    if (typeof showToast === 'function') showToast(err.message || 'Bulk mark paid failed', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function downloadBinaryBulkEndpoint(url, ids, filename, buttonId, successMsg) {
+  const btn = document.getElementById(buttonId);
+  const origHtml = btn ? btn.innerHTML : '';
+  try {
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Preparing...';
+    }
+    const token = localStorage.getItem('token');
+    const base = typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : '';
+    const res = await fetch(`${base}${url}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: JSON.stringify({ ids })
+    });
+    if (res.status === 401 || res.status === 403) {
+      window.location.href = 'login.html';
+      return;
+    }
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.message || errData.error || 'Download failed');
+    }
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(objUrl);
+    if (typeof showToast === 'function') showToast(successMsg, 'success');
+  } catch (err) {
+    if (typeof showToast === 'function') showToast(err.message || 'Download failed', 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+
+async function bulkDownloadPdfZip() {
+  const ids = Array.from(selectedInvoices.keys());
+  if (ids.length === 0) return;
+  if (ids.length > 25) {
+    if (typeof showToast === 'function') showToast('Please select up to 25 invoices per ZIP download', 'warning');
+    return;
+  }
+  const today = new Date().toISOString().split('T')[0];
+  await downloadBinaryBulkEndpoint(
+    '/api/invoices/bulk/pdf-zip',
+    ids,
+    `invoices_batch_${today}.zip`,
+    'bulk-zip-pdf-btn',
+    `Downloaded ${ids.length} invoice PDF(s) as ZIP!`
+  );
+}
+
+async function bulkExportSelectedCsv() {
+  const ids = Array.from(selectedInvoices.keys());
+  if (ids.length === 0) return;
+  const today = new Date().toISOString().split('T')[0];
+  await downloadBinaryBulkEndpoint(
+    '/api/invoices/bulk/csv',
+    ids,
+    `selected_invoices_${today}.csv`,
+    'bulk-csv-btn',
+    `Exported ${ids.length} selected invoice(s) to CSV!`
+  );
+}
+
+async function bulkDeleteSelectedInvoices() {
+  const ids = Array.from(selectedInvoices.keys());
+  if (ids.length === 0) return;
+
+  const ok = await showConfirmDialog({
+    title: `Delete ${ids.length} Selected Invoice(s)?`,
+    message: `Are you sure you want to permanently delete ${ids.length} invoice(s)? This cannot be undone.`,
+    confirmText: `Delete ${ids.length}`,
+    isDanger: true
+  });
+  if (!ok) return;
+
+  const btn = document.getElementById('bulk-delete-btn');
+  try {
+    if (btn) btn.disabled = true;
+    const res = await apiRequest('POST', '/api/invoices/bulk/delete', { ids });
+    if (typeof showToast === 'function') showToast(`Deleted ${res?.deletedCount || ids.length} invoice(s)`, 'success');
+    const deletedOnPage = currentLoadedInvoices.filter(inv => selectedInvoices.has(inv.id)).length;
+    clearBulkSelection();
+    if (deletedOnPage >= currentLoadedInvoices.length && currentInvPage > 0) {
+      currentInvPage -= 1;
+    }
+    loadInvoices();
+  } catch (err) {
+    if (typeof showToast === 'function') showToast(err.message || 'Bulk delete failed', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -355,6 +602,9 @@ async function deleteInvoice(id) {
   if (!ok) return;
   try {
     await apiRequest('DELETE', `/api/invoices/${id}`);
+    selectedInvoices.delete(Number(id));
+    selectedInvoices.delete(String(id));
+    updateBulkBarUI();
     if (typeof showToast === 'function') showToast('Invoice deleted', 'success');
     loadInvoices();
   } catch (error) {

@@ -914,50 +914,19 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
     </div>
     ${watermarkHtml}
   `;
-
-  fitInvoicePreview(previewEl);
 }
 
 /**
- * Scales the 780px invoice sheet inside #invoice-preview-container so the
- * full invoice width is always visible with zero right-edge clipping.
+ * Ensures full-size 780px invoice sheet renders cleanly with horizontal scrolling
+ * inside #invoice-preview-container instead of clipping or shrinking text.
  */
 function fitInvoicePreview(previewEl) {
-  const container = previewEl?.closest('#invoice-preview-container');
-  if (!container) return;
-
-  const applyScale = () => {
-    const cs = getComputedStyle(container);
-    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
-    const availW = container.clientWidth - padX;
-    if (availW <= 0) return;
-
-    const designW = 780;
-    const scale = Math.min(1, availW / designW);
-
-    previewEl.style.width = designW + 'px';
-    previewEl.style.transformOrigin = 'top left';
-    previewEl.style.transform = `scale(${scale})`;
-    previewEl.style.marginBottom = '0px';
-
-    const naturalH = previewEl.offsetHeight;
-    if (naturalH > 0) {
-      previewEl.style.marginBottom = `${(naturalH * scale) - naturalH}px`;
-    }
-    previewEl.style.marginLeft = availW > designW ? `${(availW - designW) / 2}px` : '0px';
-  };
-
-  requestAnimationFrame(applyScale);
-
-  if (!container.dataset.fitObserverAttached) {
-    container.dataset.fitObserverAttached = '1';
-    if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(() => applyScale());
-      ro.observe(container);
-    } else {
-      window.addEventListener('resize', applyScale);
-    }
-  }
+  if (!previewEl) return;
+  previewEl.style.width = '';
+  previewEl.style.transformOrigin = '';
+  previewEl.style.transform = '';
+  previewEl.style.marginBottom = '';
+  previewEl.style.marginLeft = '';
 }
 
 window.renderInvoiceTemplate = renderInvoiceTemplate;

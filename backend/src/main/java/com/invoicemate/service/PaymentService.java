@@ -132,4 +132,82 @@ public class PaymentService {
         r.setCreatedAt(p.getCreatedAt());
         return r;
     }
+
+    /**
+     * Marks multiple owned invoices as fully paid in one transaction.
+     * Skips estimates and invoices with zero remaining balance.
+     */
+    @Transactional
+    public java.util.Map<String, Object> bulkMarkPaid(
+            Long userId, List<Long> invoiceIds, String paymentMethod, LocalDate paymentDate, String notes) {
+        if (invoiceIds == null || invoiceIds.isEmpty()) {
+            throw new BadRequestException("No invoices selected");
+        }
+        if (invoiceIds.size() > 50) {
+            throw new BadRequestException("Maximum 50 invoices per bulk update");
+        }
+
+        String method = (paymentMethod != null && !paymentMethod.trim().isEmpty())
+                ? paymentMethod.trim() : "Bank Transfer";
+        LocalDate payDate = paymentDate != null ? paymentDate : LocalDate.now();
+        String noteText = (notes != null && !notes.trim().isEmpty()) ? notes.trim() : "Bulk marked as paid";
+
+        List<Invoice> targetInvoices = new java.util.ArrayList<>();
+        for (Long invId : invoiceIds.stream().distinct().toList()) {
+            Invoice inv = invoiceRepository.findById(invId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Invoice not found: " + invId));
+            if (!inv.getUserId().equals(userId)) {
+                throw new UnauthorizedException("Not your invoice");
+            }
+            targetInvoices.add(inv);
+        }
+
+        int updatedCount = 0;
+        int skippedCount = 0;
+        double totalRecorded = 0.0;
+        List<Long> updatedIds = new java.util.ArrayList<>();
+
+        for (Invoice inv : targetInvoices) {
+            if (inv.isEstimate()) {
+                skippedCount++;
+                continue;
+            }
+            double remaining = Math.max(0.0, inv.getGrandTotal() - inv.getCreditedAmount()) - inv.getAmountPaid();
+            if (remaining <= 0.01) {
+                skippedCount++;
+                continue;
+            }
+
+            double amount = Math.round(remaining * 100.0) / 100.0;
+            Payment p = new Payment();
+            p.setInvoiceId(inv.getId());
+            p.setUserId(userId);
+            p.setAmount(amount);
+            p.setPaymentDate(payDate);
+            p.setPaymentMethod(method);
+            p.setNotes(noteText);
+            paymentRepository.save(p);
+
+            inv.setDraft(false);
+            inv.setAmountPaid(inv.getAmountPaid() + amount);
+            inv.setStatus(invoiceService.computeStatus(inv));
+            invoiceRepository.save(inv);
+
+            InvoiceActivity act = new InvoiceActivity();
+            act.setInvoiceId(inv.getId());
+            act.setDescription("Bulk payment of ₹" + String.format(java.util.Locale.US, "%.2f", amount) + " recorded via " + method);
+            activityRepository.save(act);
+
+            updatedCount++;
+            totalRecorded += amount;
+            updatedIds.add(inv.getId());
+        }
+
+        java.util.Map<String, Object> summary = new java.util.LinkedHashMap<>();
+        summary.put("updatedCount", updatedCount);
+        summary.put("skippedCount", skippedCount);
+        summary.put("totalAmountRecorded", Math.round(totalRecorded * 100.0) / 100.0);
+        summary.put("updatedIds", updatedIds);
+        return summary;
+    }
 }

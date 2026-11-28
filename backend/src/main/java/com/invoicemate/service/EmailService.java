@@ -1,16 +1,24 @@
 package com.invoicemate.service;
 
+import com.invoicemate.dto.EmailDispatchRequest;
+import com.invoicemate.dto.InvoiceResponse;
+import com.invoicemate.exception.BadRequestException;
+import com.invoicemate.model.User;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
+import java.text.NumberFormat;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 @Service
 public class EmailService {
@@ -34,23 +42,29 @@ public class EmailService {
 
     @Async
     public void sendWelcomeEmail(String toEmail, String fullName) {
+        sendWelcomeEmail(toEmail, fullName, null);
+    }
+
+    @Async
+    public void sendWelcomeEmail(String toEmail, String fullName, String businessName) {
         if (!mailEnabled) {
             log.info("Email service is disabled (mail.enabled=false). Skipping welcome email for {}", toEmail);
             return;
         }
 
         if (mailSender == null) {
-            log.warn("JavaMailSender bean is not available. Please verify spring-boot-starter-mail configuration. Skipping welcome email for {}", toEmail);
+            log.warn("JavaMailSender bean is not available. Skipping welcome email for {}", toEmail);
             return;
         }
 
         if (mailUsername == null || mailUsername.trim().isEmpty()) {
-            log.info("SMTP credentials not configured (MAIL_USERNAME is empty). Welcome email for {} skipped safely. Set MAIL_USERNAME and MAIL_PASSWORD in application.properties or .env to activate automatic email dispatch.", toEmail);
+            log.info("SMTP credentials not configured (MAIL_USERNAME is empty). Welcome email for {} skipped safely.", toEmail);
             return;
         }
 
         try {
             String displayName = (fullName != null && !fullName.trim().isEmpty()) ? fullName.trim() : "there";
+            String biz = (businessName != null && !businessName.trim().isEmpty()) ? businessName.trim() : null;
 
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
@@ -58,19 +72,89 @@ public class EmailService {
             String senderAddress = (mailUsername != null && mailUsername.contains("@")) ? mailUsername : mailFrom;
             helper.setFrom(senderAddress, "InvoiceMate");
             helper.setTo(toEmail);
-            helper.setSubject("Welcome to InvoiceMate – Your Smart Invoicing Workspace 🚀");
+            helper.setSubject("Welcome to InvoiceMate, " + displayName + " — Your Workspace is Ready");
 
-            String htmlBody = buildWelcomeEmailHtml(displayName);
+            String htmlBody = buildWelcomeEmailHtml(displayName, biz);
             helper.setText(htmlBody, true);
 
             mailSender.send(message);
-            log.info("Welcome email sent successfully to {}", toEmail);
+            log.info("One-time welcome email sent successfully to {}", toEmail);
         } catch (Exception e) {
             log.error("Failed to send welcome email to {}: {}. Continuing without blocking registration.", toEmail, e.getMessage());
         }
     }
 
-    private String buildWelcomeEmailHtml(String displayName) {
+    /**
+     * Dispatches a 6-digit OTP verification email synchronously for passwordless login or password reset.
+     */
+    public void sendOtpEmail(String toEmail, String code, String purpose) {
+        if (!mailEnabled) {
+            throw new BadRequestException("Email service is disabled (mail.enabled=false).");
+        }
+        if (mailSender == null || mailUsername == null || mailUsername.trim().isEmpty()) {
+            throw new BadRequestException("SMTP email service is not configured on the server.");
+        }
+
+        boolean isReset = "RESET_PASSWORD".equalsIgnoreCase(purpose);
+        String subject = isReset
+                ? code + " is your InvoiceMate password reset code"
+                : code + " is your InvoiceMate sign-in code";
+
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
+
+            String senderAddress = mailUsername.contains("@") ? mailUsername : mailFrom;
+            helper.setFrom(senderAddress, "InvoiceMate Security");
+            helper.setTo(toEmail.trim());
+            helper.setSubject(subject);
+            helper.setText(buildOtpEmailHtml(code, isReset), true);
+
+            mailSender.send(message);
+            log.info("Dispatched {} OTP email to {}", purpose, toEmail);
+        } catch (BadRequestException bre) {
+            throw bre;
+        } catch (Exception e) {
+            log.error("Failed to send OTP email to {}: {}", toEmail, e.getMessage());
+            throw new BadRequestException("Could not send verification email: " + e.getMessage());
+        }
+    }
+
+    private String buildOtpEmailHtml(String code, boolean isReset) {
+        String badge = isReset ? "PASSWORD RESET" : "ONE-TIME SIGN-IN CODE";
+        String title = isReset ? "Reset your workspace password" : "Your InvoiceMate sign-in code";
+        String desc = isReset
+                ? "Use the 6-digit security code below to set a new password for your InvoiceMate account. This code expires in 10 minutes."
+                : "Enter this 6-digit verification code on the sign-in screen to access your InvoiceMate workspace securely. This code expires in 10 minutes.";
+
+        return "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"></head>"
+                + "<body style=\"margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;\">"
+                + "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"background-color:#f1f5f9;padding:36px 16px;\"><tr><td align=\"center\">"
+                + "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:540px;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 16px 36px rgba(15,23,42,0.08);\">"
+                + "<tr><td style=\"background:linear-gradient(135deg,#205646 0%,#163e32 100%);padding:30px 32px;text-align:left;\">"
+                + "<div style=\"font-size:24px;font-weight:900;letter-spacing:-0.5px;color:#ffffff;\">Invoice<span style=\"color:#34d399;\">Mate</span><span style=\"color:#34d399;\">.</span></div>"
+                + "<div style=\"display:inline-block;margin-top:10px;background:rgba(52,211,153,0.16);border:1px solid rgba(52,211,153,0.35);color:#a7f3d0;font-size:10.5px;font-weight:700;letter-spacing:0.09em;padding:4px 10px;border-radius:999px;\">" + badge + "</div>"
+                + "</td></tr>"
+                + "<tr><td style=\"padding:32px;\">"
+                + "<h1 style=\"font-size:21px;font-weight:800;color:#0f172a;margin:0 0 10px 0;\">" + title + "</h1>"
+                + "<p style=\"font-size:14.5px;line-height:1.65;color:#475569;margin:0 0 24px 0;\">" + desc + "</p>"
+                + "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f0fdf4;border:1.5px dashed #10b981;border-radius:14px;margin-bottom:24px;\">"
+                + "<tr><td align=\"center\" style=\"padding:22px 16px;\">"
+                + "<div style=\"font-size:36px;font-weight:900;letter-spacing:10px;color:#205646;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;\">" + escapeHtml(code) + "</div>"
+                + "<div style=\"font-size:12px;color:#059669;font-weight:600;margin-top:6px;\">Valid for 10 minutes &bull; Single use only</div>"
+                + "</td></tr></table>"
+                + "<p style=\"font-size:12.5px;line-height:1.6;color:#64748b;margin:0;\">If you did not request this code, you can safely ignore this email. Never share your verification code with anyone.</p>"
+                + "</td></tr>"
+                + "<tr><td style=\"background:#0f172a;padding:18px 32px;text-align:center;color:#94a3b8;font-size:12px;\">&copy; 2026 InvoiceMate &bull; Simple Invoicing. Smarter Business.</td></tr>"
+                + "</table></td></tr></table></body></html>";
+    }
+
+    private String buildWelcomeEmailHtml(String displayName, String businessName) {
+        String safeName = escapeHtml(displayName);
+        String bizPill = (businessName != null)
+                ? "<div style=\"display:inline-block;margin-top:12px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.22);color:#ecfdf5;font-size:12.5px;font-weight:600;padding:5px 12px;border-radius:999px;\">Workspace: " + escapeHtml(businessName) + "</div>"
+                : "";
+
         return "<!DOCTYPE html>"
                 + "<html lang=\"en\">"
                 + "<head>"
@@ -78,68 +162,74 @@ public class EmailService {
                 + "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">"
                 + "  <title>Welcome to InvoiceMate</title>"
                 + "</head>"
-                + "<body style=\"margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b;-webkit-font-smoothing:antialiased;\">"
+                + "<body style=\"margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;-webkit-font-smoothing:antialiased;\">"
                 + "  <table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"background-color:#f1f5f9;padding:40px 16px;\">"
                 + "    <tr>"
                 + "      <td align=\"center\">"
-                + "        <table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:18px;overflow:hidden;box-shadow:0 10px 30px rgba(15,23,42,0.08);border:1px solid #e2e8f0;\">"
-                + "          <!-- Header Banner -->"
+                + "        <table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:22px;overflow:hidden;box-shadow:0 20px 45px rgba(15,23,42,0.09);border:1px solid #e2e8f0;\">"
+                + "          <!-- Invoza Emerald Header Banner -->"
                 + "          <tr>"
-                + "            <td style=\"background:linear-gradient(135deg,#2563eb 0%,#1e40af 100%);padding:40px 36px;text-align:left;\">"
-                + "              <div style=\"font-size:26px;font-weight:800;letter-spacing:-0.5px;color:#ffffff;\">"
-                + "                Invoice<span style=\"color:#93c5fd;\">Mate</span><span style=\"color:#60a5fa;\">.</span>"
+                + "            <td style=\"background:linear-gradient(135deg,#205646 0%,#163e32 100%);padding:40px 36px 34px;text-align:left;\">"
+                + "              <div style=\"font-size:27px;font-weight:900;letter-spacing:-0.6px;color:#ffffff;\">"
+                + "                Invoice<span style=\"color:#34d399;\">Mate</span><span style=\"color:#34d399;\">.</span>"
                 + "              </div>"
-                + "              <div style=\"color:#dbeafe;font-size:14px;margin-top:6px;font-weight:500;\">"
-                + "                Simple Invoicing. Smarter Business."
-                + "              </div>"
+                + "              <div style=\"margin-top:16px;font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#a7f3d0;\">WORKSPACE READY &bull; GST COMPLIANT</div>"
+                + "              <h1 style=\"font-size:25px;font-weight:800;color:#ffffff;margin:6px 0 0 0;letter-spacing:-0.4px;line-height:1.25;\">Welcome aboard, " + safeName + "!</h1>"
+                +                bizPill
                 + "            </td>"
                 + "          </tr>"
                 + "          <!-- Body Content -->"
                 + "          <tr>"
-                + "            <td style=\"padding:36px;\">"
-                + "              <h1 style=\"font-size:22px;font-weight:700;color:#0f172a;margin:0 0 16px 0;letter-spacing:-0.3px;\">"
-                + "                Welcome aboard, " + displayName + "! 🎉"
-                + "              </h1>"
-                + "              <p style=\"font-size:15px;line-height:1.6;color:#475569;margin:0 0 24px 0;\">"
-                + "                We're thrilled to have you with us. Your InvoiceMate workspace is now fully configured and ready for action. You can now effortlessly generate GST-compliant invoices, track customer balances, accept instant UPI payments, and monitor your profit &amp; loss."
+                + "            <td style=\"padding:34px 36px;\">"
+                + "              <p style=\"font-size:15px;line-height:1.68;color:#334155;margin:0 0 24px 0;\">"
+                + "                Thank you for joining <strong>InvoiceMate</strong>. Your billing workspace is active &mdash; built to help Indian freelancers, agencies, and businesses draft GST-compliant invoices, accept instant UPI QR payments, track inventory, and reconcile accounts effortlessly."
                 + "              </p>"
-                + "              <!-- Quickstart Box -->"
-                + "              <table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:28px;\">"
+                + "              <!-- 3-Step Invoza Quickstart Card -->"
+                + "              <table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f0fdf4;border:1px solid #bbf7d0;border-radius:16px;margin-bottom:26px;\">"
                 + "                <tr>"
-                + "                  <td style=\"padding:20px;\">"
-                + "                    <div style=\"font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#2563eb;margin-bottom:14px;\">"
-                + "                      🚀 3 Quick Steps to Get Started:"
+                + "                  <td style=\"padding:22px 24px;\">"
+                + "                    <div style=\"font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:0.09em;color:#205646;margin-bottom:14px;\">"
+                + "                      Quickstart Checklist"
                 + "                    </div>"
-                + "                    <div style=\"font-size:14px;color:#334155;line-height:1.8;\">"
-                + "                      <strong>1. Set up your Brand</strong>: Upload your business logo &amp; UPI ID in <em>Settings</em>.<br>"
-                + "                      <strong>2. Add your Clients</strong>: Save customer contact info &amp; GSTIN for 1-click billing.<br>"
-                + "                      <strong>3. Create your First Invoice</strong>: Pick from 4 sleek templates with instant PDF &amp; QR payments."
-                + "                    </div>"
+                + "                    <table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"font-size:13.8px;color:#1e293b;line-height:1.6;\">"
+                + "                      <tr>"
+                + "                        <td valign=\"top\" style=\"width:28px;padding-bottom:12px;\"><div style=\"width:22px;height:22px;border-radius:50%;background:#205646;color:#ffffff;font-size:11.5px;font-weight:800;text-align:center;line-height:22px;\">1</div></td>"
+                + "                        <td style=\"padding-bottom:12px;\"><strong style=\"color:#0f172a;\">Configure Brand &amp; UPI QR</strong><br><span style=\"color:#475569;font-size:13px;\">Upload your company logo and UPI VPA in Settings for instant scan-to-pay.</span></td>"
+                + "                      </tr>"
+                + "                      <tr>"
+                + "                        <td valign=\"top\" style=\"width:28px;padding-bottom:12px;\"><div style=\"width:22px;height:22px;border-radius:50%;background:#205646;color:#ffffff;font-size:11.5px;font-weight:800;text-align:center;line-height:22px;\">2</div></td>"
+                + "                        <td style=\"padding-bottom:12px;\"><strong style=\"color:#0f172a;\">Add Clients &amp; Products</strong><br><span style=\"color:#475569;font-size:13px;\">Save client details, HSN/SAC codes, and inventory stock levels once.</span></td>"
+                + "                      </tr>"
+                + "                      <tr>"
+                + "                        <td valign=\"top\" style=\"width:28px;\"><div style=\"width:22px;height:22px;border-radius:50%;background:#205646;color:#ffffff;font-size:11.5px;font-weight:800;text-align:center;line-height:22px;\">3</div></td>"
+                + "                        <td><strong style=\"color:#0f172a;\">Create &amp; Dispatch in 1 Click</strong><br><span style=\"color:#475569;font-size:13px;\">Send estimates, convert to invoices, and deliver PDFs over Email or WhatsApp.</span></td>"
+                + "                      </tr>"
+                + "                    </table>"
                 + "                  </td>"
                 + "                </tr>"
                 + "              </table>"
-                + "              <!-- CTA Button -->"
-                + "              <table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"margin-bottom:28px;\">"
+                + "              <!-- Primary CTA Pill -->"
+                + "              <table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"margin-bottom:26px;\">"
                 + "                <tr>"
                 + "                  <td align=\"center\">"
-                + "                    <a href=\"http://localhost:8080/dashboard.html\" style=\"display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:14px 32px;border-radius:999px;box-shadow:0 4px 14px rgba(37,99,235,0.35);\">"
-                + "                      Go to Your Dashboard &rarr;"
+                + "                    <a href=\"http://localhost:8080/dashboard.html\" style=\"display:inline-block;background:#205646;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:14px 34px;border-radius:999px;box-shadow:0 8px 20px rgba(32,86,70,0.28);\">"
+                + "                      Launch Your Workspace &rarr;"
                 + "                    </a>"
                 + "                  </td>"
                 + "                </tr>"
                 + "              </table>"
-                + "              <p style=\"font-size:13.5px;line-height:1.6;color:#64748b;margin:0;\">"
-                + "                Need help or have questions? Our support team is always ready at "
-                + "                <a href=\"mailto:support@invoicemate.com\" style=\"color:#2563eb;text-decoration:none;\">support@invoicemate.com</a>."
+                + "              <p style=\"font-size:13px;line-height:1.6;color:#64748b;margin:0;text-align:center;\">"
+                + "                Pro Tip: Press <strong style=\"color:#205646;\">Ctrl + K</strong> anywhere inside InvoiceMate to jump between invoices, clients, and quick actions."
                 + "              </p>"
                 + "            </td>"
                 + "          </tr>"
-                + "          <!-- Footer -->"
+                + "          <!-- Matching Dark Footer -->"
                 + "          <tr>"
-                + "            <td style=\"background:#f8fafc;border-top:1px solid #e2e8f0;padding:22px 36px;text-align:center;\">"
-                + "              <div style=\"font-size:12px;color:#94a3b8;line-height:1.5;\">"
-                + "                &copy; 2026 InvoiceMate. All rights reserved.<br>"
-                + "                Designed for modern freelancers, businesses &amp; agencies."
+                + "            <td style=\"background:#0f172a;padding:24px 36px;text-align:center;\">"
+                + "              <div style=\"font-size:15px;font-weight:800;color:#ffffff;margin-bottom:6px;\">Invoice<span style=\"color:#34d399;\">Mate</span><span style=\"color:#34d399;\">.</span></div>"
+                + "              <div style=\"font-size:12px;color:#94a3b8;line-height:1.6;\">"
+                + "                Simple Invoicing. Smarter Business. GST Compliant.<br>"
+                + "                &copy; 2026 InvoiceMate &bull; Built in India"
                 + "              </div>"
                 + "            </td>"
                 + "          </tr>"
@@ -149,5 +239,157 @@ public class EmailService {
                 + "  </table>"
                 + "</body>"
                 + "</html>";
+    }
+
+    /**
+     * Dispatches an invoice, estimate, or escalation payment reminder via SMTP
+     * with optional PDF attachment and public pay-portal link.
+     */
+    public void sendInvoiceEmail(InvoiceResponse inv, User user, byte[] pdfBytes, EmailDispatchRequest req) {
+        if (!mailEnabled) {
+            throw new BadRequestException("Email service is disabled (mail.enabled=false).");
+        }
+        if (mailSender == null || mailUsername == null || mailUsername.trim().isEmpty()) {
+            throw new BadRequestException("SMTP credentials are not configured on the server.");
+        }
+
+        String bizName = (user != null && user.getBusinessName() != null && !user.getBusinessName().trim().isEmpty())
+                ? user.getBusinessName().trim() : "InvoiceMate Business";
+        String docNum = inv.getInvoiceNumber() != null ? inv.getInvoiceNumber() : ("INV-" + inv.getId());
+        String mode = req.getMode() != null ? req.getMode().trim().toUpperCase() : (inv.isEstimate() ? "ESTIMATE" : "INVOICE");
+
+        String subject = (req.getSubject() != null && !req.getSubject().trim().isEmpty())
+                ? req.getSubject().trim()
+                : buildDefaultSubject(mode, docNum, bizName, inv.isEstimate());
+        subject = subject.replace("\r", " ").replace("\n", " ");
+
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            boolean multipart = req.isAttachPdf() && pdfBytes != null && pdfBytes.length > 0;
+            MimeMessageHelper helper = new MimeMessageHelper(message, multipart, StandardCharsets.UTF_8.name());
+
+            String senderAddress = mailUsername.contains("@") ? mailUsername : mailFrom;
+            helper.setFrom(senderAddress, bizName);
+            helper.setTo(req.getToEmail().trim());
+            if (user != null) {
+                String replyTo = (user.getBusinessEmail() != null && !user.getBusinessEmail().isBlank())
+                        ? user.getBusinessEmail().trim() : user.getEmail();
+                if (replyTo != null && replyTo.contains("@")) {
+                    helper.setReplyTo(replyTo);
+                }
+            }
+            helper.setSubject(subject);
+
+            String baseUrl = (req.getPublicBaseUrl() != null && req.getPublicBaseUrl().startsWith("http"))
+                    ? req.getPublicBaseUrl().replaceAll("/+$", "")
+                    : "http://localhost:8080";
+            String token = (inv.getShareToken() != null && !inv.getShareToken().isBlank())
+                    ? inv.getShareToken() : String.valueOf(inv.getId());
+            String payUrl = baseUrl + "/pay.html?token=" + token;
+
+            String html = buildInvoiceEmailHtml(inv, bizName, mode, req.getMessage(), payUrl);
+            helper.setText(html, true);
+
+            if (multipart) {
+                String safeNum = docNum.replaceAll("[^a-zA-Z0-9._-]", "_");
+                String prefix = inv.isEstimate() ? "Estimate_" : "Invoice_";
+                helper.addAttachment(prefix + safeNum + ".pdf", new ByteArrayResource(pdfBytes), "application/pdf");
+            }
+
+            mailSender.send(message);
+            log.info("Dispatched {} email for {} to {} (pdfAttached={})", mode, docNum, req.getToEmail(), multipart);
+        } catch (BadRequestException bre) {
+            throw bre;
+        } catch (Exception e) {
+            log.error("Failed to send invoice email for {} to {}: {}", docNum, req.getToEmail(), e.getMessage());
+            throw new BadRequestException("Could not send email: " + e.getMessage());
+        }
+    }
+
+    public String buildDefaultSubject(String mode, String docNum, String bizName, boolean isEstimate) {
+        return switch (mode) {
+            case "REMINDER_UPCOMING" -> "Friendly Reminder: Invoice #" + docNum + " from " + bizName;
+            case "REMINDER_DUE_TODAY" -> "Payment Due Today: Invoice #" + docNum + " from " + bizName;
+            case "REMINDER_OVERDUE" -> "Overdue Notice: Immediate Attention for Invoice #" + docNum + " (" + bizName + ")";
+            case "ESTIMATE" -> "Quotation / Estimate #" + docNum + " from " + bizName;
+            default -> (isEstimate ? "Estimate #" : "Tax Invoice #") + docNum + " from " + bizName;
+        };
+    }
+
+    private String buildInvoiceEmailHtml(InvoiceResponse inv, String bizName, String mode, String customMsg, String payUrl) {
+        String accent = switch (mode) {
+            case "REMINDER_DUE_TODAY" -> "#d97706";
+            case "REMINDER_OVERDUE" -> "#dc2626";
+            case "REMINDER_UPCOMING" -> "#0284c7";
+            default -> "#205646";
+        };
+        String pillLabel = switch (mode) {
+            case "REMINDER_UPCOMING" -> "UPCOMING PAYMENT REMINDER";
+            case "REMINDER_DUE_TODAY" -> "PAYMENT DUE TODAY";
+            case "REMINDER_OVERDUE" -> "OVERDUE PAYMENT NOTICE";
+            case "ESTIMATE" -> "QUOTATION / ESTIMATE";
+            default -> inv.isEstimate() ? "QUOTATION / ESTIMATE" : "TAX INVOICE";
+        };
+
+        DateTimeFormatter df = DateTimeFormatter.ofPattern("dd MMM yyyy");
+        String docDate = inv.getInvoiceDate() != null ? inv.getInvoiceDate().format(df) : "-";
+        String dueDate = inv.getDueDate() != null ? inv.getDueDate().format(df) : "-";
+        String docNum = inv.getInvoiceNumber() != null ? inv.getInvoiceNumber() : ("INV-" + inv.getId());
+        String custName = (inv.getCustomerName() != null && !inv.getCustomerName().isBlank()) ? inv.getCustomerName() : "Valued Client";
+
+        double balanceDue = Math.max(0.0, inv.getGrandTotal() - inv.getCreditedAmount() - inv.getAmountPaid());
+        NumberFormat nf = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("en-IN"));
+        String grandFormatted = nf.format(inv.getGrandTotal());
+        String balanceFormatted = nf.format(balanceDue > 0 ? balanceDue : inv.getGrandTotal());
+
+        String defaultParagraph = switch (mode) {
+            case "REMINDER_UPCOMING" -> "This is a friendly reminder that Invoice #" + docNum + " is coming due on " + dueDate + ". Please find the details and PDF attached for your convenience.";
+            case "REMINDER_DUE_TODAY" -> "This is a reminder that Invoice #" + docNum + " for " + balanceFormatted + " is due today (" + dueDate + "). Kindly arrange payment using the link below.";
+            case "REMINDER_OVERDUE" -> "Our records indicate that Invoice #" + docNum + " (due " + dueDate + ") remains unpaid with an outstanding balance of " + balanceFormatted + ". Please settle this invoice at your earliest convenience.";
+            default -> (inv.isEstimate()
+                    ? "Please find attached Quotation / Estimate #" + docNum + " from " + bizName + ". You can review the full breakdown online via the link below."
+                    : "Thank you for your business! Please find attached Invoice #" + docNum + " from " + bizName + ". You can view or pay online anytime using the button below.");
+        };
+
+        String bodyText = (customMsg != null && !customMsg.trim().isEmpty()) ? customMsg.trim() : defaultParagraph;
+        String bodyHtml = escapeHtml(bodyText).replace("\r\n", "\n").replace("\n", "<br>");
+        String ctaLabel = inv.isEstimate() ? "Review Estimate Online &rarr;" : "View &amp; Pay Invoice Online &rarr;";
+
+        return "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"></head>"
+                + "<body style=\"margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b;\">"
+                + "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"padding:32px 16px;background:#f1f5f9;\"><tr><td align=\"center\">"
+                + "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 8px 24px rgba(15,23,42,0.06);\">"
+                + "<tr><td style=\"background:" + accent + ";padding:28px 32px;color:#ffffff;\">"
+                + "<div style=\"font-size:11px;font-weight:700;letter-spacing:0.1em;opacity:0.88;text-transform:uppercase;margin-bottom:6px;\">" + pillLabel + "</div>"
+                + "<div style=\"font-size:22px;font-weight:800;letter-spacing:-0.3px;\">" + escapeHtml(bizName) + "</div>"
+                + "</td></tr>"
+                + "<tr><td style=\"padding:30px 32px;\">"
+                + "<p style=\"font-size:15px;font-weight:600;color:#0f172a;margin:0 0 12px 0;\">Dear " + escapeHtml(custName) + ",</p>"
+                + "<div style=\"font-size:14.5px;line-height:1.68;color:#334155;margin:0 0 24px 0;\">" + bodyHtml + "</div>"
+                + "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:24px;\">"
+                + "<tr><td style=\"padding:18px 20px;\">"
+                + "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"4\" style=\"font-size:13.5px;\">"
+                + "<tr><td style=\"color:#64748b;\">Document Number</td><td align=\"right\" style=\"font-weight:700;color:#0f172a;\">#" + escapeHtml(docNum) + "</td></tr>"
+                + "<tr><td style=\"color:#64748b;\">Issue Date</td><td align=\"right\" style=\"color:#334155;\">" + escapeHtml(docDate) + "</td></tr>"
+                + "<tr><td style=\"color:#64748b;\">" + (inv.isEstimate() ? "Valid Until" : "Due Date") + "</td><td align=\"right\" style=\"color:#334155;\">" + escapeHtml(dueDate) + "</td></tr>"
+                + "<tr><td style=\"color:#64748b;padding-top:10px;border-top:1px solid #e2e8f0;\"><strong>" + (inv.isEstimate() ? "Estimated Total" : "Amount Due") + "</strong></td>"
+                + "<td align=\"right\" style=\"padding-top:10px;border-top:1px solid #e2e8f0;font-size:16px;font-weight:800;color:" + accent + ";\">" + escapeHtml(inv.isEstimate() ? grandFormatted : balanceFormatted) + "</td></tr>"
+                + "</table></td></tr></table>"
+                + "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"margin-bottom:20px;\"><tr><td align=\"center\">"
+                + "<a href=\"" + escapeHtml(payUrl) + "\" style=\"display:inline-block;background:" + accent + ";color:#ffffff;text-decoration:none;font-weight:700;font-size:14.5px;padding:13px 28px;border-radius:10px;\">" + ctaLabel + "</a>"
+                + "</td></tr></table>"
+                + "<div style=\"font-size:12px;color:#94a3b8;text-align:center;\">If the button doesn't open, copy this link: <a href=\"" + escapeHtml(payUrl) + "\" style=\"color:#475569;word-break:break-all;\">" + escapeHtml(payUrl) + "</a></div>"
+                + "</td></tr>"
+                + "<tr><td style=\"background:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 32px;text-align:center;font-size:12px;color:#94a3b8;\">Sent via InvoiceMate &bull; GST-Ready Billing</td></tr>"
+                + "</table></td></tr></table></body></html>";
+    }
+
+    private String escapeHtml(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
     }
 }

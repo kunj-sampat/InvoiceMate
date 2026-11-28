@@ -173,12 +173,45 @@
                     </div>
                 </div>
 
+                <!-- Bulk Action Bar -->
+                <div id="bulk-action-bar" class="bulk-action-bar" role="region" aria-label="Bulk invoice actions">
+                    <div class="bulk-bar-left">
+                        <span class="bulk-count-pill">
+                            <span id="bulk-selected-count">0</span> selected
+                        </span>
+                        <span class="bulk-total-pill">Total: <strong id="bulk-selected-total">&#8377;0.00</strong></span>
+                        <button type="button" id="bulk-clear-btn" class="bulk-bar-clear">Clear</button>
+                    </div>
+                    <div class="bulk-bar-actions">
+                        <select id="bulk-pay-method" class="bulk-method-select" title="Payment method for Mark Paid">
+                            <option value="Bank Transfer">Bank Transfer</option>
+                            <option value="UPI">UPI</option>
+                            <option value="Cash">Cash</option>
+                            <option value="Card">Card</option>
+                            <option value="Cheque">Cheque</option>
+                        </select>
+                        <button type="button" id="bulk-mark-paid-btn" class="bulk-btn bulk-btn-paid">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                            Mark Paid
+                        </button>
+                        <button type="button" id="bulk-zip-pdf-btn" class="bulk-btn bulk-btn-zip">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                            Download PDFs (ZIP)
+                        </button>
+                        <button type="button" id="bulk-csv-btn" class="bulk-btn bulk-btn-csv">Export CSV</button>
+                        <button type="button" id="bulk-delete-btn" class="bulk-btn bulk-btn-delete">Delete</button>
+                    </div>
+                </div>
+
                 <!-- Invoices Table Card -->
                 <div class="invoza-card">
                     <div class="table-container">
                         <table>
                             <thead>
                                 <tr>
+                                    <th style="width:42px; text-align:center;">
+                                        <input type="checkbox" id="select-all-invoices" class="inv-row-checkbox" title="Select all invoices on this page" aria-label="Select all invoices on this page">
+                                    </th>
                                     <th>Invoice #</th>
                                     <th>Customer</th>
                                     <th>Date</th>
@@ -189,7 +222,7 @@
                                 </tr>
                             </thead>
                             <tbody id="invoices-body">
-                                <tr><td colspan="7" style="text-align:center; padding: 32px; color: #94a3b8;">Loading invoices...</td></tr>
+                                <tr><td colspan="8" style="text-align:center; padding: 32px; color: #94a3b8;">Loading invoices...</td></tr>
                             </tbody>
                         </table>
                     </div>

@@ -335,7 +335,50 @@ public class InvoiceService {
     public void deleteInvoice(Long userId, Long invoiceId) {
         Invoice inv = getOwnedInvoice(userId, invoiceId);
         itemRepository.deleteByInvoiceId(inv.getId());
+        activityRepository.deleteByInvoiceId(inv.getId());
         invoiceRepository.delete(inv);
+    }
+
+    /**
+     * Atomically verifies ownership of all requested invoices and deletes them.
+     */
+    @Transactional
+    public int bulkDeleteInvoices(Long userId, List<Long> invoiceIds) {
+        if (invoiceIds == null || invoiceIds.isEmpty()) {
+            throw new BadRequestException("No invoices selected");
+        }
+        if (invoiceIds.size() > 50) {
+            throw new BadRequestException("Maximum 50 invoices per bulk delete");
+        }
+        List<Long> distinctIds = invoiceIds.stream().distinct().toList();
+        List<Invoice> owned = new ArrayList<>();
+        for (Long id : distinctIds) {
+            owned.add(getOwnedInvoice(userId, id));
+        }
+        for (Invoice inv : owned) {
+            itemRepository.deleteByInvoiceId(inv.getId());
+            activityRepository.deleteByInvoiceId(inv.getId());
+            invoiceRepository.delete(inv);
+        }
+        return owned.size();
+    }
+
+    /**
+     * Fetches full InvoiceResponse objects for a verified list of owned IDs.
+     */
+    public List<InvoiceResponse> getInvoicesByIds(Long userId, List<Long> invoiceIds, int maxAllowed) {
+        if (invoiceIds == null || invoiceIds.isEmpty()) {
+            throw new BadRequestException("No invoices selected");
+        }
+        List<Long> distinctIds = invoiceIds.stream().distinct().toList();
+        if (distinctIds.size() > maxAllowed) {
+            throw new BadRequestException("Maximum " + maxAllowed + " invoices allowed per batch export");
+        }
+        List<InvoiceResponse> responses = new ArrayList<>();
+        for (Long id : distinctIds) {
+            responses.add(getInvoice(userId, id));
+        }
+        return responses;
     }
 
     @Transactional

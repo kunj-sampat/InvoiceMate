@@ -8,7 +8,9 @@ import com.invoicemate.dto.LoginRequest;
 import com.invoicemate.dto.RegisterRequest;
 import com.invoicemate.exception.BadRequestException;
 import com.invoicemate.exception.UnauthorizedException;
+import com.invoicemate.model.EmailOtp;
 import com.invoicemate.model.User;
+import com.invoicemate.repository.EmailOtpRepository;
 import com.invoicemate.repository.UserRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -20,57 +22,207 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
 public class AuthService {
 
+    private static final SecureRandom OTP_RANDOM = new SecureRandom();
+    private static final int MAX_OTP_ATTEMPTS = 5;
+    private static final int OTP_EXPIRY_MINUTES = 10;
+
     private final UserRepository userRepository;
+    private final EmailOtpRepository emailOtpRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final EmailService emailService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtUtil jwtUtil, EmailService emailService) {
+    public AuthService(UserRepository userRepository, EmailOtpRepository emailOtpRepository,
+                       PasswordEncoder passwordEncoder, JwtUtil jwtUtil, EmailService emailService) {
         this.userRepository = userRepository;
+        this.emailOtpRepository = emailOtpRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtil = jwtUtil;
         this.emailService = emailService;
     }
 
+    private String normalizeEmail(String email) {
+        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private void dispatchOneTimeWelcomeEmail(User user) {
+        if (user == null || user.isWelcomeEmailSent()) {
+            return;
+        }
+        user.setWelcomeEmailSent(true);
+        userRepository.save(user);
+        emailService.sendWelcomeEmail(user.getEmail(), user.getFullName(), user.getBusinessName());
+    }
+
+    private AuthResponse buildAuthResponse(User user) {
+        String token = jwtUtil.generateToken(user.getEmail(), user.getId());
+        return new AuthResponse(token, user.getFullName(), user.getEmail(),
+                user.getBusinessName(), user.getLogoPath(),
+                user.getSubscriptionTier(), user.getProExpiryDate());
+    }
+
     @Transactional
     public AuthResponse register(RegisterRequest req) {
-        if (!req.getPassword().equals(req.getConfirmPassword())) {
+        if (req.getConfirmPassword() != null && !req.getPassword().equals(req.getConfirmPassword())) {
             throw new BadRequestException("Passwords do not match");
         }
-        if (userRepository.existsByEmail(req.getEmail())) {
+        String normEmail = normalizeEmail(req.getEmail());
+        if (userRepository.existsByEmailIgnoreCase(normEmail)) {
             throw new BadRequestException("Email already taken");
         }
         User user = new User();
-        user.setFullName(req.getFullName());
-        user.setEmail(req.getEmail());
+        user.setFullName(req.getFullName().trim());
+        user.setEmail(normEmail);
+        if (req.getBusinessName() != null && !req.getBusinessName().isBlank()) {
+            user.setBusinessName(req.getBusinessName().trim());
+        }
         user.setPassword(passwordEncoder.encode(req.getPassword()));
         user.setSubscriptionTier("FREE");
         user.setProExpiryDate(null);
-        userRepository.save(user);
+        user = userRepository.save(user);
 
-        // Send Welcome Email asynchronously
-        emailService.sendWelcomeEmail(user.getEmail(), user.getFullName());
-
-        String token = jwtUtil.generateToken(user.getEmail(), user.getId());
-        return new AuthResponse(token, user.getFullName(), user.getEmail(), user.getBusinessName(), user.getLogoPath(), user.getSubscriptionTier(), user.getProExpiryDate());
+        dispatchOneTimeWelcomeEmail(user);
+        return buildAuthResponse(user);
     }
 
     public AuthResponse login(LoginRequest req) {
-        User user = userRepository.findByEmail(req.getEmail())
+        String normEmail = normalizeEmail(req.getEmail());
+        User user = userRepository.findByEmailIgnoreCase(normEmail)
                 .orElseThrow(() -> new UnauthorizedException("Invalid credentials"));
         
         if (!passwordEncoder.matches(req.getPassword(), user.getPassword())) {
             throw new UnauthorizedException("Invalid credentials");
         }
         
-        String token = jwtUtil.generateToken(user.getEmail(), user.getId());
-        return new AuthResponse(token, user.getFullName(), user.getEmail(), user.getBusinessName(), user.getLogoPath(), user.getSubscriptionTier(), user.getProExpiryDate());
+        return buildAuthResponse(user);
+    }
+
+    @Transactional
+    public void requestEmailOtp(String rawEmail, String purpose) {
+        String email = normalizeEmail(rawEmail);
+        if (email.isEmpty() || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            throw new BadRequestException("Please enter a valid email address");
+        }
+
+        String normPurpose = "RESET_PASSWORD".equalsIgnoreCase(purpose) ? "RESET_PASSWORD" : "LOGIN";
+        if ("RESET_PASSWORD".equals(normPurpose) && !userRepository.existsByEmailIgnoreCase(email)) {
+            throw new BadRequestException("No account found with this email address");
+        }
+
+        Optional<EmailOtp> existing = emailOtpRepository
+                .findTopByEmailIgnoreCaseAndPurposeAndUsedFalseOrderByCreatedAtDesc(email, normPurpose);
+        if (existing.isPresent() && existing.get().getCreatedAt() != null
+                && existing.get().getCreatedAt().isAfter(LocalDateTime.now().minusSeconds(25))) {
+            throw new BadRequestException("Please wait a few seconds before requesting another code");
+        }
+
+        emailOtpRepository.invalidatePendingOtps(email, normPurpose);
+
+        String code = String.format("%06d", OTP_RANDOM.nextInt(1_000_000));
+        EmailOtp otp = new EmailOtp();
+        otp.setEmail(email);
+        otp.setPurpose(normPurpose);
+        otp.setCodeHash(passwordEncoder.encode(code));
+        otp.setCreatedAt(LocalDateTime.now());
+        otp.setExpiresAt(LocalDateTime.now().plusMinutes(OTP_EXPIRY_MINUTES));
+        otp.setAttempts(0);
+        otp.setUsed(false);
+        emailOtpRepository.save(otp);
+
+        emailService.sendOtpEmail(email, code, normPurpose);
+    }
+
+    @Transactional
+    public AuthResponse verifyEmailOtpLogin(String rawEmail, String rawCode, String fullName, String businessName) {
+        String email = normalizeEmail(rawEmail);
+        validateAndConsumeOtp(email, rawCode, "LOGIN");
+
+        Optional<User> existingOpt = userRepository.findByEmailIgnoreCase(email);
+        User user;
+        boolean isNewUser = false;
+        if (existingOpt.isPresent()) {
+            user = existingOpt.get();
+        } else {
+            user = new User();
+            user.setEmail(email);
+            user.setFullName(fullName != null && !fullName.isBlank() ? fullName.trim() : email.split("@")[0]);
+            if (businessName != null && !businessName.isBlank()) {
+                user.setBusinessName(businessName.trim());
+            }
+            user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
+            user.setSubscriptionTier("FREE");
+            user = userRepository.save(user);
+            isNewUser = true;
+        }
+
+        if (isNewUser || !user.isWelcomeEmailSent()) {
+            dispatchOneTimeWelcomeEmail(user);
+        }
+
+        return buildAuthResponse(user);
+    }
+
+    @Transactional
+    public void resetPasswordWithOtp(String rawEmail, String rawCode, String newPassword) {
+        String email = normalizeEmail(rawEmail);
+        if (newPassword == null || newPassword.length() < 6) {
+            throw new BadRequestException("New password must be at least 6 characters");
+        }
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new BadRequestException("No account found with this email address"));
+
+        validateAndConsumeOtp(email, rawCode, "RESET_PASSWORD");
+
+        user.setPassword(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
+    }
+
+    private void validateAndConsumeOtp(String email, String rawCode, String purpose) {
+        if (email.isEmpty()) {
+            throw new BadRequestException("Email address is required");
+        }
+        String code = rawCode != null ? rawCode.trim() : "";
+        if (!code.matches("\\d{6}")) {
+            throw new BadRequestException("Please enter a valid 6-digit verification code");
+        }
+
+        EmailOtp otp = emailOtpRepository
+                .findTopByEmailIgnoreCaseAndPurposeAndUsedFalseOrderByCreatedAtDesc(email, purpose)
+                .orElseThrow(() -> new UnauthorizedException("Invalid or expired verification code. Please request a new code."));
+
+        if (otp.getExpiresAt() == null || otp.getExpiresAt().isBefore(LocalDateTime.now())) {
+            otp.setUsed(true);
+            emailOtpRepository.save(otp);
+            throw new UnauthorizedException("Verification code has expired. Please request a new code.");
+        }
+
+        if (otp.getAttempts() >= MAX_OTP_ATTEMPTS) {
+            otp.setUsed(true);
+            emailOtpRepository.save(otp);
+            throw new UnauthorizedException("Too many incorrect attempts. Please request a new verification code.");
+        }
+
+        if (!passwordEncoder.matches(code, otp.getCodeHash())) {
+            otp.setAttempts(otp.getAttempts() + 1);
+            if (otp.getAttempts() >= MAX_OTP_ATTEMPTS) {
+                otp.setUsed(true);
+            }
+            emailOtpRepository.save(otp);
+            throw new UnauthorizedException("Incorrect verification code");
+        }
+
+        otp.setUsed(true);
+        emailOtpRepository.save(otp);
     }
 
     @Transactional
@@ -111,18 +263,21 @@ public class AuthService {
             }
 
             // Find existing user or auto-register new user
-            User user = userRepository.findByEmail(email).orElseGet(() -> {
+            String normEmail = normalizeEmail(email);
+            User user = userRepository.findByEmailIgnoreCase(normEmail).orElseGet(() -> {
                 User newUser = new User();
-                newUser.setEmail(email);
-                newUser.setFullName(name != null && !name.isBlank() ? name : email.split("@")[0]);
+                newUser.setEmail(normEmail);
+                newUser.setFullName(name != null && !name.isBlank() ? name.trim() : normEmail.split("@")[0]);
                 newUser.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
-                User saved = userRepository.save(newUser);
-                emailService.sendWelcomeEmail(saved.getEmail(), saved.getFullName());
-                return saved;
+                newUser.setSubscriptionTier("FREE");
+                return userRepository.save(newUser);
             });
 
-            String token = jwtUtil.generateToken(user.getEmail(), user.getId());
-            return new AuthResponse(token, user.getFullName(), user.getEmail(), user.getBusinessName(), user.getLogoPath(), user.getSubscriptionTier(), user.getProExpiryDate());
+            if (!user.isWelcomeEmailSent()) {
+                dispatchOneTimeWelcomeEmail(user);
+            }
+
+            return buildAuthResponse(user);
 
         } catch (UnauthorizedException | BadRequestException e) {
             throw e;

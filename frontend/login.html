@@ -36,28 +36,28 @@
             <p class="auth-header-sub">Enter your credentials to access your workspace.</p>
         </div>
 
-        <!-- Social Quick Login Pills with Official Vector SVGs -->
+        <!-- Quick Auth Options: Google + Email OTP -->
         <div class="auth-social-row">
             <button type="button" class="btn-social-pill" onclick="signInWithGoogle()">
                 <!-- Official 4-color Google Vector Logo -->
                 <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg>
                 <span>Google</span>
             </button>
-            <button type="button" class="btn-social-pill" onclick="signInWithLinkedIn()">
-                <!-- Official LinkedIn Vector Logo -->
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="#0A66C2"><path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/></svg>
-                <span>LinkedIn</span>
+            <button type="button" class="btn-social-pill" id="btn-mode-otp" onclick="switchAuthMode('otp')">
+                <!-- Email OTP Icon -->
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#205646" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                <span>Email OTP</span>
             </button>
         </div>
 
         <div class="auth-divider">
-            <span>or sign in with email</span>
+            <span id="auth-divider-text">or sign in with email</span>
         </div>
 
         <!-- Error Banner -->
         <div id="error-msg" class="auth-error-banner"></div>
 
-        <!-- Form -->
+        <!-- 1. Standard Password Login Form -->
         <form id="login-form">
             <div class="auth-field-group">
                 <label class="auth-field-label" for="email">Work Email</label>
@@ -65,7 +65,7 @@
                     <span class="auth-field-icon">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
                     </span>
-                    <input type="email" id="email" class="auth-input-pill has-icon" placeholder="admin@invoicemate.com" required autocomplete="email">
+                    <input type="email" id="email" class="auth-input-pill has-icon" placeholder="you@company.com" required autocomplete="email">
                 </div>
             </div>
 
@@ -98,6 +98,86 @@
             </button>
         </form>
 
+        <!-- 2. Passwordless Email OTP Login Form -->
+        <form id="otp-login-form" style="display:none;">
+            <div class="auth-field-group">
+                <label class="auth-field-label" for="otp-email">Work Email</label>
+                <div class="auth-input-pill-wrap">
+                    <span class="auth-field-icon">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                    </span>
+                    <input type="email" id="otp-email" class="auth-input-pill has-icon" placeholder="you@company.com" required autocomplete="email">
+                </div>
+            </div>
+
+            <div id="otp-step-2" style="display:none;">
+                <div class="auth-mode-banner">
+                    <span>Code sent to <strong id="otp-sent-target"></strong></span>
+                    <button type="button" class="auth-inline-action" id="otp-change-email">Change</button>
+                </div>
+                <div class="auth-field-group">
+                    <label class="auth-field-label" for="otp-code">6-Digit Verification Code</label>
+                    <input type="text" id="otp-code" class="auth-input-pill auth-otp-input" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" placeholder="000000" autocomplete="one-time-code">
+                </div>
+            </div>
+
+            <button type="submit" class="btn-pill-submit" id="otp-submit-btn">
+                <span>Send 6-Digit Code</span>
+                <span class="btn-pill-arrow-notch">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+                </span>
+            </button>
+
+            <div class="auth-sub-links">
+                <button type="button" class="auth-inline-action" onclick="switchAuthMode('password')">&larr; Back to password sign in</button>
+                <button type="button" class="auth-inline-action" id="otp-resend-btn" style="display:none;">Resend code</button>
+            </div>
+        </form>
+
+        <!-- 3. Forgot Password (OTP Reset) Form -->
+        <form id="forgot-form" style="display:none;">
+            <div class="auth-field-group">
+                <label class="auth-field-label" for="forgot-email">Registered Email Address</label>
+                <div class="auth-input-pill-wrap">
+                    <span class="auth-field-icon">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                    </span>
+                    <input type="email" id="forgot-email" class="auth-input-pill has-icon" placeholder="you@company.com" required autocomplete="email">
+                </div>
+            </div>
+
+            <div id="forgot-step-2" style="display:none;">
+                <div class="auth-mode-banner">
+                    <span>Reset code sent to <strong id="forgot-sent-target"></strong></span>
+                    <button type="button" class="auth-inline-action" id="forgot-resend-btn">Resend</button>
+                </div>
+                <div class="auth-field-group">
+                    <label class="auth-field-label" for="forgot-code">6-Digit Reset Code</label>
+                    <input type="text" id="forgot-code" class="auth-input-pill auth-otp-input" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" placeholder="000000" autocomplete="one-time-code">
+                </div>
+                <div class="auth-field-group">
+                    <label class="auth-field-label" for="forgot-new-password">New Password (min. 6 characters)</label>
+                    <div class="auth-input-pill-wrap">
+                        <span class="auth-field-icon">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                        </span>
+                        <input type="password" id="forgot-new-password" class="auth-input-pill has-icon" placeholder="Enter new password" minlength="6" autocomplete="new-password">
+                    </div>
+                </div>
+            </div>
+
+            <button type="submit" class="btn-pill-submit" id="forgot-submit-btn">
+                <span>Send Reset Code</span>
+                <span class="btn-pill-arrow-notch">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+                </span>
+            </button>
+
+            <div class="auth-sub-links">
+                <button type="button" class="auth-inline-action" onclick="switchAuthMode('password')">&larr; Back to sign in</button>
+            </div>
+        </form>
+
         <div class="auth-bottom-switch">
             Don't have an account? <a href="register.html">Create one &rarr;</a>
         </div>
@@ -128,22 +208,113 @@
             });
         }
 
-        // Forgot password smooth feedback
+        // Helper to persist JWT session & animate redirect cleanly
+        function persistAuthAndRedirect(res, fallbackEmail) {
+            const email = res.email || fallbackEmail || '';
+            localStorage.clear();
+            localStorage.setItem('token', res.token);
+            localStorage.setItem('userName', res.fullName || res.name || (email ? email.split('@')[0] : 'User'));
+            if (email) localStorage.setItem('userEmail', email);
+            if (res.businessName) localStorage.setItem('businessName', res.businessName);
+            if (res.logoPath) localStorage.setItem('userLogo', res.logoPath);
+
+            const tier = (res.subscriptionTier || 'FREE').toUpperCase();
+            localStorage.setItem('invoza_user_tier', tier);
+            localStorage.setItem('invoza_tier_owner', email);
+            if (tier === 'PRO' && res.proExpiryDate) {
+                localStorage.setItem('invoza_pro_expiry', res.proExpiryDate);
+            } else {
+                localStorage.removeItem('invoza_pro_expiry');
+            }
+
+            document.getElementById('auth-beam')?.classList.add('active');
+            document.querySelector('.auth-glass-container')?.classList.add('auth-exiting');
+            setTimeout(() => { window.location.href = 'dashboard.html'; }, 380);
+        }
+
+        function showAuthError(msg) {
+            const errorDiv = document.getElementById('error-msg');
+            if (!errorDiv) return;
+            errorDiv.textContent = msg;
+            errorDiv.style.display = 'block';
+        }
+
+        function clearAuthError() {
+            const errorDiv = document.getElementById('error-msg');
+            if (errorDiv) errorDiv.style.display = 'none';
+        }
+
+        // Switch seamlessly between Password Login, Email OTP, and Forgot Password modes
+        let otpStep = 1;
+        let forgotStep = 1;
+
+        function switchAuthMode(mode) {
+            clearAuthError();
+            const loginForm = document.getElementById('login-form');
+            const otpForm = document.getElementById('otp-login-form');
+            const forgotForm = document.getElementById('forgot-form');
+            const otpPill = document.getElementById('btn-mode-otp');
+            const titleEl = document.querySelector('.auth-header-title');
+            const subEl = document.querySelector('.auth-header-sub');
+            const divText = document.getElementById('auth-divider-text');
+
+            if (loginForm) loginForm.style.display = mode === 'password' ? 'block' : 'none';
+            if (otpForm) otpForm.style.display = mode === 'otp' ? 'block' : 'none';
+            if (forgotForm) forgotForm.style.display = mode === 'forgot' ? 'block' : 'none';
+            if (otpPill) otpPill.classList.toggle('active-mode', mode === 'otp');
+
+            if (mode === 'otp') {
+                if (titleEl) titleEl.textContent = 'Sign In with OTP';
+                if (subEl) subEl.textContent = 'Receive a one-time 6-digit code in your inbox.';
+                if (divText) divText.textContent = 'passwordless email sign in';
+                const typedEmail = document.getElementById('email')?.value.trim();
+                const otpEmail = document.getElementById('otp-email');
+                if (typedEmail && otpEmail && !otpEmail.value) otpEmail.value = typedEmail;
+                setTimeout(() => otpEmail?.focus(), 20);
+            } else if (mode === 'forgot') {
+                if (titleEl) titleEl.textContent = 'Reset Password';
+                if (subEl) subEl.textContent = 'Verify your email with a 6-digit security code.';
+                if (divText) divText.textContent = 'account recovery';
+                const typedEmail = document.getElementById('email')?.value.trim();
+                const fEmail = document.getElementById('forgot-email');
+                if (typedEmail && fEmail && !fEmail.value) fEmail.value = typedEmail;
+                setTimeout(() => fEmail?.focus(), 20);
+            } else {
+                if (titleEl) titleEl.textContent = 'Welcome Back';
+                if (subEl) subEl.textContent = 'Enter your credentials to access your workspace.';
+                if (divText) divText.textContent = 'or sign in with email';
+            }
+        }
+
+        // Forgot password trigger
         const forgotLink = document.getElementById('forgot-password-link');
         if (forgotLink) {
             forgotLink.addEventListener('click', (e) => {
                 e.preventDefault();
-                if (typeof showToast === 'function') {
-                    showToast('Please contact your administrator or support@invoicemate.com to reset password.', 'info');
-                }
+                forgotStep = 1;
+                document.getElementById('forgot-step-2').style.display = 'none';
+                document.getElementById('forgot-email').readOnly = false;
+                document.getElementById('forgot-submit-btn').querySelector('span:first-child').textContent = 'Send Reset Code';
+                switchAuthMode('forgot');
             });
         }
 
-        // Demo account filler
-        function fillDemoAccount() {
-            document.getElementById('email').value = 'admin@invoicemate.com';
-            document.getElementById('password').value = 'admin123';
-            if (typeof showToast === 'function') showToast('Demo credentials auto-filled! Click Sign In.', 'info');
+        // Cooldown timer helper for resend buttons
+        function startResendCooldown(btn, defaultLabel = 'Resend code') {
+            if (!btn) return;
+            let secs = 30;
+            btn.disabled = true;
+            btn.textContent = `${defaultLabel} (${secs}s)`;
+            const timer = setInterval(() => {
+                secs -= 1;
+                if (secs <= 0) {
+                    clearInterval(timer);
+                    btn.disabled = false;
+                    btn.textContent = defaultLabel;
+                } else {
+                    btn.textContent = `${defaultLabel} (${secs}s)`;
+                }
+            }, 1000);
         }
 
         // Google Sign-In via Google Identity Services
@@ -160,39 +331,18 @@
                 scope: 'email profile openid',
                 callback: async (tokenResponse) => {
                     if (tokenResponse && tokenResponse.access_token) {
-                        const errorDiv = document.getElementById('error-msg');
-                        if (errorDiv) errorDiv.style.display = 'none';
+                        clearAuthError();
                         if (typeof showToast === 'function') showToast('Authenticating with Google...', 'info');
 
                         try {
                             const res = await apiRequest('POST', '/api/auth/google', { token: tokenResponse.access_token });
                             if (res && res.token) {
-                                localStorage.clear();
-                                localStorage.setItem('token', res.token);
-                                localStorage.setItem('userName', res.fullName || res.name || 'User');
-                                localStorage.setItem('userEmail', res.email);
-                                if (res.businessName) localStorage.setItem('businessName', res.businessName);
-                                if (res.logoPath) localStorage.setItem('userLogo', res.logoPath);
-                                const tier = (res.subscriptionTier || 'FREE').toUpperCase();
-                                localStorage.setItem('invoza_user_tier', tier);
-                                localStorage.setItem('invoza_tier_owner', res.email);
-                                if (tier === 'PRO' && res.proExpiryDate) {
-                                    localStorage.setItem('invoza_pro_expiry', res.proExpiryDate);
-                                } else {
-                                    localStorage.removeItem('invoza_pro_expiry');
-                                }
-
-                                document.getElementById('auth-beam')?.classList.add('active');
-                                document.querySelector('.auth-glass-container')?.classList.add('auth-exiting');
-                                setTimeout(() => { window.location.href = 'dashboard.html'; }, 380);
+                                persistAuthAndRedirect(res, res.email);
                             } else {
                                 throw new Error('Invalid authentication response');
                             }
                         } catch (err) {
-                            if (errorDiv) {
-                                errorDiv.textContent = err.message || 'Google sign-in failed. Please verify credentials.';
-                                errorDiv.style.display = 'block';
-                            }
+                            showAuthError(err.message || 'Google sign-in failed. Please verify credentials.');
                         }
                     }
                 }
@@ -201,25 +351,162 @@
             tokenClient.requestAccessToken();
         }
 
-        const LINKEDIN_CLIENT_ID = '77anf5g8oa87ds';
+        // Email OTP Form Handlers
+        async function sendLoginOtpCode() {
+            const email = document.getElementById('otp-email').value.trim();
+            const submitBtn = document.getElementById('otp-submit-btn');
+            const labelEl = submitBtn.querySelector('span:first-child');
+            clearAuthError();
+            submitBtn.disabled = true;
+            submitBtn.classList.add('btn-loading');
+            labelEl.textContent = 'Sending code...';
 
-        function signInWithLinkedIn() {
-            const redirectUri = encodeURIComponent(window.location.origin + '/oauth-callback.html');
-            const state = Math.random().toString(36).substring(7);
-            const scope = encodeURIComponent('openid profile email');
-            const authUrl = `https://www.linkedin.com/oauth/v2/authorization?response_type=code&client_id=${LINKEDIN_CLIENT_ID}&redirect_uri=${redirectUri}&state=${state}&scope=${scope}`;
-            window.location.href = authUrl;
+            try {
+                await apiRequest('POST', '/api/auth/otp/request', { email });
+                otpStep = 2;
+                document.getElementById('otp-email').readOnly = true;
+                document.getElementById('otp-sent-target').textContent = email;
+                document.getElementById('otp-step-2').style.display = 'block';
+                document.getElementById('otp-code').required = true;
+                document.getElementById('otp-code').value = '';
+                document.getElementById('otp-resend-btn').style.display = 'inline';
+                startResendCooldown(document.getElementById('otp-resend-btn'), 'Resend code');
+                labelEl.textContent = 'Verify & Sign In';
+                if (typeof showToast === 'function') showToast('6-digit sign-in code sent to your email!', 'success');
+                setTimeout(() => document.getElementById('otp-code').focus(), 20);
+            } catch (err) {
+                showAuthError(err.message || 'Could not send OTP code.');
+                labelEl.textContent = 'Send 6-Digit Code';
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('btn-loading');
+            }
         }
 
-        // Handle Login Submission
+        document.getElementById('otp-change-email')?.addEventListener('click', () => {
+            otpStep = 1;
+            document.getElementById('otp-email').readOnly = false;
+            document.getElementById('otp-step-2').style.display = 'none';
+            document.getElementById('otp-code').required = false;
+            document.getElementById('otp-resend-btn').style.display = 'none';
+            document.getElementById('otp-submit-btn').querySelector('span:first-child').textContent = 'Send 6-Digit Code';
+            document.getElementById('otp-email').focus();
+        });
+
+        document.getElementById('otp-resend-btn')?.addEventListener('click', () => sendLoginOtpCode());
+
+        document.getElementById('otp-login-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (otpStep === 1) {
+                await sendLoginOtpCode();
+                return;
+            }
+            const email = document.getElementById('otp-email').value.trim();
+            const code = document.getElementById('otp-code').value.trim();
+            const submitBtn = document.getElementById('otp-submit-btn');
+            const labelEl = submitBtn.querySelector('span:first-child');
+
+            clearAuthError();
+            submitBtn.disabled = true;
+            submitBtn.classList.add('btn-loading');
+            labelEl.textContent = 'Verifying...';
+
+            try {
+                const res = await apiRequest('POST', '/api/auth/otp/verify', { email, code });
+                if (res && res.token) {
+                    submitBtn.classList.add('btn-success-state');
+                    labelEl.textContent = 'Verified!';
+                    persistAuthAndRedirect(res, email);
+                } else {
+                    throw new Error('Verification failed');
+                }
+            } catch (err) {
+                showAuthError(err.message || 'Invalid or expired verification code.');
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('btn-loading');
+                labelEl.textContent = 'Verify & Sign In';
+            }
+        });
+
+        // Forgot Password Form Handlers
+        async function sendPasswordResetCode() {
+            const email = document.getElementById('forgot-email').value.trim();
+            const submitBtn = document.getElementById('forgot-submit-btn');
+            const labelEl = submitBtn.querySelector('span:first-child');
+            clearAuthError();
+            submitBtn.disabled = true;
+            submitBtn.classList.add('btn-loading');
+            labelEl.textContent = 'Sending reset code...';
+
+            try {
+                await apiRequest('POST', '/api/auth/forgot-password/request', { email });
+                forgotStep = 2;
+                document.getElementById('forgot-email').readOnly = true;
+                document.getElementById('forgot-sent-target').textContent = email;
+                document.getElementById('forgot-step-2').style.display = 'block';
+                document.getElementById('forgot-code').required = true;
+                document.getElementById('forgot-new-password').required = true;
+                startResendCooldown(document.getElementById('forgot-resend-btn'), 'Resend');
+                labelEl.textContent = 'Reset Password';
+                if (typeof showToast === 'function') showToast('Password reset code sent to your inbox!', 'success');
+                setTimeout(() => document.getElementById('forgot-code').focus(), 20);
+            } catch (err) {
+                showAuthError(err.message || 'Could not send reset code.');
+                labelEl.textContent = 'Send Reset Code';
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('btn-loading');
+            }
+        }
+
+        document.getElementById('forgot-resend-btn')?.addEventListener('click', () => sendPasswordResetCode());
+
+        document.getElementById('forgot-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (forgotStep === 1) {
+                await sendPasswordResetCode();
+                return;
+            }
+            const email = document.getElementById('forgot-email').value.trim();
+            const code = document.getElementById('forgot-code').value.trim();
+            const newPassword = document.getElementById('forgot-new-password').value;
+            const submitBtn = document.getElementById('forgot-submit-btn');
+            const labelEl = submitBtn.querySelector('span:first-child');
+
+            if (newPassword.length < 6) {
+                showAuthError('New password must be at least 6 characters.');
+                return;
+            }
+
+            clearAuthError();
+            submitBtn.disabled = true;
+            submitBtn.classList.add('btn-loading');
+            labelEl.textContent = 'Updating password...';
+
+            try {
+                await apiRequest('POST', '/api/auth/forgot-password/reset', { email, code, newPassword });
+                if (typeof showToast === 'function') showToast('Password updated! Please sign in with your new password.', 'success');
+                document.getElementById('email').value = email;
+                document.getElementById('password').value = '';
+                switchAuthMode('password');
+                document.getElementById('password').focus();
+            } catch (err) {
+                showAuthError(err.message || 'Failed to reset password.');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('btn-loading');
+                labelEl.textContent = forgotStep === 2 ? 'Reset Password' : 'Send Reset Code';
+            }
+        });
+
+        // Handle Standard Password Login Submission
         document.getElementById('login-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const email = document.getElementById('email').value.trim();
             const password = document.getElementById('password').value;
-            const errorDiv = document.getElementById('error-msg');
             const submitBtn = document.getElementById('submit-btn');
 
-            errorDiv.style.display = 'none';
+            clearAuthError();
             submitBtn.disabled = true;
             submitBtn.classList.add('btn-loading');
             submitBtn.querySelector('span:first-child').textContent = 'Signing in...';
@@ -227,35 +514,14 @@
             try {
                 const res = await apiRequest('POST', '/api/auth/login', { email, password });
                 if (res && res.token) {
-                    localStorage.clear();
-                    localStorage.setItem('token', res.token);
-                    localStorage.setItem('userName', res.fullName || res.name || email.split('@')[0]);
-                    localStorage.setItem('userEmail', email);
-                    if (res.businessName) localStorage.setItem('businessName', res.businessName);
-                    if (res.logoPath) {
-                        localStorage.setItem('userLogo', res.logoPath);
-                    } else {
-                        localStorage.removeItem('userLogo');
-                    }
-                    const tier = (res.subscriptionTier || 'FREE').toUpperCase();
-                    localStorage.setItem('invoza_user_tier', tier);
-                    localStorage.setItem('invoza_tier_owner', email);
-                    if (tier === 'PRO' && res.proExpiryDate) {
-                        localStorage.setItem('invoza_pro_expiry', res.proExpiryDate);
-                    } else {
-                        localStorage.removeItem('invoza_pro_expiry');
-                    }
                     submitBtn.classList.add('btn-success-state');
                     submitBtn.querySelector('span:first-child').textContent = 'Welcome!';
-                    document.getElementById('auth-beam')?.classList.add('active');
-                    document.querySelector('.auth-glass-container')?.classList.add('auth-exiting');
-                    setTimeout(() => { window.location.href = 'dashboard.html'; }, 380);
+                    persistAuthAndRedirect(res, email);
                 } else {
                     throw new Error('Invalid email or password. If you deleted your account, please click "Create one" below.');
                 }
             } catch (err) {
-                errorDiv.textContent = err.message || 'Invalid email or password. If you deleted your account, please click "Create one" below.';
-                errorDiv.style.display = 'block';
+                showAuthError(err.message || 'Invalid email or password. If you deleted your account, please click "Create one" below.');
                 submitBtn.disabled = false;
                 submitBtn.classList.remove('btn-loading', 'btn-success-state');
                 submitBtn.querySelector('span:first-child').textContent = 'Sign In to Workspace';

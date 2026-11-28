@@ -45,21 +45,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Keyboard shortcut: '/' focuses the search box
-  const searchInput = document.getElementById('sidebar-search-input') || document.getElementById('dash-search-input');
-  if (searchInput) {
-    document.addEventListener('keydown', (e) => {
-      if (e.key === '/' && document.activeElement !== searchInput && 
-          document.activeElement.tagName !== 'INPUT' && 
-          document.activeElement.tagName !== 'TEXTAREA') {
-        e.preventDefault();
-        searchInput.focus();
-      }
-    });
-  }
-
-  // Interactive Sidebar Global Search
-  initSidebarGlobalSearch();
+  // Global Command Palette (Ctrl+K / Cmd+K / '/')
+  initCommandPalette();
 
   // Notification Bell Popover Handler
   const bellBtns = document.querySelectorAll('.invoza-circle-btn[title="Notifications"], button[title="Notifications"]');
@@ -792,108 +779,96 @@ function openRazorpayDemoCheckout() {
   renderPaymentOptions();
 }
 
-// --- Interactive Sidebar Global Search ---
-function initSidebarGlobalSearch() {
-  const searchInput = document.getElementById('sidebar-search-input');
-  if (!searchInput) return;
+// --- Global Command Palette (Ctrl+K / Cmd+K / '/') ---
+function initCommandPalette() {
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+  const shortcutLabel = isMac ? '⌘K' : 'Ctrl K';
 
-  const searchBox = searchInput.closest('.invoza-search-box') || searchInput.parentElement;
-  if (!searchBox) return;
+  // Update sidebar/dashboard search badge & wire triggers
+  document.querySelectorAll('.invoza-search-kbd').forEach(el => {
+    el.textContent = shortcutLabel;
+    el.style.width = 'auto';
+    el.style.padding = '2px 6px';
+    el.style.fontSize = '10px';
+  });
 
-  let popover = document.getElementById('invoza-search-popover');
-  if (!popover) {
-    popover = document.createElement('div');
-    popover.id = 'invoza-search-popover';
-    popover.className = 'invoza-search-popover';
-    searchBox.appendChild(popover);
+  const triggerInputs = [
+    document.getElementById('sidebar-search-input'),
+    document.getElementById('dash-search-input')
+  ].filter(Boolean);
+
+  // Inject Command Palette overlay once per page
+  let overlay = document.getElementById('invoza-cmd-palette-overlay');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'invoza-cmd-palette-overlay';
+    overlay.className = 'cmd-palette-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Global Command Palette');
+    overlay.innerHTML = `
+      <div class="cmd-palette-modal">
+        <div class="cmd-palette-header">
+          <span class="cmd-palette-search-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          </span>
+          <input type="text" id="cmd-palette-input" class="cmd-palette-input" placeholder="Search invoices, clients, products, or type a command..." autocomplete="off" spellcheck="false">
+          <button type="button" id="cmd-palette-clear" class="cmd-palette-clear" aria-label="Clear search">&times;</button>
+          <span class="cmd-palette-kbd">ESC</span>
+        </div>
+        <div class="cmd-palette-body" id="cmd-palette-body"></div>
+        <div class="cmd-palette-footer">
+          <div class="cmd-palette-hints">
+            <span><kbd class="cmd-palette-kbd">&uarr;&darr;</kbd> Navigate</span>
+            <span><kbd class="cmd-palette-kbd">&crarr;</kbd> Open</span>
+            <span><kbd class="cmd-palette-kbd">ESC</kbd> Close</span>
+          </div>
+          <div><kbd class="cmd-palette-kbd">${shortcutLabel}</kbd> or <kbd class="cmd-palette-kbd">/</kbd> anytime</div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
   }
 
-  const appNavItems = [
-    { title: 'Dashboard', sub: 'Overview, analytics & metrics', url: 'dashboard.html', icon: '📊', type: 'page', tags: 'home stats overview metrics' },
-    { title: 'Invoices', sub: 'Manage, dispatch & track bills', url: 'invoices.html', icon: '🧾', type: 'page', tags: 'bills receivables collections' },
-    { title: 'Estimates & Quotes', sub: 'Create proposals & quotations', url: 'estimates.html', icon: '📄', type: 'page', tags: 'proposals quotes' },
-    { title: 'Expenses & Profit Tracker', sub: 'Operational spends & net profit', url: 'expenses.html', icon: '🏷️', type: 'page', tags: 'costs spends outflows profit tracker' },
-    { title: 'Payments & Collections', sub: 'Payment records & settlement history', url: 'payments.html', icon: '💳', type: 'page', tags: 'cash collections upi bank' },
-    { title: 'Customer Statements', sub: 'Generate customer ledgers', url: 'customer-statement.html', icon: '📋', type: 'page', tags: 'ledger statement party account' },
-    { title: 'Product Catalog', sub: 'Inventory items, rates & GST', url: 'products.html', icon: '📦', type: 'page', tags: 'services goods pricing items' },
-    { title: 'Recurring Invoices', sub: 'Automated billing profiles', url: 'recurring.html', icon: '🔄', type: 'page', tags: 'subscriptions auto bill recurring' },
-    { title: 'Clients Directory', sub: 'Customer profiles & balances', url: 'customers.html', icon: '👥', type: 'page', tags: 'buyers customers contacts clients' },
-    { title: 'GST Reports & Filing', sub: 'GSTR-1 tax preparation & CA CSV', url: 'reports.html', icon: '📈', type: 'page', tags: 'gst tax filing accountant gstr-1' },
-    { title: 'Settings & Branding', sub: 'Business details & UPI QR config', url: 'settings.html', icon: '⚙️', type: 'page', tags: 'profile company bank vpa upi qr logo' },
-    { title: 'Create Invoice', sub: 'New bill with UPI QR', url: 'create-invoice.html', icon: '➕', type: 'action', tags: 'add new invoice bill' },
-    { title: 'Add Expense', sub: 'Record new business expenditure', url: 'expenses.html', icon: '➕', type: 'action', tags: 'new expense spend' },
-    { title: 'New Client', sub: 'Add buyer / party details', url: 'customers.html', icon: '➕', type: 'action', tags: 'add client new customer' },
-    { title: 'New Estimate', sub: 'Draft price quote for client', url: 'create-estimate.html', icon: '➕', type: 'action', tags: 'new estimate quote proposal' }
+  const input = document.getElementById('cmd-palette-input');
+  const body = document.getElementById('cmd-palette-body');
+  const clearBtn = document.getElementById('cmd-palette-clear');
+
+  const RECENT_KEY = 'invoza_cmd_recent_v1';
+  const searchCache = new Map();
+  let activeIndex = 0;
+  let renderedItems = [];
+  let searchDebounce = null;
+  let currentRequestToken = 0;
+
+  const quickActions = [
+    { id: 'act-new-inv', title: 'Create New Invoice', sub: 'Draft a GST-compliant invoice with UPI QR', url: 'create-invoice.html', badge: 'Action', icon: 'plus', tags: 'add new invoice bill create' },
+    { id: 'act-new-est', title: 'Create New Estimate', sub: 'Draft a quotation or proposal for a client', url: 'create-estimate.html', badge: 'Action', icon: 'file-plus', tags: 'quote proposal estimate new' },
+    { id: 'act-pay', title: 'Record Payment', sub: 'Log a payment against an open invoice', url: 'payments.html', badge: 'Action', icon: 'card', tags: 'pay collection receive money' },
+    { id: 'act-exp', title: 'Add Business Expense', sub: 'Record operational spending & ITC', url: 'expenses.html', badge: 'Action', icon: 'receipt', tags: 'expense cost spend' },
+    { id: 'act-cust', title: 'Add New Client', sub: 'Save a customer profile & GSTIN', url: 'customers.html', badge: 'Action', icon: 'user-plus', tags: 'client buyer customer party' },
+    { id: 'act-prod', title: 'Add Product / Service', sub: 'Add catalog item with HSN & stock tracking', url: 'products.html', badge: 'Action', icon: 'box', tags: 'product item inventory sku' },
+    { id: 'act-export-csv', title: 'Export All Invoices (CSV)', sub: 'Download complete invoice ledger CSV', action: 'exportInvoicesCsv', badge: 'Export', icon: 'download', tags: 'export download csv backup invoices' }
   ];
 
-  let selectedIndex = -1;
-  let debounceTimer = null;
+  const navPages = [
+    { id: 'nav-dash', title: 'Dashboard', sub: 'Overview, revenue trends & KPIs', url: 'dashboard.html', badge: 'Page', icon: 'grid', tags: 'home metrics stats overview' },
+    { id: 'nav-inv', title: 'Invoices', sub: 'Manage, bulk-action & dispatch invoices', url: 'invoices.html', badge: 'Page', icon: 'doc', tags: 'bills receivables credit notes' },
+    { id: 'nav-est', title: 'Estimates', sub: 'Manage quotations & convert to invoice', url: 'estimates.html', badge: 'Page', icon: 'check-doc', tags: 'quotes proposals' },
+    { id: 'nav-pay', title: 'Payments', sub: 'Payment collections & transaction history', url: 'payments.html', badge: 'Page', icon: 'card', tags: 'collections upi cash bank' },
+    { id: 'nav-exp', title: 'Expenses', sub: 'Expense tracker & net profit summary', url: 'expenses.html', badge: 'Page', icon: 'receipt', tags: 'outflows costs profit' },
+    { id: 'nav-stmt', title: 'Customer Statements', sub: 'Generate party ledger & account statements', url: 'customer-statement.html', badge: 'Page', icon: 'list', tags: 'ledger account statement' },
+    { id: 'nav-prod', title: 'Product Catalog', sub: 'Products, services, pricing & stock', url: 'products.html', badge: 'Page', icon: 'box', tags: 'items inventory catalog' },
+    { id: 'nav-stock', title: 'Low Stock Radar', sub: 'Monitor low-stock alerts & movements', url: 'stocks.html', badge: 'Page', icon: 'alert', tags: 'inventory stock radar' },
+    { id: 'nav-rec', title: 'Recurring Invoices', sub: 'Automated recurring billing schedules', url: 'recurring.html', badge: 'Page', icon: 'repeat', tags: 'subscriptions auto bill' },
+    { id: 'nav-cust', title: 'Clients', sub: 'Customer directory & balances', url: 'customers.html', badge: 'Page', icon: 'users', tags: 'customers buyers contacts' },
+    { id: 'nav-rep', title: 'GST & Reports', sub: 'AR aging, GSTR-1 & CA reports', url: 'reports.html', badge: 'Page', icon: 'chart', tags: 'tax gstr gst aging analytics' },
+    { id: 'nav-ai', title: 'AI Tools', sub: 'Smart parser, risk analysis & reminders', url: 'ai-tools.html', badge: 'Page', icon: 'spark', tags: 'ai grok copilot assistant' },
+    { id: 'nav-set', title: 'Settings & Branding', sub: 'Business profile, logo, bank & UPI QR', url: 'settings.html', badge: 'Page', icon: 'gear', tags: 'profile bank upi logo password' }
+  ];
 
-  function renderResults(query) {
-    const q = (query || '').trim().toLowerCase();
-    selectedIndex = -1;
-
-    let filteredNav = appNavItems;
-    if (q) {
-      filteredNav = appNavItems.filter(item => 
-        item.title.toLowerCase().includes(q) ||
-        item.sub.toLowerCase().includes(q) ||
-        item.tags.toLowerCase().includes(q)
-      );
-    }
-
-    let html = `
-      <div class="invoza-search-pop-header">
-        <span>${q ? 'Quick Results' : 'Navigation & Shortcuts'}</span>
-        <span>${q ? `${filteredNav.length} found` : 'ESC to close'}</span>
-      </div>
-      <div class="invoza-search-pop-list" id="invoza-search-items-list">
-    `;
-
-    if (filteredNav.length === 0 && q) {
-      html += `
-        <div class="invoza-search-empty">
-          <div>🔍 No direct pages found for "${escapeHtml(q)}"</div>
-          <a href="invoices.html?search=${encodeURIComponent(q)}" style="display:inline-block; margin-top:8px; color:#205646; font-weight:700; font-size:12px; text-decoration:underline;">
-            Search invoices for "${escapeHtml(q)}" &rarr;
-          </a>
-        </div>
-      `;
-    } else {
-      filteredNav.slice(0, 8).forEach((item, idx) => {
-        html += `
-          <a href="${item.url}" class="invoza-search-item" data-index="${idx}" data-url="${item.url}">
-            <div class="invoza-search-item-icon">${item.icon}</div>
-            <div class="invoza-search-item-meta">
-              <div class="invoza-search-item-title">${escapeHtml(item.title)}</div>
-              <div class="invoza-search-item-sub">${escapeHtml(item.sub)}</div>
-            </div>
-            <span class="invoza-search-item-badge">${item.type === 'action' ? 'Action' : 'Jump'}</span>
-          </a>
-        `;
-      });
-    }
-
-    html += `</div>`;
-    popover.innerHTML = html;
-    popover.classList.add('active');
-
-    // Also sync in-page table filters if on invoices or expenses page
-    const inPageInvoiceSearch = document.getElementById('invoice-search');
-    if (inPageInvoiceSearch && window.location.pathname.includes('invoices.html')) {
-      inPageInvoiceSearch.value = searchInput.value;
-      if (typeof loadInvoices === 'function') loadInvoices();
-    }
-
-    const inPageExpenseSearch = document.getElementById('expense-search');
-    if (inPageExpenseSearch && window.location.pathname.includes('expenses.html')) {
-      inPageExpenseSearch.value = searchInput.value;
-      if (typeof loadExpenses === 'function') loadExpenses();
-    }
-  }
-
-  function escapeHtml(str) {
-    if (!str) return '';
+  function esc(str) {
+    if (str === null || str === undefined) return '';
     return String(str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
@@ -902,75 +877,420 @@ function initSidebarGlobalSearch() {
       .replace(/'/g, '&#39;');
   }
 
-  // Input event
-  searchInput.addEventListener('input', () => {
-    clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => {
-      renderResults(searchInput.value);
-    }, 120);
-  });
+  function highlightMatch(text, q) {
+    const safe = esc(text);
+    if (!q) return safe;
+    const escapedQ = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    try {
+      return safe.replace(new RegExp(`(${escapedQ})`, 'ig'), '<mark>$1</mark>');
+    } catch (e) {
+      return safe;
+    }
+  }
 
-  // Focus event
-  searchInput.addEventListener('focus', () => {
-    renderResults(searchInput.value);
-  });
+  function iconSvg(kind) {
+    const icons = {
+      plus: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>',
+      'file-plus': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>',
+      doc: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>',
+      'check-doc': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1"></rect><path d="M9 14l2 2 4-4"></path></svg>',
+      card: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>',
+      receipt: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z"></path><line x1="8" y1="9" x2="16" y2="9"></line><line x1="8" y1="13" x2="14" y2="13"></line></svg>',
+      'user-plus': '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></svg>',
+      users: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg>',
+      box: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>',
+      download: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>',
+      grid: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>',
+      list: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>',
+      alert: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path></svg>',
+      repeat: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>',
+      chart: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>',
+      spark: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>',
+      gear: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4"></path></svg>',
+      search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>'
+    };
+    return icons[kind] || icons.doc;
+  }
 
-  // Key navigation
-  searchInput.addEventListener('keydown', (e) => {
-    if (!popover.classList.contains('active')) return;
+  function getRecent() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      return [];
+    }
+  }
 
-    const items = popover.querySelectorAll('.invoza-search-item');
-    if (!items || items.length === 0) {
-      if (e.key === 'Enter') {
-        const val = searchInput.value.trim();
-        if (val) {
-          window.location.href = `invoices.html?search=${encodeURIComponent(val)}`;
-        }
+  function saveRecent(item) {
+    if (!item || !item.url) return;
+    const list = getRecent().filter(r => r.url !== item.url);
+    list.unshift({ title: item.title, sub: item.sub || '', url: item.url, icon: item.icon || 'doc', badge: item.badge || 'Recent' });
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 4)));
+    } catch (e) {}
+  }
+
+  async function runPaletteAction(actionName) {
+    if (actionName === 'exportInvoicesCsv') {
+      try {
+        const token = localStorage.getItem('token');
+        const base = typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : '';
+        const res = await fetch(`${base}/api/export/invoices/csv`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        });
+        if (!res.ok) throw new Error('Export failed');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `invoices_export_${new Date().toISOString().split('T')[0]}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        if (typeof showToast === 'function') showToast('Invoices CSV exported!', 'success');
+      } catch (err) {
+        if (typeof showToast === 'function') showToast('Failed to export CSV', 'error');
       }
+    }
+  }
+
+  function executeItem(item) {
+    closePalette();
+    if (!item) return;
+    if (item.action) {
+      runPaletteAction(item.action);
       return;
     }
-
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      selectedIndex = (selectedIndex + 1) % items.length;
-      updateHighlight(items);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      selectedIndex = (selectedIndex - 1 + items.length) % items.length;
-      updateHighlight(items);
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      if (selectedIndex >= 0 && items[selectedIndex]) {
-        items[selectedIndex].click();
-      } else {
-        const val = searchInput.value.trim();
-        if (val) {
-          window.location.href = `invoices.html?search=${encodeURIComponent(val)}`;
-        }
-      }
-    } else if (e.key === 'Escape') {
-      popover.classList.remove('active');
-      searchInput.blur();
+    if (item.url) {
+      saveRecent(item);
+      window.location.href = item.url;
     }
-  });
+  }
 
-  function updateHighlight(items) {
-    items.forEach((it, idx) => {
-      if (idx === selectedIndex) {
-        it.classList.add('highlighted');
-        it.scrollIntoView({ block: 'nearest' });
-      } else {
-        it.classList.remove('highlighted');
+  function formatAmt(val) {
+    if (typeof formatCurrency === 'function') return formatCurrency(val || 0);
+    return '₹' + Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function buildGroups(query, remoteData, isLoadingRemote) {
+    const q = (query || '').trim().toLowerCase();
+    const groups = [];
+
+    if (!q) {
+      const recents = getRecent();
+      if (recents.length > 0) {
+        groups.push({ title: 'Recent', items: recents });
       }
+      groups.push({ title: 'Quick Actions', items: quickActions });
+
+      if (remoteData && Array.isArray(remoteData.invoices) && remoteData.invoices.length > 0) {
+        groups.push({
+          title: 'Recent Invoices',
+          items: remoteData.invoices.slice(0, 4).map(inv => ({
+            title: inv.invoiceNumber || `INV-${inv.id}`,
+            sub: `${inv.customerName || 'Client'} · ${inv.invoiceDate || ''}`,
+            url: `invoice-detail.html?id=${inv.id}`,
+            icon: 'doc',
+            amount: formatAmt(inv.grandTotal),
+            badge: inv.status || 'PENDING'
+          }))
+        });
+      }
+
+      groups.push({ title: 'Navigation', items: navPages.slice(0, 7) });
+      return groups;
+    }
+
+    const matchLocal = (list) => list.filter(it =>
+      it.title.toLowerCase().includes(q) ||
+      (it.sub && it.sub.toLowerCase().includes(q)) ||
+      (it.tags && it.tags.toLowerCase().includes(q))
+    );
+
+    const matchedActions = matchLocal(quickActions);
+    const matchedNav = matchLocal(navPages);
+
+    if (remoteData) {
+      if (Array.isArray(remoteData.invoices) && remoteData.invoices.length > 0) {
+        groups.push({
+          title: 'Invoices',
+          items: remoteData.invoices.map(inv => ({
+            title: inv.invoiceNumber || `INV-${inv.id}`,
+            sub: `${inv.customerName || 'Client'} · ${inv.invoiceDate || ''}`,
+            url: `invoice-detail.html?id=${inv.id}`,
+            icon: 'doc',
+            amount: formatAmt(inv.grandTotal),
+            badge: inv.status || 'PENDING'
+          }))
+        });
+      }
+      if (Array.isArray(remoteData.estimates) && remoteData.estimates.length > 0) {
+        groups.push({
+          title: 'Estimates',
+          items: remoteData.estimates.map(est => ({
+            title: est.invoiceNumber || `EST-${est.id}`,
+            sub: `${est.customerName || 'Client'} · ${est.invoiceDate || ''}`,
+            url: `invoice-detail.html?id=${est.id}`,
+            icon: 'check-doc',
+            amount: formatAmt(est.grandTotal),
+            badge: est.status || 'SENT'
+          }))
+        });
+      }
+      if (Array.isArray(remoteData.customers) && remoteData.customers.length > 0) {
+        groups.push({
+          title: 'Clients',
+          items: remoteData.customers.map(c => ({
+            title: c.name || 'Client',
+            sub: [c.phone, c.email].filter(Boolean).join(' · ') || 'View statement & invoices',
+            url: `customer-statement.html?customerId=${c.id}`,
+            icon: 'users',
+            badge: 'Statement'
+          }))
+        });
+      }
+      if (Array.isArray(remoteData.products) && remoteData.products.length > 0) {
+        groups.push({
+          title: 'Products & Services',
+          items: remoteData.products.map(p => ({
+            title: p.name || 'Product',
+            sub: `${p.sku ? 'SKU: ' + p.sku + ' · ' : ''}${p.trackInventory ? 'Stock: ' + (p.stockQuantity ?? 0) : (p.category || 'Service')}`,
+            url: `products.html?search=${encodeURIComponent(p.name || query)}`,
+            icon: 'box',
+            amount: formatAmt(p.price),
+            badge: p.category || 'Product'
+          }))
+        });
+      }
+    }
+
+    if (matchedActions.length > 0) groups.push({ title: 'Quick Actions', items: matchedActions });
+    if (matchedNav.length > 0) groups.push({ title: 'Pages', items: matchedNav });
+
+    if (q.length >= 2) {
+      groups.push({
+        title: isLoadingRemote ? 'Searching records...' : 'Filter Table',
+        items: [{
+          title: `Search invoices matching "${query.trim()}"`,
+          sub: 'Open Invoices page filtered by this query',
+          url: `invoices.html?search=${encodeURIComponent(query.trim())}`,
+          icon: 'search',
+          badge: 'Filter'
+        }]
+      });
+    }
+
+    return groups;
+  }
+
+  function renderPalette(query, remoteData = null, isLoadingRemote = false) {
+    const q = (query || '').trim();
+    clearBtn.classList.toggle('visible', q.length > 0);
+    const groups = buildGroups(q, remoteData, isLoadingRemote);
+
+    renderedItems = [];
+    let html = '';
+
+    groups.forEach(group => {
+      if (!group.items || group.items.length === 0) return;
+      html += `<div class="cmd-palette-group"><div class="cmd-palette-group-title"><span>${esc(group.title)}</span></div>`;
+      group.items.forEach(item => {
+        const idx = renderedItems.length;
+        renderedItems.push(item);
+        const badgeCls = typeof getStatusBadgeClass === 'function' && item.amount
+          ? getStatusBadgeClass(item.badge)
+          : '';
+        html += `
+          <div class="cmd-palette-item ${idx === activeIndex ? 'active' : ''}" data-cmd-idx="${idx}" role="option" aria-selected="${idx === activeIndex}">
+            <div class="cmd-palette-item-icon">${iconSvg(item.icon)}</div>
+            <div class="cmd-palette-item-meta">
+              <div class="cmd-palette-item-title">${highlightMatch(item.title, q)}</div>
+              <div class="cmd-palette-item-sub">${highlightMatch(item.sub || '', q)}</div>
+            </div>
+            <div class="cmd-palette-item-right">
+              ${item.amount ? `<span class="cmd-palette-amount">${esc(item.amount)}</span>` : ''}
+              ${item.badge ? `<span class="${badgeCls ? 'badge ' + badgeCls : 'cmd-palette-type-pill'}">${esc(item.badge)}</span>` : ''}
+            </div>
+          </div>
+        `;
+      });
+      html += `</div>`;
+    });
+
+    if (renderedItems.length === 0) {
+      html = `<div class="cmd-palette-empty">No results for "<strong>${esc(q)}</strong>"</div>`;
+    }
+
+    body.innerHTML = html;
+    if (activeIndex >= renderedItems.length) activeIndex = 0;
+    syncActiveHighlight();
+
+    body.querySelectorAll('.cmd-palette-item').forEach(el => {
+      el.addEventListener('mouseenter', () => {
+        activeIndex = parseInt(el.dataset.cmdIdx, 10) || 0;
+        syncActiveHighlight();
+      });
+      el.addEventListener('click', (e) => {
+        e.preventDefault();
+        const idx = parseInt(el.dataset.cmdIdx, 10);
+        executeItem(renderedItems[idx]);
+      });
     });
   }
 
-  // Close on outside click
-  document.addEventListener('click', (e) => {
-    if (!searchBox.contains(e.target)) {
-      popover.classList.remove('active');
+  function syncActiveHighlight() {
+    const els = body.querySelectorAll('.cmd-palette-item');
+    els.forEach((el, idx) => {
+      const isActive = idx === activeIndex;
+      el.classList.toggle('active', isActive);
+      el.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      if (isActive) el.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  async function fetchRemoteSearch(query) {
+    const token = localStorage.getItem('token');
+    if (!token || typeof apiRequest !== 'function') return null;
+    const key = (query || '').trim().toLowerCase();
+    const cached = searchCache.get(key);
+    if (cached && (Date.now() - cached.ts) < 20000) {
+      return cached.data;
+    }
+    const reqId = ++currentRequestToken;
+    try {
+      const data = await apiRequest('GET', `/api/search?q=${encodeURIComponent(query || '')}`);
+      if (reqId === currentRequestToken && data) {
+        searchCache.set(key, { ts: Date.now(), data });
+        return data;
+      }
+    } catch (e) {
+      return null;
+    }
+    return null;
+  }
+
+  async function triggerSearch(query) {
+    const cached = searchCache.get((query || '').trim().toLowerCase());
+    if (cached && (Date.now() - cached.ts) < 20000) {
+      renderPalette(query, cached.data, false);
+      return;
+    }
+    renderPalette(query, null, Boolean((query || '').trim()));
+    const remote = await fetchRemoteSearch(query);
+    if (overlay.classList.contains('open') && input.value === query) {
+      renderPalette(query, remote, false);
+    }
+  }
+
+  function openPalette(prefill = '') {
+    activeIndex = 0;
+    overlay.classList.add('open');
+    document.body.style.overflow = 'hidden';
+    if (prefill) input.value = prefill;
+    setTimeout(() => {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }, 10);
+    triggerSearch(input.value);
+  }
+
+  function closePalette() {
+    overlay.classList.remove('open');
+    document.body.style.overflow = '';
+  }
+
+  // Trigger from sidebar/dashboard search boxes
+  triggerInputs.forEach(trig => {
+    trig.addEventListener('click', (e) => {
+      e.preventDefault();
+      const val = trig.value || '';
+      trig.value = '';
+      trig.blur();
+      openPalette(val);
+    });
+    trig.addEventListener('focus', () => {
+      const val = trig.value || '';
+      trig.value = '';
+      trig.blur();
+      openPalette(val);
+    });
+  });
+
+  // Global keyboard shortcuts: Ctrl+K, Cmd+K, '/'
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (overlay.classList.contains('open')) closePalette();
+      else openPalette();
+      return;
+    }
+    if (e.key === '/' && !overlay.classList.contains('open')) {
+      const ae = document.activeElement;
+      const isTyping = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable);
+      if (!isTyping) {
+        e.preventDefault();
+        openPalette();
+      }
+      return;
+    }
+    if (e.key === 'Escape' && overlay.classList.contains('open')) {
+      e.preventDefault();
+      closePalette();
     }
   });
+
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) closePalette();
+  });
+
+  clearBtn.addEventListener('click', () => {
+    input.value = '';
+    activeIndex = 0;
+    input.focus();
+    triggerSearch('');
+  });
+
+  input.addEventListener('input', () => {
+    activeIndex = 0;
+    clearTimeout(searchDebounce);
+    const val = input.value;
+    // Immediately render local actions + cached remote, then refresh remote debounced
+    const cached = searchCache.get(val.trim().toLowerCase());
+    renderPalette(val, cached ? cached.data : null, Boolean(val.trim()));
+    searchDebounce = setTimeout(() => {
+      triggerSearch(val);
+    }, 170);
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (renderedItems.length > 0) {
+        activeIndex = (activeIndex + 1) % renderedItems.length;
+        syncActiveHighlight();
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (renderedItems.length > 0) {
+        activeIndex = (activeIndex - 1 + renderedItems.length) % renderedItems.length;
+        syncActiveHighlight();
+      }
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (renderedItems[activeIndex]) {
+        executeItem(renderedItems[activeIndex]);
+      } else if (input.value.trim()) {
+        closePalette();
+        window.location.href = `invoices.html?search=${encodeURIComponent(input.value.trim())}`;
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closePalette();
+    }
+  });
+
+  window.openCommandPalette = openPalette;
 }
 
 // --- Reusable Locked Feature Banner Renderer ---

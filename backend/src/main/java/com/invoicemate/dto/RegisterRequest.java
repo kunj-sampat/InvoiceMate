@@ -15,6 +15,7 @@ public class RegisterRequest {
     private String password;
     
     private String confirmPassword;
+    private String businessName;
 
     public RegisterRequest() {}
 
@@ -26,4 +27,6 @@ public class RegisterRequest {
     public void setPassword(String password) { this.password = password; }
     public String getConfirmPassword() { return confirmPassword; }
     public void setConfirmPassword(String confirmPassword) { this.confirmPassword = confirmPassword; }
+    public String getBusinessName() { return businessName; }
+    public void setBusinessName(String businessName) { this.businessName = businessName; }
 }

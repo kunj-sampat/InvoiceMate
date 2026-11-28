@@ -53,6 +53,9 @@ public class User {
     
     @Column(name = "pro_expiry_date")
     private LocalDateTime proExpiryDate;
+
+    @Column(name = "welcome_email_sent")
+    private Boolean welcomeEmailSent = false;
     
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -122,4 +125,6 @@ public class User {
     public void setSubscriptionTier(String subscriptionTier) { this.subscriptionTier = subscriptionTier; }
     public LocalDateTime getProExpiryDate() { return proExpiryDate; }
     public void setProExpiryDate(LocalDateTime proExpiryDate) { this.proExpiryDate = proExpiryDate; }
+    public boolean isWelcomeEmailSent() { return Boolean.TRUE.equals(welcomeEmailSent); }
+    public void setWelcomeEmailSent(boolean welcomeEmailSent) { this.welcomeEmailSent = welcomeEmailSent; }
 }

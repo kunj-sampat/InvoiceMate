@@ -124,6 +124,10 @@
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
                             <span>WhatsApp</span>
                         </button>
+                        <button id="email-invoice-btn" class="btn btn-email-dispatch" title="Send invoice/estimate by email with PDF attached">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                            <span>Send Email</span>
+                        </button>
                         <button id="whatsapp-remind-btn" class="btn btn-reminder" style="display:none;">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
                             <span>Send Reminder</span>
@@ -230,18 +234,24 @@
                             </ul>
                         </div>
 
-                        <!-- Smart Reminders -->
+                        <!-- Smart Escalation Reminders -->
                         <div class="card">
                             <div class="card-header">
-                                <h3>WhatsApp Reminder</h3>
+                                <h3>Smart Escalation Reminders</h3>
                             </div>
-                            <button id="reminder-btn" class="btn btn-secondary btn-sm" style="margin-bottom: 12px; width: 100%;">Generate Payment Reminder</button>
+                            <div class="reminder-stage-pills" id="reminder-stage-pills">
+                                <button type="button" class="reminder-stage-pill active" data-stage="REMINDER_UPCOMING">1. Polite</button>
+                                <button type="button" class="reminder-stage-pill" data-stage="REMINDER_DUE_TODAY">2. Due Today</button>
+                                <button type="button" class="reminder-stage-pill" data-stage="REMINDER_OVERDUE">3. Overdue</button>
+                            </div>
+                            <button id="reminder-btn" class="btn btn-secondary btn-sm" style="margin-bottom: 10px; width: 100%;">Refresh Reminder Draft</button>
                             <div class="form-group" style="margin-bottom: 12px;">
-                                <textarea id="reminder-text" readonly style="min-height: 120px; font-size: 13px;"></textarea>
+                                <textarea id="reminder-text" style="min-height: 135px; font-size: 12.5px; line-height: 1.5;"></textarea>
                             </div>
-                            <div style="display: flex; gap: 8px;">
+                            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                                 <button id="copy-reminder-btn" class="btn btn-secondary btn-sm" style="flex: 1;">Copy</button>
                                 <button id="copy-whatsapp-btn" class="btn btn-primary btn-sm" style="flex: 1; background-color: #25D366; border-color: #25D366;">WhatsApp</button>
+                                <button id="email-reminder-btn" class="btn btn-primary btn-sm" style="flex: 1.1; background-color: #1d4ed8; border-color: #1d4ed8;">Email Now</button>
                             </div>
                         </div>
                     </div>
@@ -335,6 +345,48 @@
             <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 20px;">
                 <button id="cancel-cn-btn" class="btn btn-secondary">Cancel</button>
                 <button id="save-cn-btn" class="btn btn-primary">Issue Credit Note</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Send Email & Escalation Modal -->
+    <div id="email-dispatch-modal" class="modal-overlay">
+        <div class="modal" style="max-width: 540px;">
+            <div class="modal-header">
+                <h3 class="modal-title" id="email-modal-title">Send Invoice by Email</h3>
+                <button class="modal-close" id="close-email-modal">&times;</button>
+            </div>
+            <div class="form-group">
+                <label for="email-mode">Delivery Stage / Tone</label>
+                <select id="email-mode">
+                    <option value="INVOICE">Standard Document Dispatch (Invoice / Estimate)</option>
+                    <option value="REMINDER_UPCOMING">Stage 1: Polite Upcoming Reminder</option>
+                    <option value="REMINDER_DUE_TODAY">Stage 2: Payment Due Today Reminder</option>
+                    <option value="REMINDER_OVERDUE">Stage 3: Overdue Escalation Notice</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="email-to">Recipient Email *</label>
+                <input type="email" id="email-to" placeholder="client@company.com">
+            </div>
+            <div class="form-group">
+                <label for="email-subject">Email Subject</label>
+                <input type="text" id="email-subject" placeholder="Invoice #INV-001 from Business">
+            </div>
+            <div class="form-group">
+                <label for="email-message">Message Body</label>
+                <textarea id="email-message" rows="5" style="font-size:13px; line-height:1.55;"></textarea>
+            </div>
+            <div class="form-group" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:4px;">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;margin:0;">
+                    <input type="checkbox" id="email-attach-pdf" checked style="width:16px;height:16px;accent-color:#205646;">
+                    <span id="email-attach-label">Attach PDF copy</span>
+                </label>
+                <span style="font-size:12px;color:#059669;font-weight:600;">&#10003; Includes live pay.html link</span>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 22px;">
+                <button type="button" id="cancel-email-btn" class="btn btn-secondary">Cancel</button>
+                <button type="button" id="send-email-submit-btn" class="btn btn-primary" style="background:#1d4ed8;border-color:#1d4ed8;">Send Email Now</button>
             </div>
         </div>
     </div>
