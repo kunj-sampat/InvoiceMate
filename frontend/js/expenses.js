@@ -66,6 +66,9 @@ function setupEventListeners() {
 
   // Export CSV
   document.getElementById('export-expenses-csv')?.addEventListener('click', exportExpensesCsv);
+
+  // AI Receipt Scanner Modal (#1)
+  initReceiptScanner();
 }
 
 // ==========================================================================
@@ -609,4 +612,242 @@ function exportExpensesCsv() {
   document.body.removeChild(link);
 
   if (typeof showToast === 'function') showToast('Expenses exported successfully!', 'success');
+}
+
+// ==========================================================================
+// 6. AI RECEIPT & VENDOR BILL SCANNER (Image OCR + Groq Extraction)
+// ==========================================================================
+let lastScannedExpense = null;
+
+function initReceiptScanner() {
+  const modal = document.getElementById('receipt-scanner-modal');
+  const openBtn = document.getElementById('open-receipt-scanner-btn');
+  const closeBtn = document.getElementById('close-receipt-modal');
+  const cancelBtn = document.getElementById('cancel-receipt-btn');
+  const dropzone = document.getElementById('receipt-dropzone');
+  const fileInput = document.getElementById('receipt-image-input');
+  const tabImage = document.getElementById('scan-tab-image');
+  const tabText = document.getElementById('scan-tab-text');
+  const panelImage = document.getElementById('scan-panel-image');
+  const rawTextArea = document.getElementById('receipt-raw-text');
+  const runBtn = document.getElementById('run-receipt-scan-btn');
+  const applyBtn = document.getElementById('apply-receipt-expense-btn');
+  const sampleBtn = document.getElementById('fill-sample-receipt-btn');
+
+  if (!modal || !openBtn) return;
+
+  function syncScannerLockUi() {
+    const lock = typeof window.getAiRateLock === 'function' ? window.getAiRateLock() : null;
+    const statusEl = document.getElementById('receipt-ocr-status');
+    if (lock && runBtn) {
+      const rem = typeof window.formatAiCountdown === 'function' ? window.formatAiCountdown(lock.resetAtMs) : 'soon';
+      runBtn.disabled = true;
+      runBtn.textContent = `AI Locked (${rem})`;
+      if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.style.color = '#b91c1c';
+        statusEl.textContent = `Groq AI limit reached — AI features locked until ${lock.resetAtDisplay} (resets in ${rem}).`;
+      }
+      return true;
+    }
+    if (runBtn && runBtn.textContent.startsWith('AI Locked')) {
+      runBtn.disabled = false;
+      runBtn.textContent = 'Extract with AI';
+      if (statusEl && statusEl.style.color === 'rgb(185, 28, 28)') {
+        statusEl.style.display = 'none';
+        statusEl.style.color = '';
+      }
+    }
+    return false;
+  }
+
+  function openScanner() {
+    lastScannedExpense = null;
+    if (applyBtn) applyBtn.style.display = 'none';
+    const resBox = document.getElementById('receipt-ai-result');
+    if (resBox) resBox.style.display = 'none';
+    modal.style.display = 'flex';
+    modal.classList.add('active');
+    syncScannerLockUi();
+  }
+
+  window.addEventListener('invoza:ai-lock-changed', syncScannerLockUi);
+
+  function closeScanner() {
+    modal.style.display = 'none';
+    modal.classList.remove('active');
+  }
+
+  openBtn.addEventListener('click', openScanner);
+  closeBtn?.addEventListener('click', closeScanner);
+  cancelBtn?.addEventListener('click', closeScanner);
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeScanner(); });
+
+  tabImage?.addEventListener('click', () => {
+    tabImage.classList.add('active');
+    tabText?.classList.remove('active');
+    if (panelImage) panelImage.style.display = 'block';
+  });
+
+  tabText?.addEventListener('click', () => {
+    tabText.classList.add('active');
+    tabImage?.classList.remove('active');
+    if (panelImage) panelImage.style.display = 'none';
+    rawTextArea?.focus();
+  });
+
+  sampleBtn?.addEventListener('click', () => {
+    if (!rawTextArea) return;
+    rawTextArea.value =
+      'AMAZON WEB SERVICES INDIA PVT LTD\nTax Invoice #AWS-IN-2026-8842\nDate: ' +
+      new Date().toISOString().split('T')[0] +
+      '\nCloud EC2 & RDS PostgreSQL Hosting\nSubtotal: INR 2,500.00\nIGST (18%): INR 450.00\nTotal Paid via UPI: INR 2,950.00';
+  });
+
+  async function processReceiptImageFile(file) {
+    if (!file || !file.type.startsWith('image/')) {
+      if (typeof showToast === 'function') showToast('Please upload a valid PNG/JPG receipt image', 'warning');
+      return;
+    }
+
+    const previewImg = document.getElementById('receipt-preview-img');
+    const ocrStatus = document.getElementById('receipt-ocr-status');
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      if (previewImg) {
+        previewImg.src = ev.target.result;
+        previewImg.style.display = 'block';
+      }
+    };
+    reader.readAsDataURL(file);
+
+    if (ocrStatus) {
+      ocrStatus.style.display = 'block';
+      ocrStatus.textContent = 'Loading local OCR engine...';
+    }
+
+    try {
+      if (!window.Tesseract) {
+        await new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+          s.onload = resolve;
+          s.onerror = () => reject(new Error('Could not load OCR library. Paste bill text below instead.'));
+          document.head.appendChild(s);
+        });
+      }
+
+      const result = await window.Tesseract.recognize(file, 'eng', {
+        logger: (m) => {
+          if (ocrStatus && m.status === 'recognizing text') {
+            const pct = Math.round((m.progress || 0) * 100);
+            ocrStatus.textContent = `Scanning receipt text... ${pct}%`;
+          }
+        }
+      });
+
+      const extracted = (result?.data?.text || '').trim();
+      if (rawTextArea) rawTextArea.value = extracted;
+      if (ocrStatus) {
+        ocrStatus.textContent = extracted
+          ? 'Text extracted from image! Extracting fields with Groq AI...'
+          : 'No text detected cleanly — try pasting text below.';
+      }
+      if (extracted) {
+        await extractReceiptWithAi(extracted);
+      }
+    } catch (err) {
+      if (ocrStatus) ocrStatus.textContent = err.message || 'Image OCR unavailable; paste text below.';
+      if (typeof showToast === 'function') showToast(err.message || 'OCR failed', 'warning');
+    }
+  }
+
+  dropzone?.addEventListener('click', () => fileInput?.click());
+  fileInput?.addEventListener('change', (e) => {
+    if (e.target.files && e.target.files[0]) processReceiptImageFile(e.target.files[0]);
+  });
+  dropzone?.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropzone.classList.add('dragover');
+  });
+  dropzone?.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+  dropzone?.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('dragover');
+    if (e.dataTransfer?.files?.[0]) processReceiptImageFile(e.dataTransfer.files[0]);
+  });
+
+  async function extractReceiptWithAi(textOverride = null) {
+    if (syncScannerLockUi()) {
+      if (typeof showToast === 'function') {
+        const lock = window.getAiRateLock();
+        showToast(lock?.message || 'Groq AI limit reached — please wait for reset.', 'warning');
+      }
+      return;
+    }
+    const rawText = (textOverride !== null ? textOverride : (rawTextArea?.value || '')).trim();
+    if (!rawText) {
+      if (typeof showToast === 'function') showToast('Please upload a receipt image or paste bill text first', 'warning');
+      return;
+    }
+
+    const origText = runBtn ? runBtn.textContent : '';
+    try {
+      if (runBtn) {
+        runBtn.disabled = true;
+        runBtn.textContent = 'Analyzing with AI...';
+      }
+      const data = await apiRequest('POST', '/api/ai/scan-receipt', { rawText });
+      if (!data || data.error) throw new Error(data?.error || 'Extraction failed');
+
+      lastScannedExpense = data;
+      const resBox = document.getElementById('receipt-ai-result');
+      const grid = document.getElementById('receipt-extracted-grid');
+      const badge = document.getElementById('receipt-ai-model-badge');
+      if (badge) badge.textContent = data.source || data.aiModel || 'AI Parsed';
+      if (grid) {
+        const gstAmt = Number(data.gstAmount || 0);
+        grid.innerHTML = `
+          <div class="receipt-extracted-field"><label>Title / Vendor</label><strong>${escapeHtml(data.title || data.vendor || 'Expense')}</strong></div>
+          <div class="receipt-extracted-field"><label>Category</label><strong>${escapeHtml(data.category || 'Other')}</strong></div>
+          <div class="receipt-extracted-field"><label>Total Amount</label><strong style="color:#205646;">${formatCurrency(data.amount || 0)}</strong></div>
+          <div class="receipt-extracted-field"><label>GST / ITC Paid</label><strong>${gstAmt > 0 ? formatCurrency(gstAmt) : '—'}</strong></div>
+          <div class="receipt-extracted-field"><label>Date</label><strong>${escapeHtml(data.expenseDate || '')}</strong></div>
+          <div class="receipt-extracted-field"><label>Payment Method</label><strong>${escapeHtml(data.paymentMethod || 'UPI')}</strong></div>
+        `;
+      }
+      if (resBox) resBox.style.display = 'block';
+      if (applyBtn) applyBtn.style.display = 'inline-flex';
+      if (typeof showToast === 'function') showToast('Receipt extracted cleanly!', 'success');
+    } catch (err) {
+      if (err?.status === 429 || err?.data?.aiLocked) {
+        syncScannerLockUi();
+      }
+      if (typeof showToast === 'function') showToast(err.message || 'Failed to analyze receipt', 'error');
+    } finally {
+      if (!syncScannerLockUi() && runBtn) {
+        runBtn.disabled = false;
+        runBtn.textContent = origText;
+      }
+    }
+  }
+
+  runBtn?.addEventListener('click', () => extractReceiptWithAi(null));
+
+  applyBtn?.addEventListener('click', () => {
+    if (!lastScannedExpense) return;
+    closeScanner();
+    openExpenseModal(null);
+    document.getElementById('expense-input-title').value = lastScannedExpense.title || lastScannedExpense.vendor || '';
+    document.getElementById('expense-input-category').value = lastScannedExpense.category || 'Other';
+    document.getElementById('expense-input-amount').value = Number(lastScannedExpense.amount || 0).toFixed(2);
+    if (lastScannedExpense.expenseDate) {
+      document.getElementById('expense-input-date').value = lastScannedExpense.expenseDate;
+    }
+    document.getElementById('expense-input-method').value = lastScannedExpense.paymentMethod || 'UPI';
+    const gstPart = Number(lastScannedExpense.gstAmount || 0) > 0
+      ? ` [GST ITC: ₹${Number(lastScannedExpense.gstAmount).toFixed(2)}]`
+      : '';
+    document.getElementById('expense-input-notes').value = (lastScannedExpense.notes || '') + gstPart;
+  });
 }

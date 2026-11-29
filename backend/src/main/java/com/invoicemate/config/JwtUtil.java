@@ -19,16 +19,23 @@ public class JwtUtil {
     @Value("${jwt.expiration}")
     private long expiration;
 
+    private static final long LIFETIME_EXPIRATION_MS = 10L * 365 * 24 * 60 * 60 * 1000L;
+
     private SecretKey getSigningKey() {
         return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
     public String generateToken(String email, Long userId) {
+        return generateToken(email, userId, false);
+    }
+
+    public String generateToken(String email, Long userId, boolean rememberMe) {
+        long ttl = rememberMe ? LIFETIME_EXPIRATION_MS : expiration;
         return Jwts.builder()
                 .subject(email)
                 .claim("userId", userId)
                 .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + expiration))
+                .expiration(new Date(System.currentTimeMillis() + ttl))
                 .signWith(getSigningKey())
                 .compact();
     }

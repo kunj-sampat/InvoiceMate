@@ -271,11 +271,13 @@ public class EmailService {
             String senderAddress = mailUsername.contains("@") ? mailUsername : mailFrom;
             helper.setFrom(senderAddress, bizName);
             helper.setTo(req.getToEmail().trim());
+            String ownerReplyEmail = null;
             if (user != null) {
-                String replyTo = (user.getBusinessEmail() != null && !user.getBusinessEmail().isBlank())
+                String candidate = (user.getBusinessEmail() != null && !user.getBusinessEmail().isBlank())
                         ? user.getBusinessEmail().trim() : user.getEmail();
-                if (replyTo != null && replyTo.contains("@")) {
-                    helper.setReplyTo(replyTo);
+                if (candidate != null && candidate.contains("@")) {
+                    ownerReplyEmail = candidate;
+                    helper.setReplyTo(ownerReplyEmail);
                 }
             }
             helper.setSubject(subject);
@@ -287,7 +289,7 @@ public class EmailService {
                     ? inv.getShareToken() : String.valueOf(inv.getId());
             String payUrl = baseUrl + "/pay.html?token=" + token;
 
-            String html = buildInvoiceEmailHtml(inv, bizName, mode, req.getMessage(), payUrl);
+            String html = buildInvoiceEmailHtml(inv, bizName, mode, req.getMessage(), payUrl, ownerReplyEmail);
             helper.setText(html, true);
 
             if (multipart) {
@@ -316,7 +318,7 @@ public class EmailService {
         };
     }
 
-    private String buildInvoiceEmailHtml(InvoiceResponse inv, String bizName, String mode, String customMsg, String payUrl) {
+    private String buildInvoiceEmailHtml(InvoiceResponse inv, String bizName, String mode, String customMsg, String payUrl, String ownerReplyEmail) {
         String accent = switch (mode) {
             case "REMINDER_DUE_TODAY" -> "#d97706";
             case "REMINDER_OVERDUE" -> "#dc2626";
@@ -355,6 +357,16 @@ public class EmailService {
         String bodyHtml = escapeHtml(bodyText).replace("\r\n", "\n").replace("\n", "<br>");
         String ctaLabel = inv.isEstimate() ? "Review Estimate Online &rarr;" : "View &amp; Pay Invoice Online &rarr;";
 
+        String replyDisclaimerHtml = (ownerReplyEmail != null && !ownerReplyEmail.isBlank())
+                ? "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"margin-top:20px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;\">"
+                + "<tr><td style=\"padding:12px 16px;font-size:12.5px;line-height:1.55;color:#78350f;\">"
+                + "<strong>Important Note:</strong> This is an automated system email sent via InvoiceMate on behalf of <strong>" + escapeHtml(bizName) + "</strong> (not directly from their personal mailbox). "
+                + "In case of any questions or payment clarifications, please reply directly to "
+                + "<a href=\"mailto:" + escapeHtml(ownerReplyEmail) + "\" style=\"color:#205646;font-weight:700;text-decoration:underline;\">" + escapeHtml(ownerReplyEmail) + "</a> "
+                + "(or hit <em>Reply</em> &mdash; Reply-To is already set to their inbox)."
+                + "</td></tr></table>"
+                : "<div style=\"margin-top:18px;font-size:12px;color:#64748b;text-align:center;\">Note: Automated system email dispatched via InvoiceMate on behalf of " + escapeHtml(bizName) + ".</div>";
+
         return "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"></head>"
                 + "<body style=\"margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b;\">"
                 + "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"padding:32px 16px;background:#f1f5f9;\"><tr><td align=\"center\">"
@@ -379,8 +391,11 @@ public class EmailService {
                 + "<a href=\"" + escapeHtml(payUrl) + "\" style=\"display:inline-block;background:" + accent + ";color:#ffffff;text-decoration:none;font-weight:700;font-size:14.5px;padding:13px 28px;border-radius:10px;\">" + ctaLabel + "</a>"
                 + "</td></tr></table>"
                 + "<div style=\"font-size:12px;color:#94a3b8;text-align:center;\">If the button doesn't open, copy this link: <a href=\"" + escapeHtml(payUrl) + "\" style=\"color:#475569;word-break:break-all;\">" + escapeHtml(payUrl) + "</a></div>"
+                + replyDisclaimerHtml
                 + "</td></tr>"
-                + "<tr><td style=\"background:#f8fafc;border-top:1px solid #e2e8f0;padding:18px 32px;text-align:center;font-size:12px;color:#94a3b8;\">Sent via InvoiceMate &bull; GST-Ready Billing</td></tr>"
+                + "<tr><td style=\"background:#0f172a;padding:18px 32px;text-align:center;font-size:12px;color:#94a3b8;\">"
+                + (ownerReplyEmail != null ? "Questions? Reply directly to <strong style=\"color:#34d399;\">" + escapeHtml(ownerReplyEmail) + "</strong> &bull; " : "")
+                + "Sent via InvoiceMate &bull; GST-Ready Billing</td></tr>"
                 + "</table></td></tr></table></body></html>";
     }
 

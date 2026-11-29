@@ -100,6 +100,66 @@ window._apiCache = _apiCache;
 window.apiCacheInvalidate = () => _apiCache.invalidateAll();
 window.apiCacheInvalidatePattern = (pattern) => _apiCache.invalidatePattern(pattern);
 
+// Global Groq AI rate-limit lock state synchronized across pages
+const AI_LOCK_STORAGE_KEY = 'invoza_ai_rate_lock';
+
+window.getAiRateLock = function() {
+  try {
+    const raw = localStorage.getItem(AI_LOCK_STORAGE_KEY);
+    if (!raw) return null;
+    const lock = JSON.parse(raw);
+    if (!lock || !lock.resetAtMs || Date.now() >= lock.resetAtMs) {
+      localStorage.removeItem(AI_LOCK_STORAGE_KEY);
+      return null;
+    }
+    return lock;
+  } catch (e) {
+    return null;
+  }
+};
+
+window.setAiRateLock = function(data) {
+  if (!data) return;
+  let resetAtMs = 0;
+  if (data.resetAtIso) {
+    const parsed = Date.parse(data.resetAtIso);
+    if (!Number.isNaN(parsed)) resetAtMs = parsed;
+  }
+  if (!resetAtMs && data.retryAfterSeconds) {
+    resetAtMs = Date.now() + Number(data.retryAfterSeconds) * 1000;
+  }
+  if (!resetAtMs) {
+    resetAtMs = Date.now() + 60000;
+  }
+  const resetAtDisplay = data.resetAtDisplay || new Date(resetAtMs).toLocaleTimeString('en-IN', {
+    hour: '2-digit', minute: '2-digit', second: '2-digit'
+  });
+  const payload = {
+    resetAtMs,
+    resetAtIso: data.resetAtIso || new Date(resetAtMs).toISOString(),
+    resetAtDisplay,
+    message: data.lockMessage || data.message || data.error || `Groq AI limit reached. Locked until ${resetAtDisplay}.`
+  };
+  try { localStorage.setItem(AI_LOCK_STORAGE_KEY, JSON.stringify(payload)); } catch (e) {}
+  window.dispatchEvent(new CustomEvent('invoza:ai-lock-changed', { detail: payload }));
+};
+
+window.clearAiRateLock = function() {
+  try { localStorage.removeItem(AI_LOCK_STORAGE_KEY); } catch (e) {}
+  window.dispatchEvent(new CustomEvent('invoza:ai-lock-changed', { detail: null }));
+};
+
+window.formatAiCountdown = function(resetAtMs) {
+  const sec = Math.max(0, Math.ceil((resetAtMs - Date.now()) / 1000));
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  if (m < 60) return s > 0 ? `${m}m ${s}s` : `${m}m`;
+  const h = Math.floor(m / 60);
+  const rm = m % 60;
+  return rm > 0 ? `${h}h ${rm}m` : `${h}h`;
+};
+
 async function apiRequest(method, url, body = null) {
   const token = localStorage.getItem('token');
   const headers = {};
@@ -158,7 +218,15 @@ async function apiRequest(method, url, body = null) {
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.message || errorData.error || `HTTP error! status: ${response.status}`);
+      if (response.status === 429 || errorData.aiLocked) {
+        if (typeof window.setAiRateLock === 'function') {
+          window.setAiRateLock(errorData);
+        }
+      }
+      const err = new Error(errorData.message || errorData.error || `HTTP error! status: ${response.status}`);
+      err.status = response.status;
+      err.data = errorData;
+      throw err;
     }
 
     let result;
@@ -167,6 +235,14 @@ async function apiRequest(method, url, body = null) {
       result = await response.json();
     } else {
       result = await response.text();
+    }
+
+    if (url.includes('/api/ai/status') && result && typeof result === 'object') {
+      if (result.aiLocked && typeof window.setAiRateLock === 'function') {
+        window.setAiRateLock(result);
+      } else if (result.aiLocked === false && typeof window.clearAiRateLock === 'function') {
+        window.clearAiRateLock();
+      }
     }
 
     // Cache successful GET responses
@@ -217,8 +293,21 @@ function checkAuth() {
   return token;
 }
 
+function clearAuthSessionStorage() {
+  const sessionKeys = [
+    'token', 'userName', 'userEmail', 'businessName', 'userLogo',
+    'invoza_user_tier', 'invoza_tier_owner', 'invoza_pro_expiry'
+  ];
+  sessionKeys.forEach(k => localStorage.removeItem(k));
+  if (typeof _apiCache !== 'undefined' && _apiCache.invalidateAll) {
+    _apiCache.invalidateAll();
+  }
+}
+
+window.clearAuthSessionStorage = clearAuthSessionStorage;
+
 function logout() {
-  localStorage.clear();
+  clearAuthSessionStorage();
   sessionStorage.clear();
   window.location.href = 'login.html';
 }

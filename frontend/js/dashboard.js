@@ -6,6 +6,7 @@ let dashboardInvoices = [];
 document.addEventListener('DOMContentLoaded', () => {
   initDashboardHeader();
   loadDashboardData();
+  loadDashboardRiskWatchlist();
   initExportCSV();
 });
 
@@ -24,8 +25,6 @@ function initDashboardHeader() {
   const initials = getInitials(userName);
   const sideAvatar = document.getElementById('sidebar-user-avatar');
   if (sideAvatar) sideAvatar.textContent = initials;
-  const topAvatar = document.getElementById('header-user-avatar');
-  if (topAvatar) topAvatar.textContent = initials;
 
   const dateDisplay = document.getElementById('dash-date-display');
   if (dateDisplay) {
@@ -383,4 +382,55 @@ function initExportCSV() {
 
     if (typeof showToast === 'function') showToast('Invoices exported successfully!', 'success');
   });
+}
+
+// ==========================================================================
+// 6. AI CLIENT PAYMENT-RISK WATCHLIST
+// ==========================================================================
+async function loadDashboardRiskWatchlist() {
+  const container = document.getElementById('dash-risk-watchlist');
+  const badgesEl = document.getElementById('dash-risk-summary-badges');
+  if (!container) return;
+
+  try {
+    const radar = await apiRequest('GET', '/api/ai/risk-radar');
+    if (!radar || !Array.isArray(radar.customers)) {
+      container.innerHTML = '<div style="color:#94a3b8;font-size:13px;">No client payment history available yet.</div>';
+      return;
+    }
+
+    if (badgesEl) {
+      badgesEl.innerHTML = `
+        <span class="risk-pill high">${radar.highRiskCount || 0} High</span>
+        <span class="risk-pill medium">${radar.mediumRiskCount || 0} Medium</span>
+        <span class="risk-pill low">${radar.lowRiskCount || 0} Low</span>
+      `;
+    }
+
+    const top = radar.customers.slice(0, 3);
+    if (top.length === 0) {
+      container.innerHTML = '<div style="color:#94a3b8;font-size:13px;">Add clients and invoices to generate AI risk scores.</div>';
+      return;
+    }
+
+    const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    container.innerHTML = top.map(c => {
+      const lvl = String(c.riskLevel || 'MEDIUM');
+      return `
+        <a href="customer-statement.html?customerId=${c.customerId}" style="display:block;text-decoration:none;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;transition:border-color 0.15s;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+            <strong style="font-size:13.5px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.customerName)}</strong>
+            <span class="risk-pill ${lvl.toLowerCase()}">${esc(lvl)} · ${c.riskScore}</span>
+          </div>
+          <div style="font-size:12px;color:#64748b;display:flex;justify-content:space-between;">
+            <span>Due: <strong style="color:#0f172a;">${formatCurrency(c.outstanding || 0)}</strong></span>
+            <span>${c.overdueCount || 0} overdue</span>
+          </div>
+          <div style="font-size:11.5px;color:#475569;margin-top:6px;line-height:1.45;">${esc(c.recommendation || '')}</div>
+        </a>
+      `;
+    }).join('');
+  } catch (e) {
+    container.innerHTML = '<div style="color:#94a3b8;font-size:13px;">Unable to load AI watchlist right now.</div>';
+  }
 }

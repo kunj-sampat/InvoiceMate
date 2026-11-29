@@ -209,9 +209,13 @@ body.auth-page {
   color: #94a3b8;
 }
 
+.auth-input-pill.has-eye {
+  padding-right: 48px;
+}
+
 .auth-eye-btn {
   position: absolute;
-  right: 18px;
+  right: 16px;
   top: 50%;
   transform: translateY(-50%);
   background: none;
@@ -219,13 +223,109 @@ body.auth-page {
   cursor: pointer;
   color: #94a3b8;
   font-size: 16px;
-  padding: 4px;
+  padding: 5px;
+  border-radius: 50%;
   line-height: 1;
-  transition: color 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
 }
 
 .auth-eye-btn:hover {
-  color: #334155;
+  color: #205646;
+  background-color: rgba(32, 86, 70, 0.08);
+}
+
+.auth-eye-svg {
+  overflow: visible;
+  display: block;
+}
+
+.auth-eye-svg .eye-lid {
+  transition: opacity 0.2s ease;
+}
+
+.auth-eye-svg .eye-pupil {
+  transform-origin: 12px 12px;
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), fill 0.2s ease;
+}
+
+.auth-eye-svg .eye-slash {
+  stroke-dasharray: 28;
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transition: stroke-dashoffset 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+}
+
+.auth-eye-btn.is-visible {
+  color: #205646;
+  animation: eyeBlinkPop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.auth-eye-btn.is-visible .eye-slash {
+  stroke-dashoffset: 28;
+  opacity: 0;
+}
+
+.auth-eye-btn.is-visible .eye-pupil {
+  transform: scale(1.18);
+  fill: rgba(16, 185, 129, 0.25);
+}
+
+@keyframes eyeBlinkPop {
+  0% { transform: translateY(-50%) scale(0.92); }
+  45% { transform: translateY(-50%) scaleY(0.22) scaleX(1.06); }
+  100% { transform: translateY(-50%) scale(1); }
+}
+
+/* Password Rules Live Checklist (Registration) */
+.pw-rules-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 10px;
+  margin-top: 9px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.pw-rule-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+  transition: color 0.16s ease;
+}
+
+.pw-rule-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, transform 0.16s ease;
+}
+
+.pw-rule-item.met {
+  color: #047857;
+  font-weight: 600;
+}
+
+.pw-rule-item.met .pw-rule-dot {
+  background: #10b981;
+  transform: scale(1.15);
+}
+
+.pw-rule-item.bad {
+  color: #dc2626;
+}
+
+.pw-rule-item.bad .pw-rule-dot {
+  background: #ef4444;
 }
 
 /* Remember & Forgot Password Row */

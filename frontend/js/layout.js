@@ -8,12 +8,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const sidebarUserName = document.getElementById('sidebar-user-name');
   if (sidebarUserName) sidebarUserName.textContent = userName;
 
-  // Set user avatar initials
+  // Set sidebar user avatar initials (top-right header slot hosts MateAI logo)
   const initials = getInitials(userName);
   const sidebarAvatar = document.getElementById('sidebar-user-avatar');
   if (sidebarAvatar) sidebarAvatar.textContent = initials;
-  const headerAvatar = document.getElementById('header-user-avatar');
-  if (headerAvatar) headerAvatar.textContent = initials;
 
   // Active navigation link highlighting
   const currentPath = window.location.pathname.split('/').pop() || 'index.html';
@@ -47,6 +45,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Global Command Palette (Ctrl+K / Cmd+K / '/')
   initCommandPalette();
+  // Global AI Financial Copilot Drawer (Ctrl+J / Cmd+J)
+  initAiCopilotDrawer();
 
   // Notification Bell Popover Handler
   const bellBtns = document.querySelectorAll('.invoza-circle-btn[title="Notifications"], button[title="Notifications"]');
@@ -1445,3 +1445,438 @@ function initMobileSidebarToggle() {
 }
 
 window.initMobileSidebarToggle = initMobileSidebarToggle;
+
+// ==========================================================================
+// AI FINANCIAL COPILOT CHATBOT WIDGET (Ctrl+. / Cmd+. across all pages)
+// ==========================================================================
+function initAiCopilotDrawer() {
+  const token = localStorage.getItem('token');
+  if (!token) return; // Only active inside authenticated workspace
+
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+  const kbdText = isMac ? '⌘.' : 'Ctrl .';
+  const userEmail = localStorage.getItem('userEmail') || 'default';
+  const STORAGE_KEY = `invoza_chat_history_${userEmail}`;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  // Replace unused top-right user initials badge with the sticky MateAI logo button across all pages
+  let headerLauncher = document.getElementById('invoza-ai-header-btn');
+  if (!headerLauncher) {
+    headerLauncher = document.createElement('button');
+    headerLauncher.id = 'invoza-ai-header-btn';
+    headerLauncher.className = 'mateai-header-launcher';
+    headerLauncher.type = 'button';
+    headerLauncher.title = `MateAI (${kbdText})`;
+    headerLauncher.setAttribute('aria-label', 'Open MateAI');
+    headerLauncher.innerHTML = `<img src="assets/mateai-logo.png?v=2" alt="MateAI">`;
+
+    const headerAvatar = document.getElementById('header-user-avatar');
+    if (headerAvatar && headerAvatar.parentNode) {
+      headerAvatar.replaceWith(headerLauncher);
+    } else {
+      const tools = document.querySelector('.invoza-header-tools');
+      if (tools) tools.appendChild(headerLauncher);
+    }
+  }
+
+  // Floating Gemini-inspired MateAI popup widget
+  let backdrop = document.getElementById('invoza-copilot-backdrop');
+  if (!backdrop) {
+    backdrop = document.createElement('div');
+    backdrop.id = 'invoza-copilot-backdrop';
+    backdrop.className = 'ai-copilot-backdrop';
+    backdrop.innerHTML = `
+      <aside class="ai-copilot-drawer" role="dialog" aria-modal="true" aria-label="MateAI Chatbot">
+        <div class="ai-copilot-header">
+          <div class="ai-copilot-brand-row">
+            <div class="ai-copilot-bot-avatar">
+              <img src="assets/mateai-logo.png?v=2" alt="MateAI" class="mateai-header-logo">
+            </div>
+            <div class="mateai-title-stack">
+              <span class="mateai-title-name">MateAI</span>
+              <span class="ai-copilot-status-line" id="mateai-status-pill">
+                <span class="ai-online-dot"></span>
+                <span id="mateai-status-text">Online</span>
+              </span>
+            </div>
+          </div>
+          <div class="gemini-header-actions">
+            <button type="button" id="copilot-clear-btn" class="gemini-icon-btn" title="Start a new chat">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+              <span>New chat</span>
+            </button>
+            <button type="button" id="copilot-close-btn" class="gemini-icon-btn round" aria-label="Close MateAI">&times;</button>
+          </div>
+        </div>
+        <div class="ai-copilot-messages" id="copilot-messages"></div>
+        <div class="ai-copilot-chips is-hidden" id="copilot-chips">
+          <button type="button" class="ai-copilot-chip" data-q="Who owes me money right now?">Who owes me?</button>
+          <button type="button" class="ai-copilot-chip" data-q="Summarize my revenue, expenses, and net profit.">Profit summary</button>
+          <button type="button" class="ai-copilot-chip" data-q="Which invoices are overdue or pending action?">Overdue bills</button>
+          <button type="button" class="ai-copilot-chip" data-q="Are any tracked products running low on stock?">Stock check</button>
+        </div>
+        <div class="ai-rate-lock-banner" id="mateai-lock-banner" style="display:none;" role="status"></div>
+        <div class="ai-copilot-composer-wrap">
+          <form class="ai-copilot-input-row" id="copilot-form">
+            <input type="text" id="copilot-input" placeholder="Ask MateAI anything..." autocomplete="off">
+            <button type="submit" id="copilot-send-btn" class="ai-copilot-send-btn" aria-label="Send message">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+            </button>
+          </form>
+          <div class="gemini-composer-hint">Ctrl + . to toggle &bull; Financial insights from your live InvoiceMate data</div>
+        </div>
+      </aside>
+    `;
+    document.body.appendChild(backdrop);
+  }
+
+  const messagesEl = document.getElementById('copilot-messages');
+  const chipsEl = document.getElementById('copilot-chips');
+  const lockBannerEl = document.getElementById('mateai-lock-banner');
+  const statusPillEl = document.getElementById('mateai-status-pill');
+  const statusTextEl = document.getElementById('mateai-status-text');
+  const inputEl = document.getElementById('copilot-input');
+  const sendBtn = document.getElementById('copilot-send-btn');
+  let lockTimerId = null;
+
+  function syncLockUi() {
+    const lock = typeof window.getAiRateLock === 'function' ? window.getAiRateLock() : null;
+    if (!lock) {
+      if (lockTimerId) { clearInterval(lockTimerId); lockTimerId = null; }
+      headerLauncher?.classList.remove('is-locked');
+      statusPillEl?.classList.remove('is-locked');
+      if (statusTextEl) statusTextEl.textContent = 'Online';
+      if (lockBannerEl) { lockBannerEl.style.display = 'none'; lockBannerEl.innerHTML = ''; }
+      if (inputEl) {
+        inputEl.disabled = false;
+        inputEl.placeholder = 'Ask MateAI anything...';
+      }
+      if (sendBtn) sendBtn.disabled = false;
+      document.querySelectorAll('.gemini-prompt-card, #copilot-chips .ai-copilot-chip').forEach(b => { b.disabled = false; });
+      return false;
+    }
+
+    const countdown = typeof window.formatAiCountdown === 'function' ? window.formatAiCountdown(lock.resetAtMs) : 'soon';
+    headerLauncher?.classList.add('is-locked');
+    statusPillEl?.classList.add('is-locked');
+    if (statusTextEl) statusTextEl.textContent = `Locked · ${countdown}`;
+    if (lockBannerEl) {
+      lockBannerEl.style.display = 'flex';
+      lockBannerEl.innerHTML = `
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="flex-shrink:0;margin-top:2px;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <div>
+          <strong>Groq AI Limit Reached — AI Features Locked</strong>
+          <div>Will automatically unlock at <strong>${escHtml(lock.resetAtDisplay)}</strong> (resets in <strong>${escHtml(countdown)}</strong>).</div>
+        </div>
+      `;
+    }
+    if (inputEl) {
+      inputEl.disabled = true;
+      inputEl.placeholder = `Locked until ${lock.resetAtDisplay}...`;
+    }
+    if (sendBtn) sendBtn.disabled = true;
+    document.querySelectorAll('.gemini-prompt-card, #copilot-chips .ai-copilot-chip').forEach(b => { b.disabled = true; });
+
+    if (!lockTimerId) {
+      lockTimerId = setInterval(() => {
+        if (!syncLockUi()) {
+          window.clearAiRateLock?.();
+        }
+      }, 1000);
+    }
+    return true;
+  }
+
+  window.addEventListener('invoza:ai-lock-changed', syncLockUi);
+
+  function escHtml(s) {
+    if (s === null || s === undefined) return '';
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function loadStoredMessages() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveStoredMessages(list) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(-40)));
+    } catch (e) {}
+  }
+
+  function formatDateBadge(ts) {
+    const d = new Date(ts);
+    const today = new Date();
+    const yesterday = new Date(Date.now() - DAY_MS);
+    const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    if (sameDay(d, today)) return 'Today';
+    if (sameDay(d, yesterday)) return 'Yesterday';
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  function formatTimeOnly(ts) {
+    return new Date(ts).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function needsDateSeparator(prevTs, currTs) {
+    if (!prevTs) return true;
+    if (Math.abs(currTs - prevTs) >= DAY_MS) return true;
+    const a = new Date(prevTs);
+    const b = new Date(currTs);
+    return a.getFullYear() !== b.getFullYear() || a.getMonth() !== b.getMonth() || a.getDate() !== b.getDate();
+  }
+
+  function renderBotInnerHtml(msg) {
+    let html = `<div>${escHtml(msg.content).replace(/\n/g, '<br>')}</div>`;
+    if (Array.isArray(msg.highlights) && msg.highlights.length > 0) {
+      html += `<ul class="ai-msg-highlights">` + msg.highlights.map(h => `<li>${escHtml(h)}</li>`).join('') + `</ul>`;
+    }
+    if (Array.isArray(msg.actions) && msg.actions.length > 0) {
+      html += `<div class="ai-msg-actions">` + msg.actions
+        .filter(a => a && a.url && a.label)
+        .map(a => `<a class="ai-msg-action-link" href="${escHtml(a.url)}">${escHtml(a.label)} &rarr;</a>`)
+        .join('') + `</div>`;
+    }
+    html += `<span class="ai-msg-time">${formatTimeOnly(msg.ts || Date.now())}</span>`;
+    return html;
+  }
+
+  function createBotRow(msg, animate) {
+    const row = document.createElement('div');
+    row.className = 'ai-msg-bot-row' + (animate ? ' animate-in' : '');
+    row.innerHTML = `
+      <div class="ai-msg-bot-avatar"><img src="assets/mateai-logo.png?v=2" alt="MateAI"></div>
+      <div class="ai-msg-bot-content">${renderBotInnerHtml(msg)}</div>
+    `;
+    return row;
+  }
+
+  function renderWelcomeState() {
+    const rawName = String(localStorage.getItem('userName') || 'there').trim();
+    const firstName = escHtml(rawName.split(/\s+/)[0] || 'there');
+    const welcome = document.createElement('div');
+    welcome.className = 'gemini-welcome-wrap';
+    welcome.id = 'gemini-welcome-state';
+    welcome.innerHTML = `
+      <div class="gemini-welcome-hero">
+        <div class="gemini-welcome-emblem"><img src="assets/mateai-logo.png?v=2" alt="MateAI"></div>
+        <h2 class="gemini-greeting-title">Hello, ${firstName}</h2>
+        <p class="gemini-greeting-sub">How can I help with your business today?</p>
+      </div>
+      <div class="gemini-prompt-grid">
+        <button type="button" class="gemini-prompt-card" data-q="Who owes me money right now?">
+          <span class="gemini-prompt-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 9h6M9 12h4.5a2 2 0 0 1 0 4H9l5 4"/></svg></span>
+          <span class="gemini-prompt-label">Who owes me money right now?</span>
+        </button>
+        <button type="button" class="gemini-prompt-card" data-q="Summarize my revenue, expenses, and net profit.">
+          <span class="gemini-prompt-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 9l-5 5-4-4-3 3"/></svg></span>
+          <span class="gemini-prompt-label">Summarize profit &amp; cashflow</span>
+        </button>
+        <button type="button" class="gemini-prompt-card" data-q="Which invoices are overdue or pending action?">
+          <span class="gemini-prompt-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
+          <span class="gemini-prompt-label">Check overdue invoices</span>
+        </button>
+        <button type="button" class="gemini-prompt-card" data-q="Are any tracked products running low on stock?">
+          <span class="gemini-prompt-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg></span>
+          <span class="gemini-prompt-label">Inspect low stock items</span>
+        </button>
+      </div>
+    `;
+    welcome.querySelectorAll('.gemini-prompt-card').forEach(card => {
+      card.addEventListener('click', () => sendQuestion(card.dataset.q || ''));
+    });
+    return welcome;
+  }
+
+  function renderAllMessages() {
+    if (!messagesEl) return;
+    const list = loadStoredMessages();
+    messagesEl.innerHTML = '';
+
+    if (list.length === 0) {
+      if (chipsEl) chipsEl.classList.add('is-hidden');
+      messagesEl.appendChild(renderWelcomeState());
+      syncLockUi();
+      return;
+    }
+
+    if (chipsEl) chipsEl.classList.remove('is-hidden');
+    let lastTs = null;
+    list.forEach(msg => {
+      const ts = Number(msg.ts || Date.now());
+      if (needsDateSeparator(lastTs, ts)) {
+        const div = document.createElement('div');
+        div.className = 'ai-chat-date-divider';
+        div.innerHTML = `<span>${formatDateBadge(ts)}</span>`;
+        messagesEl.appendChild(div);
+      }
+      lastTs = ts;
+
+      if (msg.role === 'user') {
+        const el = document.createElement('div');
+        el.className = 'ai-msg-user';
+        el.innerHTML = `<div>${escHtml(msg.content).replace(/\n/g, '<br>')}</div><span class="ai-msg-time">${formatTimeOnly(ts)}</span>`;
+        messagesEl.appendChild(el);
+      } else {
+        messagesEl.appendChild(createBotRow(msg, false));
+      }
+    });
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    syncLockUi();
+  }
+
+  async function refreshAiStatusLock() {
+    if (typeof apiRequest !== 'function') return;
+    try {
+      await apiRequest('GET', '/api/ai/status');
+    } catch (e) {}
+    syncLockUi();
+  }
+
+  syncLockUi();
+
+  function openCopilot() {
+    backdrop.classList.add('open');
+    headerLauncher?.classList.add('is-active');
+    renderAllMessages();
+    syncLockUi();
+    refreshAiStatusLock();
+    setTimeout(() => { if (!inputEl?.disabled) inputEl?.focus(); }, 60);
+  }
+
+  function closeCopilot() {
+    backdrop.classList.remove('open');
+    headerLauncher?.classList.remove('is-active');
+  }
+
+  headerLauncher?.addEventListener('click', () => {
+    if (backdrop.classList.contains('open')) closeCopilot();
+    else openCopilot();
+  });
+  document.getElementById('btn-open-copilot')?.addEventListener('click', openCopilot);
+  document.getElementById('copilot-close-btn')?.addEventListener('click', closeCopilot);
+
+  document.getElementById('copilot-clear-btn')?.addEventListener('click', () => {
+    localStorage.removeItem(STORAGE_KEY);
+    renderAllMessages();
+    inputEl?.focus();
+  });
+
+  // Ergonomic Ctrl+. (Cmd+. on Mac) — avoids Chrome's Ctrl+J Downloads shortcut
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === '.') {
+      e.preventDefault();
+      if (backdrop.classList.contains('open')) closeCopilot();
+      else openCopilot();
+    } else if (e.key === 'Escape' && backdrop.classList.contains('open')) {
+      closeCopilot();
+    }
+  });
+
+  async function sendQuestion(q) {
+    if (syncLockUi()) return;
+    const question = (q || '').trim();
+    if (!question || typeof apiRequest !== 'function') return;
+
+    const welcomeNode = document.getElementById('gemini-welcome-state');
+    if (welcomeNode) welcomeNode.remove();
+    if (chipsEl) chipsEl.classList.remove('is-hidden');
+
+    const history = loadStoredMessages();
+    const userTs = Date.now();
+    const prevTs = history.length > 0 ? Number(history[history.length - 1].ts || 0) : null;
+    if (needsDateSeparator(prevTs, userTs)) {
+      const div = document.createElement('div');
+      div.className = 'ai-chat-date-divider';
+      div.innerHTML = `<span>${formatDateBadge(userTs)}</span>`;
+      messagesEl.appendChild(div);
+    }
+
+    const userMsg = { role: 'user', content: question, ts: userTs };
+    history.push(userMsg);
+    saveStoredMessages(history);
+
+    const userBubble = document.createElement('div');
+    userBubble.className = 'ai-msg-user animate-in';
+    userBubble.innerHTML = `<div>${escHtml(question).replace(/\n/g, '<br>')}</div><span class="ai-msg-time">${formatTimeOnly(userTs)}</span>`;
+    messagesEl.appendChild(userBubble);
+
+    const loadingRow = document.createElement('div');
+    loadingRow.className = 'ai-msg-bot-row animate-in';
+    loadingRow.innerHTML = `
+      <div class="ai-msg-bot-avatar is-thinking"><img src="assets/mateai-logo.png?v=2" alt="MateAI"></div>
+      <div class="ai-msg-bot-content">
+        <div class="gemini-shimmer-stack" aria-label="MateAI is thinking">
+          <div class="gemini-shimmer-bar"></div>
+          <div class="gemini-shimmer-bar"></div>
+          <div class="gemini-shimmer-bar"></div>
+        </div>
+      </div>
+    `;
+    messagesEl.appendChild(loadingRow);
+    messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: 'smooth' });
+
+    if (sendBtn) sendBtn.disabled = true;
+
+    try {
+      const recentTurns = history.slice(-6).map(m => ({ role: m.role, content: m.content }));
+      const res = await apiRequest('POST', '/api/ai/copilot', {
+        question,
+        history: recentTurns
+      });
+
+      const botMsg = {
+        role: 'assistant',
+        content: res?.answer || res?.error || 'Could not compute response.',
+        highlights: Array.isArray(res?.highlights) ? res.highlights : [],
+        actions: Array.isArray(res?.actions) ? res.actions : [],
+        ts: Date.now()
+      };
+
+      const updated = loadStoredMessages();
+      updated.push(botMsg);
+      saveStoredMessages(updated);
+      loadingRow.querySelector('.ai-msg-bot-avatar')?.classList.remove('is-thinking');
+      const contentEl = loadingRow.querySelector('.ai-msg-bot-content');
+      if (contentEl) {
+        contentEl.style.animation = 'geminiFloatIn 0.26s cubic-bezier(0.16, 1, 0.3, 1)';
+        contentEl.innerHTML = renderBotInnerHtml(botMsg);
+      }
+    } catch (err) {
+      loadingRow.querySelector('.ai-msg-bot-avatar')?.classList.remove('is-thinking');
+      const contentEl = loadingRow.querySelector('.ai-msg-bot-content');
+      if (contentEl) {
+        if (err?.status === 429 || err?.data?.aiLocked) {
+          syncLockUi();
+          contentEl.innerHTML = `<div class="ai-locked-msg-card"><strong>Groq AI Limit Reached</strong><div style="margin-top:4px;">${escHtml(err.message)}</div></div>`;
+        } else {
+          contentEl.innerHTML = `<span style="color:#dc2626;">${escHtml(err.message || 'Assistant unavailable right now.')}</span>`;
+        }
+      }
+    } finally {
+      if (!syncLockUi() && sendBtn) sendBtn.disabled = false;
+      messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: 'smooth' });
+    }
+  }
+
+  document.getElementById('copilot-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = inputEl.value;
+    inputEl.value = '';
+    sendQuestion(q);
+  });
+
+  document.querySelectorAll('#copilot-chips .ai-copilot-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      sendQuestion(chip.dataset.q || chip.textContent);
+    });
+  });
+
+  window.openAiCopilot = openCopilot;
+}

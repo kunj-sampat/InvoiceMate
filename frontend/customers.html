@@ -129,13 +129,14 @@
                                     <th>Client Name</th>
                                     <th>Email</th>
                                     <th>Phone / WhatsApp</th>
+                                    <th style="text-align: center;">AI Payment Risk</th>
                                     <th style="text-align: right;">Total Billed</th>
                                     <th style="text-align: right;">Outstanding</th>
                                     <th style="text-align: center;">Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="customers-body">
-                                <tr><td colspan="6" style="text-align:center; padding: 32px; color: #94a3b8;">Loading clients...</td></tr>
+                                <tr><td colspan="7" style="text-align:center; padding: 32px; color: #94a3b8;">Loading clients...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -205,6 +206,25 @@
             <div style="display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px;">
                 <button id="cancel-customer-btn" class="btn btn-secondary" onclick="closeCustomerModal()">Cancel</button>
                 <button id="save-customer-btn" class="btn btn-primary">Save Client</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- AI Payment Risk Analysis Modal -->
+    <div id="ai-risk-modal" class="modal-overlay">
+        <div class="modal" style="max-width: 540px;">
+            <div class="modal-header">
+                <div>
+                    <h3 class="modal-title" id="risk-modal-title" style="margin:0;">AI Payment-Risk Report</h3>
+                    <small id="risk-modal-model" style="color:#64748b;">Powered by Groq Cloud AI</small>
+                </div>
+                <button class="modal-close" id="close-risk-modal">&times;</button>
+            </div>
+            <div id="ai-risk-modal-body" style="padding:8px 0;">
+                Loading AI risk profile...
+            </div>
+            <div style="display:flex; justify-content:flex-end; margin-top:18px;">
+                <button type="button" id="risk-modal-close-btn" class="btn btn-secondary">Close</button>
             </div>
         </div>
     </div>

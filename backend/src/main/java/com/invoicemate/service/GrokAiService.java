@@ -13,7 +13,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -44,6 +48,146 @@ public class GrokAiService {
             .build();
 
     private volatile String lastError;
+    private volatile Instant rateLimitedUntil;
+    private volatile String rateLimitReason;
+
+    public static class AiRateLimitException extends RuntimeException {
+        private final Instant resetAt;
+        private final long retryAfterSeconds;
+        private final String resetAtDisplay;
+        private final String reason;
+
+        public AiRateLimitException(String message, Instant resetAt, long retryAfterSeconds, String resetAtDisplay, String reason) {
+            super(message);
+            this.resetAt = resetAt;
+            this.retryAfterSeconds = retryAfterSeconds;
+            this.resetAtDisplay = resetAtDisplay;
+            this.reason = reason;
+        }
+
+        public Instant getResetAt() { return resetAt; }
+        public long getRetryAfterSeconds() { return retryAfterSeconds; }
+        public String getResetAtDisplay() { return resetAtDisplay; }
+        public String getReason() { return reason; }
+    }
+
+    public boolean isRateLimited() {
+        Instant until = this.rateLimitedUntil;
+        if (until == null) return false;
+        if (!Instant.now().isBefore(until)) {
+            this.rateLimitedUntil = null;
+            this.rateLimitReason = null;
+            return false;
+        }
+        return true;
+    }
+
+    public Map<String, Object> getRateLimitStatus() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (!isRateLimited()) {
+            out.put("aiLocked", false);
+            return out;
+        }
+        Instant until = this.rateLimitedUntil;
+        long remaining = Math.max(1L, Duration.between(Instant.now(), until).getSeconds());
+        String display = formatResetDisplay(until);
+        String msg = buildLockMessage(remaining, display);
+        out.put("aiLocked", true);
+        out.put("retryAfterSeconds", remaining);
+        out.put("resetAtIso", until.toString());
+        out.put("resetAtDisplay", display);
+        out.put("reason", this.rateLimitReason != null ? this.rateLimitReason : "Groq API rate/token limit reached");
+        out.put("lockMessage", msg);
+        return out;
+    }
+
+    public void ensureNotRateLocked() {
+        if (isRateLimited()) {
+            Instant until = this.rateLimitedUntil;
+            long remaining = Math.max(1L, Duration.between(Instant.now(), until).getSeconds());
+            String display = formatResetDisplay(until);
+            throw new AiRateLimitException(buildLockMessage(remaining, display), until, remaining, display, this.rateLimitReason);
+        }
+    }
+
+    public AiRateLimitException triggerRateLimitLock(long retryAfterSeconds, String reason) {
+        long clamped = Math.max(15L, retryAfterSeconds);
+        Instant until = Instant.now().plusSeconds(clamped);
+        this.rateLimitedUntil = until;
+        this.rateLimitReason = reason;
+        String display = formatResetDisplay(until);
+        String msg = buildLockMessage(clamped, display);
+        this.lastError = msg;
+        log.warn("AI quota/rate limit reached ({}s): {}", clamped, msg);
+        return new AiRateLimitException(msg, until, clamped, display, reason);
+    }
+
+    private String formatResetDisplay(Instant until) {
+        ZonedDateTime target = until.atZone(ZoneId.systemDefault());
+        ZonedDateTime now = ZonedDateTime.now(ZoneId.systemDefault());
+        String pattern = target.toLocalDate().equals(now.toLocalDate()) ? "hh:mm:ss a" : "dd MMM, hh:mm a";
+        return target.format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH));
+    }
+
+    private String formatDurationHuman(long seconds) {
+        if (seconds < 60) return seconds + "s";
+        long mins = seconds / 60;
+        long secs = seconds % 60;
+        if (mins < 60) {
+            return secs > 0 ? (mins + "m " + secs + "s") : (mins + "m");
+        }
+        long hrs = mins / 60;
+        long remMins = mins % 60;
+        return remMins > 0 ? (hrs + "h " + remMins + "m") : (hrs + "h");
+    }
+
+    private String buildLockMessage(long remainingSeconds, String resetDisplay) {
+        return "Groq AI limit reached. AI features are locked and will automatically reset at "
+                + resetDisplay + " (in " + formatDurationHuman(remainingSeconds) + ").";
+    }
+
+    private long parseResetSecondsFromResponse(HttpResponse<String> response, String errDetail) {
+        Optional<String> retryHeader = response.headers().firstValue("retry-after");
+        if (retryHeader.isPresent()) {
+            try {
+                long s = (long) Math.ceil(Double.parseDouble(retryHeader.get().trim()));
+                if (s > 0) return s;
+            } catch (Exception ignored) {}
+        }
+
+        for (String hName : List.of("x-ratelimit-reset-tokens", "x-ratelimit-reset-requests")) {
+            Optional<String> hVal = response.headers().firstValue(hName);
+            if (hVal.isPresent()) {
+                long parsed = parseGroqDurationString(hVal.get());
+                if (parsed > 0) return parsed;
+            }
+        }
+
+        if (errDetail != null) {
+            Matcher m = Pattern.compile("(?i)try again in\\s+([0-9hms.\\s]+)").matcher(errDetail);
+            if (m.find()) {
+                long parsed = parseGroqDurationString(m.group(1));
+                if (parsed > 0) return parsed;
+            }
+            String lower = errDetail.toLowerCase();
+            if (lower.contains("per day") || lower.contains("tpd") || lower.contains("rpd")) {
+                return 3600L;
+            }
+        }
+        return 60L;
+    }
+
+    private long parseGroqDurationString(String raw) {
+        if (raw == null || raw.isBlank()) return 0L;
+        double totalSec = 0.0;
+        Matcher h = Pattern.compile("(\\d+(?:\\.\\d+)?)h").matcher(raw);
+        if (h.find()) totalSec += Double.parseDouble(h.group(1)) * 3600.0;
+        Matcher m = Pattern.compile("(\\d+(?:\\.\\d+)?)m(?!s)").matcher(raw);
+        if (m.find()) totalSec += Double.parseDouble(m.group(1)) * 60.0;
+        Matcher s = Pattern.compile("(\\d+(?:\\.\\d+)?)s").matcher(raw);
+        if (s.find()) totalSec += Double.parseDouble(s.group(1));
+        return (long) Math.ceil(totalSec);
+    }
 
     public enum AiProvider {
         GEMINI,
@@ -53,9 +197,14 @@ public class GrokAiService {
         CUSTOM
     }
 
+    private volatile boolean skipEnvFileLookup = false;
+
     private String getEnvOrFile(String keyName, String injectedVal) {
         if (injectedVal != null && !injectedVal.trim().isEmpty() && !injectedVal.contains("your_")) {
             return injectedVal.trim();
+        }
+        if (skipEnvFileLookup) {
+            return "";
         }
         String sys = System.getProperty(keyName);
         if (sys != null && !sys.trim().isEmpty()) return sys.trim();
@@ -200,6 +349,15 @@ public class GrokAiService {
                 res.put("provider", getProviderName());
                 return res;
             }
+        } catch (AiRateLimitException e) {
+            res.put("success", false);
+            res.put("aiLocked", true);
+            res.put("error", e.getMessage());
+            res.put("resetAtIso", e.getResetAt().toString());
+            res.put("resetAtDisplay", e.getResetAtDisplay());
+            res.put("retryAfterSeconds", e.getRetryAfterSeconds());
+            res.put("provider", getProviderName());
+            return res;
         } catch (Exception e) {
             res.put("success", false);
             res.put("error", e.getMessage());
@@ -212,6 +370,7 @@ public class GrokAiService {
      * Parses freeform user text/email/notes into structured invoice data using Grok AI.
      */
     public Map<String, Object> parseInvoicePrompt(String prompt) {
+        ensureNotRateLocked();
         if (isGrokConfigured()) {
             try {
                 String systemPrompt = """
@@ -247,6 +406,8 @@ public class GrokAiService {
                     res.put("source", "Live " + getProviderName());
                     return res;
                 }
+            } catch (AiRateLimitException e) {
+                throw e;
             } catch (Exception e) {
                 log.warn("Grok AI API call failed or timed out: {}", e.getMessage());
             }
@@ -266,6 +427,7 @@ public class GrokAiService {
      * Generates 3 contextual, high-converting payment reminders for an invoice.
      */
     public Map<String, Object> generatePaymentReminders(InvoiceResponse invoice, String publicUrl) {
+        ensureNotRateLocked();
         String clientName = (invoice.getCustomerName() != null && !invoice.getCustomerName().isBlank())
                 ? invoice.getCustomerName() : "Valued Client";
         String businessName = (invoice.getBusinessName() != null && !invoice.getBusinessName().isBlank())
@@ -303,6 +465,8 @@ public class GrokAiService {
                     result.put("source", "Grok 2.0 (xAI)");
                     return result;
                 }
+            } catch (AiRateLimitException e) {
+                throw e;
             } catch (Exception e) {
                 log.warn("Grok reminder generation failed, using intelligent template engine: {}", e.getMessage());
             }
@@ -333,6 +497,7 @@ public class GrokAiService {
      * Generates executive AI financial insights and business recommendations.
      */
     public Map<String, Object> generateBusinessInsights(Map<String, Object> stats) {
+        ensureNotRateLocked();
         if (isGrokConfigured()) {
             try {
                 String statsJson = objectMapper.writeValueAsString(stats);
@@ -358,6 +523,8 @@ public class GrokAiService {
                     res.put("aiModel", grokModel);
                     return res;
                 }
+            } catch (AiRateLimitException e) {
+                throw e;
             } catch (Exception e) {
                 log.warn("Grok insights call failed, falling back to rule-based financial analysis: {}", e.getMessage());
             }
@@ -410,6 +577,7 @@ public class GrokAiService {
      * Analyzes a customer's invoice payment history and returns a late-payment risk score.
      */
     public Map<String, Object> analyzePaymentRisk(String customerName, List<Map<String, Object>> invoiceHistory) {
+        ensureNotRateLocked();
         if (isGrokConfigured()) {
             try {
                 String historyJson = objectMapper.writeValueAsString(invoiceHistory);
@@ -442,9 +610,13 @@ public class GrokAiService {
                     String cleanJson = cleanJsonResponse(aiResult);
                     Map<String, Object> res = objectMapper.readValue(cleanJson, Map.class);
                     res.put("customerName", customerName);
-                    res.put("aiModel", grokModel);
+                    res.put("aiModel", getEffectiveModel());
+                    res.put("isLiveAi", true);
+                    res.put("source", "Live " + getProviderName());
                     return res;
                 }
+            } catch (AiRateLimitException e) {
+                throw e;
             } catch (Exception e) {
                 log.warn("Grok risk analysis failed, using heuristic engine: {}", e.getMessage());
             }
@@ -558,6 +730,7 @@ public class GrokAiService {
     public Map<String, Object> generateTermsAndNotes(String businessName, String clientType,
                                                       String serviceType, String paymentTermsDays,
                                                       boolean includeLateFee) {
+        ensureNotRateLocked();
         if (isGrokConfigured()) {
             try {
                 String systemPrompt = String.format("""
@@ -588,6 +761,8 @@ public class GrokAiService {
                     res.put("aiModel", grokModel);
                     return res;
                 }
+            } catch (AiRateLimitException e) {
+                throw e;
             } catch (Exception e) {
                 log.warn("Grok terms generation failed, using built-in templates: {}", e.getMessage());
             }
@@ -638,6 +813,7 @@ public class GrokAiService {
     }
 
     public String callAi(String systemPrompt, String userPrompt) throws Exception {
+        ensureNotRateLocked();
         if (!isAiConfigured()) {
             return null;
         }
@@ -726,6 +902,10 @@ public class GrokAiService {
             } catch (Exception ignored) {}
             this.lastError = "Gemini API HTTP " + response.statusCode() + ": " + errDetail;
             log.warn("Gemini API call failed (HTTP {}): {}", response.statusCode(), errDetail);
+            if (response.statusCode() == 429 || errDetail.toLowerCase().contains("rate limit") || errDetail.toLowerCase().contains("quota")) {
+                long secs = parseResetSecondsFromResponse(response, errDetail);
+                throw triggerRateLimitLock(secs, errDetail);
+            }
         }
         return null;
     }
@@ -783,6 +963,11 @@ public class GrokAiService {
             } catch (Exception ignored) {}
             this.lastError = "AI API HTTP " + response.statusCode() + ": " + errDetail;
             log.warn("AI API call failed (HTTP {}): {}", response.statusCode(), errDetail);
+            String lowerErr = errDetail.toLowerCase();
+            if (response.statusCode() == 429 || lowerErr.contains("rate limit") || lowerErr.contains("rate_limit_exceeded") || lowerErr.contains("quota")) {
+                long secs = parseResetSecondsFromResponse(response, errDetail);
+                throw triggerRateLimitLock(secs, errDetail);
+            }
         }
         return null;
     }
@@ -900,5 +1085,269 @@ public class GrokAiService {
     private String capitalize(String text) {
         if (text == null || text.isEmpty()) return text;
         return Character.toUpperCase(text.charAt(0)) + text.substring(1);
+    }
+
+    // ==========================================================================
+    // AI FEATURE #1: Receipt & Vendor Bill Scanner (OCR Text / SMS -> Expense)
+    // ==========================================================================
+    public Map<String, Object> scanReceiptText(String rawText) {
+        if (rawText == null || rawText.trim().isEmpty()) {
+            throw new IllegalArgumentException("Receipt text cannot be empty");
+        }
+        ensureNotRateLocked();
+        String today = LocalDate.now().toString();
+        if (isGrokConfigured()) {
+            try {
+                String systemPrompt = String.format("""
+                    You are an expert Indian accounting AI for InvoiceMate.
+                    Extract structured business expense details from the provided OCR receipt text, UPI alert, or vendor bill.
+                    Today's date is %s.
+                    Map category strictly to ONE of:
+                    Office, Software, Travel, Marketing, Equipment, Rent, Utilities, Salary/Freelancer, Other.
+                    Map paymentMethod strictly to ONE of:
+                    Bank Transfer, UPI, Card, Cash, Cheque, Other.
+
+                    Respond ONLY with valid JSON (no markdown fences):
+                    {
+                      "title": "Concise merchant + item summary (max 60 chars)",
+                      "vendor": "Merchant or supplier name",
+                      "category": "One of the 9 allowed categories",
+                      "amount": 1250.00,
+                      "gstAmount": 190.68,
+                      "expenseDate": "YYYY-MM-DD",
+                      "paymentMethod": "UPI",
+                      "notes": "Invoice/Ref # if found + GST/ITC breakdown"
+                    }
+                    Rules:
+                    - amount must be the final grand total paid (positive number).
+                    - gstAmount is the total GST/CGST+SGST/IGST if shown, else 0.
+                    - expenseDate defaults to %s if unclear.
+                    """, today, today);
+
+                String aiResult = callGrok(systemPrompt, rawText);
+                if (aiResult != null && !aiResult.isBlank()) {
+                    String cleanJson = cleanJsonResponse(aiResult);
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> parsed = objectMapper.readValue(cleanJson, Map.class);
+                    parsed.put("category", normalizeExpenseCategory(String.valueOf(parsed.getOrDefault("category", "Other"))));
+                    parsed.put("paymentMethod", normalizePaymentMethod(String.valueOf(parsed.getOrDefault("paymentMethod", "UPI"))));
+                    if (getDouble(parsed, "amount", 0) <= 0) {
+                        parsed.put("amount", extractHeuristicAmount(rawText));
+                    }
+                    parsed.put("isLiveAi", true);
+                    parsed.put("aiModel", getEffectiveModel());
+                    parsed.put("source", "Live " + getProviderName());
+                    return parsed;
+                }
+            } catch (AiRateLimitException e) {
+                throw e;
+            } catch (Exception e) {
+                log.warn("Groq scanReceiptText failed, using heuristic fallback: {}", e.getMessage());
+            }
+        }
+
+        Map<String, Object> fallback = heuristicScanReceipt(rawText);
+        fallback.put("isLiveAi", false);
+        fallback.put("aiModel", "InvoiceMate Smart Receipt Parser");
+        if (lastError != null) fallback.put("apiWarning", lastError);
+        return fallback;
+    }
+
+    private String normalizeExpenseCategory(String cat) {
+        if (cat == null) return "Other";
+        String c = cat.trim().toLowerCase();
+        if (c.contains("office") || c.contains("stationery")) return "Office";
+        if (c.contains("soft") || c.contains("saas") || c.contains("cloud") || c.contains("domain")) return "Software";
+        if (c.contains("travel") || c.contains("uber") || c.contains("ola") || c.contains("flight") || c.contains("hotel") || c.contains("fuel")) return "Travel";
+        if (c.contains("market") || c.contains("ad") || c.contains("promo")) return "Marketing";
+        if (c.contains("equip") || c.contains("laptop") || c.contains("hardware")) return "Equipment";
+        if (c.contains("rent") || c.contains("lease")) return "Rent";
+        if (c.contains("util") || c.contains("electric") || c.contains("internet") || c.contains("wifi") || c.contains("phone")) return "Utilities";
+        if (c.contains("salary") || c.contains("freelanc") || c.contains("payroll")) return "Salary/Freelancer";
+        return "Other";
+    }
+
+    private String normalizePaymentMethod(String method) {
+        if (method == null) return "Bank Transfer";
+        String m = method.trim().toLowerCase();
+        if (m.contains("upi") || m.contains("gpay") || m.contains("phonepe") || m.contains("paytm")) return "UPI";
+        if (m.contains("card") || m.contains("visa") || m.contains("master")) return "Card";
+        if (m.contains("cash")) return "Cash";
+        if (m.contains("cheq")) return "Cheque";
+        if (m.contains("bank") || m.contains("neft") || m.contains("imps") || m.contains("rtgs")) return "Bank Transfer";
+        return "Other";
+    }
+
+    private double extractHeuristicAmount(String text) {
+        Pattern totalPat = Pattern.compile("(?i)(?:total|grand\\s*total|net\\s*payable|paid|amount|rs\\.?|inr|₹)\\s*[:\\-]?\\s*([0-9,]+(?:\\.\\d{1,2})?)");
+        Matcher m = totalPat.matcher(text);
+        double maxAmt = 0;
+        while (m.find()) {
+            try {
+                double val = Double.parseDouble(m.group(1).replace(",", ""));
+                if (val > maxAmt) maxAmt = val;
+            } catch (Exception ignored) {}
+        }
+        return maxAmt > 0 ? maxAmt : 500.0;
+    }
+
+    private Map<String, Object> heuristicScanReceipt(String text) {
+        String lower = text.toLowerCase();
+        String firstLine = Arrays.stream(text.split("\\r?\\n"))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty() && s.length() > 2)
+                .findFirst()
+                .orElse("Vendor Receipt");
+        if (firstLine.length() > 50) firstLine = firstLine.substring(0, 50);
+
+        String cat = "Other";
+        if (lower.contains("aws") || lower.contains("amazon web services") || lower.contains("cloud hosting") || lower.contains("google") || lower.contains("microsoft") || lower.contains("software") || lower.contains("zoho")) cat = "Software";
+        else if (lower.contains("uber") || lower.contains("ola") || lower.contains("indigo") || lower.contains("flight") || lower.contains("petrol") || lower.contains("hotel")) cat = "Travel";
+        else if (lower.contains("airtel") || lower.contains("jio") || lower.contains("electricity") || lower.contains("internet") || lower.contains("broadband")) cat = "Utilities";
+        else if (lower.contains("rent") || lower.contains("cowork")) cat = "Rent";
+        else if (lower.contains("amazon") || lower.contains("stationery") || lower.contains("paper")) cat = "Office";
+        else if (lower.contains("meta") || lower.contains("ads")) cat = "Marketing";
+
+        double amount = extractHeuristicAmount(text);
+        double gstAmt = 0.0;
+        Pattern gstPat = Pattern.compile("(?i)(?:gst|igst|cgst\\+sgst|tax)\\s*[:\\-]?\\s*(?:rs\\.?|inr|₹)?\\s*([0-9,]+(?:\\.\\d{1,2})?)");
+        Matcher gm = gstPat.matcher(text);
+        if (gm.find()) {
+            try { gstAmt = Double.parseDouble(gm.group(1).replace(",", "")); } catch (Exception ignored) {}
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("title", firstLine);
+        out.put("vendor", firstLine);
+        out.put("category", cat);
+        out.put("amount", amount);
+        out.put("gstAmount", gstAmt);
+        out.put("expenseDate", LocalDate.now().toString());
+        out.put("paymentMethod", normalizePaymentMethod(text));
+        out.put("notes", gstAmt > 0
+                ? String.format(Locale.US, "Extracted from receipt (GST/ITC: ₹%.2f)", gstAmt)
+                : "Extracted from receipt text");
+        return out;
+    }
+
+    // ==========================================================================
+    // AI FEATURE #2: Natural-Language Financial Copilot (Live DB Context Q&A)
+    // ==========================================================================
+    public Map<String, Object> answerFinancialCopilot(
+            String question,
+            List<Map<String, String>> history,
+            Map<String, Object> workspaceContext) {
+        if (question == null || question.trim().isEmpty()) {
+            throw new IllegalArgumentException("Please enter a question");
+        }
+        ensureNotRateLocked();
+
+        if (isGrokConfigured()) {
+            try {
+                String contextJson = objectMapper.writeValueAsString(workspaceContext);
+                String systemPrompt = """
+                    You are MateAI, InvoiceMate's smart CFO financial assistant for an Indian business owner.
+                    Answer the user's question strictly using the LIVE workspace JSON data provided below.
+                    NEVER invent invoice numbers, client names, or amounts that are not present in the data.
+                    Format INR amounts with ₹ and clean punctuation.
+
+                    Respond ONLY with valid JSON (no markdown fences):
+                    {
+                      "answer": "Clear, concise, actionable response (2-5 sentences).",
+                      "highlights": ["Short bullet 1", "Short bullet 2"],
+                      "actions": [
+                        { "label": "View INV-001", "url": "invoice-detail.html?id=123" }
+                      ]
+                    }
+                    Only include urls using exact IDs from the provided invoices/customers (e.g., invoice-detail.html?id=ID, customer-statement.html?customerId=ID, invoices.html, expenses.html, customers.html, stocks.html, reports.html).
+                    """;
+
+                StringBuilder userMsg = new StringBuilder();
+                userMsg.append("LIVE WORKSPACE DATA:\n").append(contextJson).append("\n\n");
+                if (history != null && !history.isEmpty()) {
+                    userMsg.append("RECENT CONVERSATION:\n");
+                    int start = Math.max(0, history.size() - 4);
+                    for (int i = start; i < history.size(); i++) {
+                        Map<String, String> turn = history.get(i);
+                        userMsg.append(turn.getOrDefault("role", "user")).append(": ")
+                               .append(turn.getOrDefault("content", "")).append("\n");
+                    }
+                    userMsg.append("\n");
+                }
+                userMsg.append("USER QUESTION: ").append(question.trim());
+
+                String aiResult = callGrok(systemPrompt, userMsg.toString());
+                if (aiResult != null && !aiResult.isBlank()) {
+                    String cleanJson = cleanJsonResponse(aiResult);
+                    @SuppressWarnings("unchecked")
+                    Map<String, Object> res = objectMapper.readValue(cleanJson, Map.class);
+                    res.put("isLiveAi", true);
+                    res.put("aiModel", getEffectiveModel());
+                    res.put("source", "Live " + getProviderName());
+                    return res;
+                }
+            } catch (AiRateLimitException e) {
+                throw e;
+            } catch (Exception e) {
+                log.warn("Groq financial copilot failed, using heuristic fallback: {}", e.getMessage());
+            }
+        }
+
+        Map<String, Object> fallback = heuristicFinancialCopilot(question, workspaceContext);
+        fallback.put("isLiveAi", false);
+        fallback.put("aiModel", "InvoiceMate Smart Copilot");
+        if (lastError != null) fallback.put("apiWarning", lastError);
+        return fallback;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> heuristicFinancialCopilot(String question, Map<String, Object> ctx) {
+        String q = question.toLowerCase();
+        Map<String, Object> summary = (Map<String, Object>) ctx.getOrDefault("summary", Collections.emptyMap());
+        double rev = getDouble(summary, "totalRevenue", 0);
+        double paid = getDouble(summary, "totalPaid", 0);
+        double due = getDouble(summary, "totalOutstanding", 0);
+        double exp = getDouble(summary, "totalExpenses", 0);
+        double profit = getDouble(summary, "netProfit", paid - exp);
+        long overdueCount = ((Number) summary.getOrDefault("overdueCount", 0)).longValue();
+
+        String answer;
+        List<String> highlights = new ArrayList<>();
+        List<Map<String, String>> actions = new ArrayList<>();
+
+        if (q.contains("owe") || q.contains("due") || q.contains("overdue") || q.contains("unpaid")) {
+            answer = String.format(Locale.US,
+                    "You currently have ₹%,.2f in outstanding receivables across %d overdue invoice(s). Prioritize sending reminders to settle overdue balances first.",
+                    due, overdueCount);
+            highlights.add(String.format(Locale.US, "Outstanding Due: ₹%,.2f", due));
+            highlights.add("Overdue Invoices: " + overdueCount);
+            actions.add(Map.of("label", "Open Invoices", "url", "invoices.html"));
+            actions.add(Map.of("label", "View Risk Radar", "url", "customers.html"));
+        } else if (q.contains("stock") || q.contains("inventory")) {
+            List<Map<String, Object>> lowStock = (List<Map<String, Object>>) ctx.getOrDefault("lowStockProducts", Collections.emptyList());
+            answer = lowStock.isEmpty()
+                    ? "All tracked inventory products are currently above their low-stock thresholds."
+                    : "There are " + lowStock.size() + " product(s) running low on stock that need restocking soon.";
+            actions.add(Map.of("label", "Open Low Stock Radar", "url", "stocks.html"));
+        } else {
+            answer = String.format(Locale.US,
+                    "Total billed revenue is ₹%,.2f with ₹%,.2f collected so far. After ₹%,.2f in expenses, your net realized cash profit is ₹%,.2f.",
+                    rev, paid, exp, profit);
+            highlights.add(String.format(Locale.US, "Revenue: ₹%,.2f", rev));
+            highlights.add(String.format(Locale.US, "Collected: ₹%,.2f", paid));
+            highlights.add(String.format(Locale.US, "Net Profit: ₹%,.2f", profit));
+            actions.add(Map.of("label", "View GST & Reports", "url", "reports.html"));
+            actions.add(Map.of("label", "View Expenses", "url", "expenses.html"));
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("answer", answer);
+        out.put("highlights", highlights);
+        out.put("actions", actions);
+        return out;
+    }
+
+    public Map<String, Object> computeQuickRiskScore(String customerName, List<Map<String, Object>> history) {
+        return heuristicPaymentRisk(customerName, history);
     }
 }

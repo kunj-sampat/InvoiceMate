@@ -318,10 +318,22 @@ body.invoza-theme.dark .invoza-main-area {
 
 /* Top Breadcrumb + Icon Buttons Header */
 .invoza-top-header {
-  padding: 20px 32px 14px 32px;
+  position: sticky;
+  top: 0;
+  z-index: 45;
+  padding: 16px 32px 14px 32px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  background: rgba(251, 252, 253, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.55);
+}
+
+body.invoza-theme.dark .invoza-top-header {
+  background: rgba(15, 23, 42, 0.9);
+  border-bottom-color: rgba(51, 65, 85, 0.65);
 }
 
 .invoza-breadcrumb {
