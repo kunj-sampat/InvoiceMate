@@ -615,7 +615,7 @@ function exportExpensesCsv() {
 }
 
 // ==========================================================================
-// 6. AI RECEIPT & VENDOR BILL SCANNER (Image OCR + Groq Extraction)
+// 6. AI RECEIPT & VENDOR BILL SCANNER (Image OCR + MateAI Extraction)
 // ==========================================================================
 let lastScannedExpense = null;
 let lastSavedAiExpense = null;
@@ -647,7 +647,7 @@ function initReceiptScanner() {
       if (statusEl) {
         statusEl.style.display = 'block';
         statusEl.style.color = '#b91c1c';
-        statusEl.textContent = `Groq AI limit reached — AI features locked until ${lock.resetAtDisplay} (resets in ${rem}).`;
+        statusEl.textContent = `MateAI limit reached — AI features locked until ${lock.resetAtDisplay} (resets in ${rem}).`;
       }
       return true;
     }
@@ -761,7 +761,7 @@ function initReceiptScanner() {
       if (rawTextArea) rawTextArea.value = extracted;
       if (ocrStatus) {
         ocrStatus.textContent = extracted
-          ? 'Text extracted from image! Extracting fields with Groq AI...'
+          ? 'Text extracted from image! Extracting & saving expense with MateAI...'
           : 'No text detected cleanly — try pasting text below.';
       }
       if (extracted) {
@@ -792,7 +792,7 @@ function initReceiptScanner() {
     if (syncScannerLockUi()) {
       if (typeof showToast === 'function') {
         const lock = window.getAiRateLock();
-        showToast(lock?.message || 'Groq AI limit reached — please wait for reset.', 'warning');
+        showToast(lock?.message || 'MateAI limit reached — please wait for reset.', 'warning');
       }
       return;
     }
@@ -816,7 +816,7 @@ function initReceiptScanner() {
       const grid = document.getElementById('receipt-extracted-grid');
       const badge = document.getElementById('receipt-ai-model-badge');
       const savedBadge = document.getElementById('receipt-saved-badge');
-      if (badge) badge.textContent = data.source || data.aiModel || 'AI Parsed';
+      if (badge) badge.textContent = 'Extracted by MateAI';
 
       const gstAmt = Number(data.gstAmount || 0);
       const parsedAmount = Number(data.amount || 0);

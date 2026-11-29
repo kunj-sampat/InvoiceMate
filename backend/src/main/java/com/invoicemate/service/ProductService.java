@@ -72,7 +72,8 @@ public class ProductService {
             } else {
                 prodCount++;
                 totalUnits += p.getStockQuantity();
-                totalStockValue += p.getStockQuantity() * p.getPrice();
+                double unitCost = (p.getCostPrice() != null && p.getCostPrice() > 0) ? p.getCostPrice() : p.getPrice();
+                totalStockValue += p.getStockQuantity() * unitCost;
                 if (p.getStockQuantity() <= p.getLowStockThreshold()) {
                     lowStockCount++;
                 }
@@ -222,6 +223,7 @@ public class ProductService {
         p.setHsnSacCode(req.getHsnSacCode());
         p.setDefaultGstPercent(req.getDefaultGstPercent() > 0 ? req.getDefaultGstPercent() : 18.0);
         p.setPrice(req.getPrice());
+        p.setCostPrice(req.getCostPrice() != null && req.getCostPrice() > 0 ? req.getCostPrice() : null);
         boolean track = !"SERVICE".equals(cat) && (req.getTrackInventory() == null || req.getTrackInventory());
         p.setTrackInventory(track);
         p.setStockQuantity(req.getStockQuantity() != null ? Math.max(0, req.getStockQuantity()) : 0);

@@ -170,7 +170,8 @@ function renderFilteredProducts() {
         </div>
       `;
 
-      stockValueCell = `<strong style="color:var(--color-text);">${formatCurrency(qty * Number(p.price || 0))}</strong>`;
+      const unitValuation = (p.costPrice != null && Number(p.costPrice) > 0) ? Number(p.costPrice) : Number(p.price || 0);
+      stockValueCell = `<strong style="color:var(--color-text);">${formatCurrency(qty * unitValuation)}</strong>${p.costPrice != null && Number(p.costPrice) > 0 ? '<div style="font-size:10.5px;color:var(--color-text-tertiary);">At cost</div>' : ''}`;
     }
 
     const tr = document.createElement('tr');
@@ -190,6 +191,7 @@ function renderFilteredProducts() {
       </td>
       <td style="font-weight: 700;">
         ${formatCurrency(p.price)} <span style="font-size:11.5px;font-weight:500;color:var(--color-text-tertiary);">/ ${unit}</span>
+        ${!isService && p.costPrice != null && Number(p.costPrice) > 0 ? `<div style="font-size:11px;font-weight:600;color:#059669;margin-top:2px;">Cost: ${formatCurrency(p.costPrice)}</div>` : ''}
       </td>
       <td>${stockCell}</td>
       <td>${statusBadge}</td>
@@ -269,6 +271,8 @@ function openProductModal(product) {
   document.getElementById('modal-prod-gst').value = product ? (product.defaultGstPercent || 18) : 18;
   document.getElementById('modal-prod-desc').value = product ? (product.description || '') : '';
   document.getElementById('modal-prod-price').value = product ? product.price : '';
+  const costInput = document.getElementById('modal-prod-cost-price');
+  if (costInput) costInput.value = product && product.costPrice != null && Number(product.costPrice) > 0 ? product.costPrice : '';
   document.getElementById('modal-prod-unit').value = product ? (product.unit || 'pcs') : 'pcs';
   document.getElementById('modal-prod-stock').value = product ? (product.stockQuantity ?? 10) : 10;
   document.getElementById('modal-prod-threshold').value = product ? (product.lowStockThreshold ?? 5) : 5;
@@ -306,12 +310,18 @@ async function saveProduct() {
   const defaultGstPercent = Number(document.getElementById('modal-prod-gst')?.value) || 18;
   const description = document.getElementById('modal-prod-desc').value.trim();
   const price = Number(document.getElementById('modal-prod-price').value);
+  const rawCost = document.getElementById('modal-prod-cost-price')?.value;
+  const parsedCost = rawCost !== '' && rawCost != null ? Number(rawCost) : null;
   const unit = document.getElementById('modal-prod-unit').value;
   const stockQuantity = Number(document.getElementById('modal-prod-stock').value) || 0;
   const lowStockThreshold = Number(document.getElementById('modal-prod-threshold').value) || 0;
 
   if (!name || isNaN(price) || price < 0) {
     if (typeof showToast === 'function') showToast('Please enter a valid name and price', 'error');
+    return;
+  }
+  if (parsedCost !== null && (isNaN(parsedCost) || parsedCost < 0)) {
+    if (typeof showToast === 'function') showToast('Cost price cannot be negative', 'error');
     return;
   }
 
@@ -324,6 +334,7 @@ async function saveProduct() {
     defaultGstPercent,
     description,
     price,
+    costPrice: category === 'SERVICE' ? null : (parsedCost && parsedCost > 0 ? parsedCost : null),
     trackInventory: category !== 'SERVICE',
     stockQuantity: category === 'SERVICE' ? 0 : stockQuantity,
     lowStockThreshold: category === 'SERVICE' ? 0 : lowStockThreshold

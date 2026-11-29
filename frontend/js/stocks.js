@@ -35,6 +35,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // Export CSV
   document.getElementById('export-radar-btn')?.addEventListener('click', exportRadarCSV);
 
+  // AI Stock Intelligence (#2 Restock Priority & Budget Planner + #4 Slow-Mover & Margin Audit)
+  initStockAiIntelligence();
+
   // Restock modal triggers
   document.getElementById('close-restock-modal')?.addEventListener('click', closeRestockModal);
   document.getElementById('btn-dispatch-whatsapp')?.addEventListener('click', dispatchWhatsAppRestock);
@@ -139,7 +142,7 @@ function renderRadarTable() {
   tbody.innerHTML = '';
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:48px 20px;color:var(--color-text-tertiary);">
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:48px 20px;color:var(--color-text-tertiary);">
       ${activeTab === 'ATTENTION' ? '<div style="display:flex;align-items:center;justify-content:center;gap:8px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg><strong style="color:#0f172a;">All inventory healthy!</strong> No items are currently depleted or below reorder threshold.</div>' : 'No inventory items match the current filter.'}
     </td></tr>`;
     return;
@@ -150,9 +153,10 @@ function renderRadarTable() {
     const threshold = Number(p.lowStockThreshold ?? 5);
     const unit = p.unit || 'pcs';
     const sku = p.sku || `PRD-${String(p.id).padStart(3, '0')}`;
-    const rate = Number(p.price || 0);
+    const hasCost = p.costPrice != null && Number(p.costPrice) > 0;
+    const costRate = hasCost ? Number(p.costPrice) : 0;
     const suggestedReorder = Math.max(10, (threshold * 2) - Math.max(0, qty));
-    const estCost = suggestedReorder * rate;
+    const estCost = suggestedReorder * costRate;
     const maxScale = Math.max(1, threshold * 2);
     const pct = Math.min(100, Math.round((qty / maxScale) * 100));
 
@@ -166,6 +170,10 @@ function renderRadarTable() {
     } else {
       statusPill = '<span class="badge badge-success">Healthy</span>';
     }
+
+    const restockCostHtml = hasCost
+      ? `<div style="font-weight:700;color:#205646;">${formatCurrency(estCost)}</div><div style="font-size:11px;color:#64748b;">@ ${formatCurrency(costRate)} cost</div>`
+      : `<div style="font-weight:600;color:#94a3b8;">Cost not set</div><a href="products.html?search=${encodeURIComponent(p.name)}" style="font-size:11px;color:#2563eb;text-decoration:underline;">Set cost price</a>`;
 
     const tr = document.createElement('tr');
     tr.innerHTML = `
@@ -194,11 +202,12 @@ function renderRadarTable() {
         <span style="font-weight:700;color:#1e293b;">+${suggestedReorder}</span>
         <span style="font-size:11.5px;color:#64748b;"> ${unit}</span>
       </td>
-      <td style="font-weight:700;color:#205646;">${formatCurrency(estCost)}</td>
+      <td>${restockCostHtml}</td>
       <td style="text-align:center;white-space:nowrap;">
         <div style="display:flex;align-items:center;justify-content:center;gap:6px;">
           <button class="btn btn-sm btn-primary" onclick="openRestockModal(${p.id})" style="padding:4px 10px;font-size:12px;" title="1-Click Vendor Restock">⚡ Restock</button>
-          <button class="btn btn-sm btn-secondary" onclick="quickIncrementStock(${p.id})" style="padding:4px 8px;font-size:12px;" title="Quick +5 units">+5 In</button>
+          <button class="btn btn-sm btn-secondary" onclick="quickAdjustRadarStock(${p.id}, -1)" style="padding:4px 8px;font-size:12px;" title="Manual reduce 1 unit">&minus;1</button>
+          <button class="btn btn-sm btn-secondary" onclick="quickAdjustRadarStock(${p.id}, 5)" style="padding:4px 8px;font-size:12px;" title="Manual add +5 units">+5</button>
           <button type="button" class="btn btn-sm" onclick="openMovementHistory(${p.id})" style="padding:4px 8px;font-size:12px;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;" title="View Stock Movement Audit History">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           </button>
@@ -209,7 +218,7 @@ function renderRadarTable() {
   });
 }
 
-function openRestockModal(productId) {
+function openRestockModal(productId, overrideQty = null) {
   const p = allProducts.find(x => Number(x.id) === Number(productId));
   if (!p) return;
   activeRestockProduct = p;
@@ -217,7 +226,9 @@ function openRestockModal(productId) {
   if (!modal) return;
   const qty = Number(p.stockQuantity || 0);
   const threshold = Number(p.lowStockThreshold ?? 5);
-  const suggestedReorder = Math.max(10, (threshold * 2) - Math.max(0, qty));
+  const suggestedReorder = (overrideQty !== null && Number(overrideQty) > 0)
+    ? Math.round(Number(overrideQty))
+    : Math.max(10, (threshold * 2) - Math.max(0, qty));
   document.getElementById('modal-restock-prod-name').textContent = p.name;
   document.getElementById('modal-restock-sku').textContent = p.sku || `PRD-${String(p.id).padStart(3, '0')}`;
   document.getElementById('modal-restock-current-stock').textContent = `${qty} ${p.unit || 'pcs'}`;
@@ -239,11 +250,15 @@ function closeRestockModal() {
   activeRestockProduct = null;
 }
 
-async function quickIncrementStock(productId) {
-  const p = allProducts.find(x => x.id === productId);
+async function quickAdjustRadarStock(productId, delta) {
+  const p = allProducts.find(x => Number(x.id) === Number(productId));
   if (!p) return;
   const oldQty = Number(p.stockQuantity || 0);
-  p.stockQuantity = oldQty + 5;
+  if (delta < 0 && oldQty <= 0) {
+    if (typeof showToast === 'function') showToast('Stock is already at 0', 'warning');
+    return;
+  }
+  p.stockQuantity = Math.max(0, oldQty + delta);
   updateRadarMetrics();
   renderRadarTable();
 
@@ -253,11 +268,13 @@ async function quickIncrementStock(productId) {
 
   try {
     const updated = await apiRequest('PATCH', `/api/products/${productId}/stock`, {
-      delta: 5,
-      reason: 'QUICK_INCREMENT',
-      note: 'Quick +5 units from Low Stock Radar'
+      delta,
+      reason: delta >= 0 ? 'QUICK_INCREMENT' : 'ADJUSTMENT',
+      note: delta >= 0 ? `Manual +${delta} units from Low Stock Radar` : `Manual ${delta} unit deduction from Low Stock Radar`
     });
-    if (typeof showToast === 'function') showToast('Added +5 units to stock!', 'success');
+    if (typeof showToast === 'function') {
+      showToast(delta >= 0 ? `Added +${delta} units to stock!` : `Reduced stock by ${Math.abs(delta)} unit!`, 'success');
+    }
     if (updated) {
       p.stockQuantity = updated.stockQuantity;
       updateRadarMetrics();
@@ -268,12 +285,17 @@ async function quickIncrementStock(productId) {
     p.stockQuantity = oldQty;
     updateRadarMetrics();
     renderRadarTable();
-    if (typeof showToast === 'function') showToast('Failed to increment stock: ' + (e.message || ''), 'error');
+    if (typeof showToast === 'function') showToast('Failed to update stock: ' + (e.message || ''), 'error');
   }
 }
 
+async function quickIncrementStock(productId) {
+  return quickAdjustRadarStock(productId, 5);
+}
+
 async function quickReceiveStock() {
-  if (!activeRestockProduct) return;
+  const prod = activeRestockProduct;
+  if (!prod) return;
   const qty = parseInt(document.getElementById('restock-qty')?.value || '10', 10);
   if (qty <= 0) {
     if (typeof showToast === 'function') showToast('Please enter a valid received quantity', 'error');
@@ -282,8 +304,8 @@ async function quickReceiveStock() {
   const vendorName = document.getElementById('restock-vendor-name')?.value.trim();
   const poRef = `PO-${Math.floor(1000 + Math.random() * 9000)}`;
 
-  const oldQty = Number(activeRestockProduct.stockQuantity || 0);
-  activeRestockProduct.stockQuantity = oldQty + qty;
+  const oldQty = Number(prod.stockQuantity || 0);
+  prod.stockQuantity = oldQty + qty;
   updateRadarMetrics();
   renderRadarTable();
   closeRestockModal();
@@ -293,21 +315,21 @@ async function quickReceiveStock() {
   }
 
   try {
-    const updated = await apiRequest('PATCH', `/api/products/${activeRestockProduct.id}/stock`, {
+    const updated = await apiRequest('PATCH', `/api/products/${prod.id}/stock`, {
       delta: qty,
       reason: 'MANUAL_RESTOCK',
       reference: poRef,
       note: vendorName ? `Received from ${vendorName}` : 'Manual restock received'
     });
-    if (typeof showToast === 'function') showToast(`✓ Received +${qty} units of ${activeRestockProduct.name}! Stock updated.`, 'success');
+    if (typeof showToast === 'function') showToast(`✓ Received +${qty} units of ${prod.name}! Stock updated.`, 'success');
     if (updated) {
-      activeRestockProduct.stockQuantity = updated.stockQuantity;
+      prod.stockQuantity = updated.stockQuantity;
       updateRadarMetrics();
       renderRadarTable();
-      checkAndAlertLowStock(activeRestockProduct, updated.stockQuantity);
+      checkAndAlertLowStock(prod, updated.stockQuantity);
     }
   } catch (e) {
-    activeRestockProduct.stockQuantity = oldQty;
+    prod.stockQuantity = oldQty;
     updateRadarMetrics();
     renderRadarTable();
     if (typeof showToast === 'function') showToast('Failed to update received stock: ' + (e.message || ''), 'error');
@@ -570,7 +592,7 @@ function printPurchaseOrder() {
   const notes = document.getElementById('restock-notes')?.value.trim() || 'Please enclose delivery challan and GST invoice.';
   const bizName = localStorage.getItem('businessName') || 'InvoiceMate Merchant';
   const poNumber = `PO-${Math.floor(1000 + Math.random() * 9000)}`;
-  const rate = Number(p.price || 0);
+  const rate = p.costPrice != null && Number(p.costPrice) > 0 ? Number(p.costPrice) : 0;
   const estTotal = qty * rate;
 
   const poHtml = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:24px;color:#0f172a;max-width:700px;margin:0 auto;background:#fff;">
@@ -622,14 +644,15 @@ function exportRadarCSV() {
     if (typeof showToast === 'function') showToast('No inventory items to export', 'warning');
     return;
   }
-  const headers = ['Item Name', 'SKU', 'Category', 'Unit', 'Current Stock', 'Low Stock Threshold', 'Status', 'Suggested Reorder', 'Unit Price (INR)', 'Est Reorder Cost (INR)'];
+  const headers = ['Item Name', 'SKU', 'Category', 'Unit', 'Current Stock', 'Low Stock Threshold', 'Status', 'Suggested Reorder', 'Cost Price (INR)', 'Est Reorder Cost (INR)'];
   const rows = allProducts.map(p => {
     const qty = Number(p.stockQuantity || 0);
     const threshold = Number(p.lowStockThreshold ?? 5);
     const suggested = Math.max(10, (threshold * 2) - Math.max(0, qty));
     const status = qty <= 0 ? 'OUT_OF_STOCK' : (qty <= threshold ? 'LOW_STOCK' : 'HEALTHY');
-    const cost = (suggested * Number(p.price || 0)).toFixed(2);
-    return [`"${(p.name || '').replace(/"/g, '""')}"`, `"${p.sku || ''}"`, `"${p.category || 'PRODUCT'}"`, `"${p.unit || 'pcs'}"`, qty, threshold, status, suggested, (p.price || 0).toFixed(2), cost];
+    const unitCost = p.costPrice != null && Number(p.costPrice) > 0 ? Number(p.costPrice) : 0;
+    const cost = (suggested * unitCost).toFixed(2);
+    return [`"${(p.name || '').replace(/"/g, '""')}"`, `"${p.sku || ''}"`, `"${p.category || 'PRODUCT'}"`, `"${p.unit || 'pcs'}"`, qty, threshold, status, suggested, unitCost.toFixed(2), cost];
   });
   const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
   const link = document.createElement('a');
@@ -653,4 +676,205 @@ function escapeHtml(str) {
 
 window.openRestockModal = openRestockModal;
 window.quickIncrementStock = quickIncrementStock;
+window.quickAdjustRadarStock = quickAdjustRadarStock;
 window.openMovementHistory = openMovementHistory;
+
+// ==========================================================================
+// AI INVENTORY INTELLIGENCE (#2 Restock Budget Planner + #4 Slow-Mover & Margin Audit)
+// ==========================================================================
+function initStockAiIntelligence() {
+  const runBtn = document.getElementById('btn-run-stock-ai');
+  const budgetInput = document.getElementById('ai-stock-budget');
+  const lockNotice = document.getElementById('ai-stock-lock-notice');
+  const resultsEl = document.getElementById('ai-stock-results');
+  if (!runBtn || !resultsEl) return;
+
+  let lockTimer = null;
+
+  function syncStockAiLockUi() {
+    const lock = typeof window.getAiRateLock === 'function' ? window.getAiRateLock() : null;
+    if (!lock) {
+      if (lockTimer) { clearInterval(lockTimer); lockTimer = null; }
+      runBtn.disabled = false;
+      const span = runBtn.querySelector('span');
+      if (span && span.textContent.startsWith('AI Locked')) {
+        span.textContent = 'Analyze Inventory with AI';
+      }
+      if (lockNotice) { lockNotice.style.display = 'none'; lockNotice.innerHTML = ''; }
+      return false;
+    }
+
+    const rem = typeof window.formatAiCountdown === 'function' ? window.formatAiCountdown(lock.resetAtMs) : 'soon';
+    runBtn.disabled = true;
+    const span = runBtn.querySelector('span');
+    if (span) span.textContent = `AI Locked (${rem})`;
+    if (lockNotice) {
+      lockNotice.style.display = 'flex';
+      lockNotice.innerHTML = `
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="flex-shrink:0;margin-top:2px;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <div>
+          <strong>MateAI Limit Reached — AI Features Locked</strong>
+          <div>Will unlock automatically at <strong>${escapeHtml(lock.resetAtDisplay)}</strong> (resets in <strong>${escapeHtml(rem)}</strong>).</div>
+        </div>
+      `;
+    }
+    if (!lockTimer) {
+      lockTimer = setInterval(() => {
+        if (!syncStockAiLockUi()) {
+          window.clearAiRateLock?.();
+        }
+      }, 1000);
+    }
+    return true;
+  }
+
+  window.addEventListener('invoza:ai-lock-changed', syncStockAiLockUi);
+  syncStockAiLockUi();
+
+  runBtn.addEventListener('click', async () => {
+    if (syncStockAiLockUi()) return;
+    const rawBudget = budgetInput?.value?.trim();
+    const maxBudget = rawBudget ? Number(rawBudget) : null;
+    if (rawBudget && (isNaN(maxBudget) || maxBudget <= 0)) {
+      if (typeof showToast === 'function') showToast('Please enter a valid positive budget amount (or leave blank)', 'warning');
+      return;
+    }
+
+    const span = runBtn.querySelector('span');
+    runBtn.disabled = true;
+    if (span) span.textContent = 'Analyzing with MateAI...';
+
+    resultsEl.style.display = 'block';
+    resultsEl.innerHTML = `
+      <div class="gemini-shimmer-stack" style="max-width:520px;padding:6px 0;">
+        <div class="gemini-shimmer-bar"></div>
+        <div class="gemini-shimmer-bar"></div>
+        <div class="gemini-shimmer-bar"></div>
+      </div>
+    `;
+
+    try {
+      const res = await apiRequest('POST', '/api/ai/stock-intelligence', maxBudget ? { maxBudget } : {});
+      if (!res) throw new Error('No response from AI Stock Intelligence');
+      renderStockAiResults(resultsEl, res, maxBudget);
+      if (typeof showToast === 'function') showToast('AI Restock Plan & Margin Audit ready!', 'success');
+    } catch (err) {
+      if (err?.status === 429 || err?.data?.aiLocked) {
+        syncStockAiLockUi();
+        resultsEl.style.display = 'none';
+      } else {
+        resultsEl.innerHTML = `<div class="ai-locked-msg-card">${escapeHtml(err.message || 'Could not generate AI stock insights right now.')}</div>`;
+      }
+      if (typeof showToast === 'function') showToast(err.message || 'AI stock audit failed', 'error');
+    } finally {
+      if (!syncStockAiLockUi()) {
+        runBtn.disabled = false;
+        if (span) span.textContent = 'Refresh AI Analysis';
+      }
+    }
+  });
+}
+
+function renderStockAiResults(container, data, requestedBudget) {
+  const restockPlan = Array.isArray(data.restockPlan) ? data.restockPlan : [];
+  const slowMovers = Array.isArray(data.slowMovers) ? data.slowMovers : [];
+  const marginAlerts = Array.isArray(data.marginAlerts) ? data.marginAlerts : [];
+  const totalCapital = Number(data.totalCapitalTiedUp || 0);
+  const totalSpend = Number(data.totalRecommendedSpend || 0);
+  const avgMargin = data.avgMarginPct != null ? `${Number(data.avgMarginPct).toFixed(1)}%` : 'Set cost price';
+
+  const priorityBadge = (pri) => {
+    const p = String(pri || 'MEDIUM').toUpperCase();
+    if (p === 'HIGH') return '<span class="badge badge-danger">HIGH</span>';
+    if (p === 'DEFER') return '<span class="badge badge-secondary">DEFER</span>';
+    return '<span class="badge badge-warning">MEDIUM</span>';
+  };
+
+  const restockHtml = restockPlan.length
+    ? restockPlan.map(item => `
+        <div style="background:#ffffff;border:1px solid #e2ebe6;border-radius:12px;padding:11px 13px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+              ${priorityBadge(item.priority)}
+              <strong style="font-size:13.5px;color:#0f172a;">${escapeHtml(item.name || 'Item')}</strong>
+            </div>
+            <div style="font-size:12px;color:#475569;margin-top:5px;line-height:1.45;">${escapeHtml(item.reason || '')}</div>
+            <div style="font-size:11.5px;color:#047857;font-weight:700;margin-top:5px;">
+              Order +${Number(item.recommendedQty || 0)} &bull; Est. ${formatCurrency(item.estimatedSpend || 0)}
+              ${item.unitCost ? ` <span style="color:#64748b;font-weight:500;">(@ ${formatCurrency(item.unitCost)}/unit)</span>` : ''}
+            </div>
+          </div>
+          ${item.productId ? `<button type="button" class="btn btn-sm btn-primary" onclick="openRestockModal(${Number(item.productId)}, ${Number(item.recommendedQty || 10)})" style="padding:5px 10px;font-size:11.5px;flex-shrink:0;">Restock &rarr;</button>` : ''}
+        </div>
+      `).join('')
+    : '<div style="font-size:12.5px;color:#64748b;padding:10px 0;">All tracked inventory levels look healthy — no urgent reorders needed right now.</div>';
+
+  const auditCards = [];
+  slowMovers.forEach(s => {
+    auditCards.push(`
+      <div style="background:#ffffff;border:1px solid #fde68a;border-left:3.5px solid #f59e0b;border-radius:10px;padding:10px 12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <strong style="font-size:13px;color:#0f172a;">${escapeHtml(s.name || 'Slow Mover')}</strong>
+          <span class="badge badge-warning">Slow Mover</span>
+        </div>
+        <div style="font-size:12px;color:#475569;margin-top:4px;">${escapeHtml(s.issue || '')}</div>
+        <div style="font-size:12px;color:#92400e;font-weight:600;margin-top:4px;">Action: ${escapeHtml(s.recommendation || '')}</div>
+      </div>
+    `);
+  });
+  marginAlerts.forEach(m => {
+    auditCards.push(`
+      <div style="background:#ffffff;border:1px solid #fecaca;border-left:3.5px solid #ef4444;border-radius:10px;padding:10px 12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <strong style="font-size:13px;color:#0f172a;">${escapeHtml(m.name || 'Margin Alert')}</strong>
+          <span class="badge badge-danger">${m.marginPct != null ? Number(m.marginPct).toFixed(1) + '% Margin' : 'Margin Check'}</span>
+        </div>
+        <div style="font-size:12px;color:#991b1b;font-weight:500;margin-top:4px;">${escapeHtml(m.advice || '')}</div>
+      </div>
+    `);
+  });
+
+  const auditHtml = auditCards.length
+    ? auditCards.join('')
+    : '<div style="font-size:12.5px;color:#64748b;padding:10px 0;">No dead-stock or thin-margin issues detected across your catalog.</div>';
+
+  container.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+      <div style="flex:1;min-width:170px;background:#ffffff;border:1px solid #e2ebe6;border-radius:12px;padding:10px 14px;">
+        <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:#64748b;">Capital Tied Up</div>
+        <div style="font-size:18px;font-weight:800;color:#0f172a;margin-top:2px;">${formatCurrency(totalCapital)}</div>
+      </div>
+      <div style="flex:1;min-width:170px;background:#ffffff;border:1px solid #e2ebe6;border-radius:12px;padding:10px 14px;">
+        <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:#64748b;">Recommended Restock Spend</div>
+        <div style="font-size:18px;font-weight:800;color:#205646;margin-top:2px;">
+          ${formatCurrency(totalSpend)}
+          ${requestedBudget ? `<span style="font-size:11.5px;font-weight:600;color:#64748b;"> / ${formatCurrency(requestedBudget)} budget</span>` : ''}
+        </div>
+      </div>
+      <div style="flex:1;min-width:150px;background:#ffffff;border:1px solid #e2ebe6;border-radius:12px;padding:10px 14px;">
+        <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:#64748b;">Avg Profit Margin</div>
+        <div style="font-size:18px;font-weight:800;color:#047857;margin-top:2px;">${escapeHtml(avgMargin)}</div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(290px, 1fr));gap:16px;">
+      <div style="background:#f8fbf9;border:1px solid #e2ebe6;border-radius:14px;padding:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <h4 style="margin:0;font-size:14px;font-weight:800;color:#0f172a;">Restock Priority &amp; Budget Plan</h4>
+          <span style="font-size:11px;font-weight:600;color:#047857;">MateAI Priority</span>
+        </div>
+        <p style="margin:0 0 12px;font-size:12.5px;color:#475569;line-height:1.5;">${escapeHtml(data.budgetSummary || '')}</p>
+        <div style="display:flex;flex-direction:column;gap:8px;">${restockHtml}</div>
+      </div>
+
+      <div style="background:#f8fbf9;border:1px solid #e2ebe6;border-radius:14px;padding:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <h4 style="margin:0;font-size:14px;font-weight:800;color:#0f172a;">Slow-Mover &amp; Margin Audit</h4>
+          <span style="font-size:11px;font-weight:600;color:#64748b;">${Number(data.analyzedCount || 0)} items audited</span>
+        </div>
+        <p style="margin:0 0 12px;font-size:12.5px;color:#475569;line-height:1.5;">${escapeHtml(data.capitalHealthSummary || '')}</p>
+        <div style="display:flex;flex-direction:column;gap:8px;">${auditHtml}</div>
+      </div>
+    </div>
+  `;
+}

@@ -132,7 +132,7 @@ async function loadCustomers(search) {
         <td onclick="viewCustomer('${c.id}')" style="text-align:right;font-weight:700;">${formatCurrency(billed)}</td>
         <td onclick="viewCustomer('${c.id}')" style="text-align:right;font-weight:700;color:${out > 0 ? '#dc2626' : 'var(--color-text)'};">${formatCurrency(out)}</td>
         <td style="text-align:center;white-space:nowrap;">
-          <button class="btn btn-sm btn-secondary" onclick="analyzeCustomerRiskModal('${c.id}', '${escapeHtml(c.name).replace(/'/g, "\\'")}', event)" title="Run Groq AI Payment-Risk Analysis">AI Risk</button>
+          <button class="btn btn-sm btn-secondary" onclick="analyzeCustomerRiskModal('${c.id}', '${escapeHtml(c.name).replace(/'/g, "\\'")}', event)" title="Run MateAI Payment-Risk Analysis">AI Risk</button>
           <button class="btn btn-sm btn-secondary" onclick="editCustomer('${c.id}', event)">Edit</button>
           <button class="btn btn-sm btn-danger" onclick="deleteCustomer('${c.id}', event)">Delete</button>
           <a href="customer-statement.html?customerId=${c.id}" class="btn btn-ghost btn-sm" title="View Statement">Statement</a>
@@ -336,7 +336,7 @@ async function analyzeCustomerRiskModal(customerId, customerName, event) {
   if (!modal || !bodyEl) return;
 
   if (titleEl) titleEl.textContent = `AI Payment Risk — ${customerName || 'Client'}`;
-  if (modelEl) modelEl.textContent = 'Analyzing invoice history with Groq AI...';
+  if (modelEl) modelEl.textContent = 'Analyzing invoice history with MateAI...';
   bodyEl.innerHTML = `<div style="padding:28px;text-align:center;color:#64748b;">Scoring payment history &amp; overdue behavior...</div>`;
   modal.style.display = 'flex';
   modal.classList.add('active');
@@ -350,7 +350,7 @@ async function analyzeCustomerRiskModal(customerId, customerName, event) {
   if (existingLock) {
     if (modelEl) modelEl.textContent = 'AI Temporarily Locked';
     const rem = typeof window.formatAiCountdown === 'function' ? window.formatAiCountdown(existingLock.resetAtMs) : 'soon';
-    bodyEl.innerHTML = `<div class="ai-locked-msg-card"><strong>Groq AI Limit Reached</strong><div style="margin-top:4px;">${escapeHtml(existingLock.message)} (resets in <strong>${escapeHtml(rem)}</strong>)</div></div>`;
+    bodyEl.innerHTML = `<div class="ai-locked-msg-card"><strong>MateAI Limit Reached</strong><div style="margin-top:4px;">${escapeHtml(existingLock.message)} (resets in <strong>${escapeHtml(rem)}</strong>)</div></div>`;
     return;
   }
 
@@ -364,7 +364,7 @@ async function analyzeCustomerRiskModal(customerId, customerName, event) {
     const level = String(res.riskLevel || 'MEDIUM').toUpperCase();
     const score = Number(res.riskScore ?? 50);
     const cls = level.toLowerCase();
-    if (modelEl) modelEl.textContent = res.source ? `${res.source} (${res.aiModel || ''})` : (res.aiModel || 'AI Risk Engine');
+    if (modelEl) modelEl.textContent = 'MateAI Risk Analysis';
 
     const insights = Array.isArray(res.insights) ? res.insights : [];
     bodyEl.innerHTML = `
@@ -396,7 +396,7 @@ async function analyzeCustomerRiskModal(customerId, customerName, event) {
   } catch (err) {
     if (err?.status === 429 || err?.data?.aiLocked) {
       if (modelEl) modelEl.textContent = 'AI Temporarily Locked';
-      bodyEl.innerHTML = `<div class="ai-locked-msg-card"><strong>Groq AI Limit Reached</strong><div style="margin-top:4px;">${escapeHtml(err.message || 'AI features are temporarily locked until quota resets.')}</div></div>`;
+      bodyEl.innerHTML = `<div class="ai-locked-msg-card"><strong>MateAI Limit Reached</strong><div style="margin-top:4px;">${escapeHtml(err.message || 'AI features are temporarily locked until quota resets.')}</div></div>`;
     } else {
       bodyEl.innerHTML = `<div style="padding:20px;color:#dc2626;">${escapeHtml(err.message || 'Failed to compute AI risk profile.')}</div>`;
     }

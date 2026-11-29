@@ -1565,7 +1565,7 @@ function initAiCopilotDrawer() {
       lockBannerEl.innerHTML = `
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="flex-shrink:0;margin-top:2px;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
         <div>
-          <strong>Groq AI Limit Reached — AI Features Locked</strong>
+          <strong>MateAI Limit Reached — AI Features Locked</strong>
           <div>Will automatically unlock at <strong>${escHtml(lock.resetAtDisplay)}</strong> (resets in <strong>${escHtml(countdown)}</strong>).</div>
         </div>
       `;
@@ -1854,7 +1854,7 @@ function initAiCopilotDrawer() {
       if (contentEl) {
         if (err?.status === 429 || err?.data?.aiLocked) {
           syncLockUi();
-          contentEl.innerHTML = `<div class="ai-locked-msg-card"><strong>Groq AI Limit Reached</strong><div style="margin-top:4px;">${escHtml(err.message)}</div></div>`;
+          contentEl.innerHTML = `<div class="ai-locked-msg-card"><strong>MateAI Limit Reached</strong><div style="margin-top:4px;">${escHtml(err.message)}</div></div>`;
         } else {
           contentEl.innerHTML = `<span style="color:#dc2626;">${escHtml(err.message || 'Assistant unavailable right now.')}</span>`;
         }

@@ -7,6 +7,7 @@ import com.invoicemate.model.Expense;
 import com.invoicemate.model.Invoice;
 import com.invoicemate.model.Product;
 import com.invoicemate.repository.ExpenseRepository;
+import com.invoicemate.repository.InvoiceItemRepository;
 import com.invoicemate.repository.InvoiceRepository;
 import com.invoicemate.repository.ProductRepository;
 import com.invoicemate.service.CustomerService;
@@ -34,6 +35,7 @@ public class AiController {
     private final ExpenseRepository expenseRepository;
     private final CustomerService customerService;
     private final InvoiceRepository invoiceRepository;
+    private final InvoiceItemRepository invoiceItemRepository;
     private final ProductRepository productRepository;
 
     public AiController(GrokAiService grokAiService,
@@ -42,6 +44,7 @@ public class AiController {
                         ExpenseRepository expenseRepository,
                         CustomerService customerService,
                         InvoiceRepository invoiceRepository,
+                        InvoiceItemRepository invoiceItemRepository,
                         ProductRepository productRepository) {
         this.grokAiService = grokAiService;
         this.invoiceService = invoiceService;
@@ -49,6 +52,7 @@ public class AiController {
         this.expenseRepository = expenseRepository;
         this.customerService = customerService;
         this.invoiceRepository = invoiceRepository;
+        this.invoiceItemRepository = invoiceItemRepository;
         this.productRepository = productRepository;
     }
 
@@ -358,6 +362,77 @@ public class AiController {
         out.put("lowRiskCount", lowCount);
         out.put("customers", scored);
         return out;
+    }
+
+    /**
+     * AI Inventory Intelligence (#2 Restock Priority & Budget Planner + #4 Slow-Mover & Margin Audit).
+     * Runs in a single live Groq API call on demand to stay light on free-tier limits.
+     */
+    @PostMapping("/stock-intelligence")
+    public ResponseEntity<Map<String, Object>> getStockIntelligence(@RequestBody(required = false) Map<String, Object> payload) {
+        Long userId = getUserId();
+        Double maxBudget = null;
+        if (payload != null && payload.get("maxBudget") != null && !payload.get("maxBudget").toString().isBlank()) {
+            try {
+                double parsed = Double.parseDouble(payload.get("maxBudget").toString());
+                if (parsed > 0) maxBudget = parsed;
+            } catch (NumberFormatException ignored) {}
+        }
+
+        List<Product> tracked = productRepository.findByUserId(userId).stream()
+                .filter(p -> !"SERVICE".equalsIgnoreCase(p.getCategory()) && p.isTrackInventory())
+                .collect(Collectors.toList());
+
+        Map<Long, Long> sold60dMap = new HashMap<>();
+        LocalDate sixtyDaysAgo = LocalDate.now().minusDays(60);
+        for (Object[] row : invoiceItemRepository.sumSoldQuantitiesSince(userId, sixtyDaysAgo)) {
+            if (row[0] != null && row[1] != null) {
+                sold60dMap.put(((Number) row[0]).longValue(), ((Number) row[1]).longValue());
+            }
+        }
+
+        // Prioritize urgent low-stock items + highest tied-up capital items while capping at 30 items for token efficiency
+        List<Map<String, Object>> snapshot = tracked.stream()
+                .sorted((a, b) -> {
+                    int aDeficit = Math.max(0, a.getLowStockThreshold() - a.getStockQuantity());
+                    int bDeficit = Math.max(0, b.getLowStockThreshold() - b.getStockQuantity());
+                    if (aDeficit != bDeficit) return Integer.compare(bDeficit, aDeficit);
+                    return Double.compare(b.getStockQuantity() * b.getPrice(), a.getStockQuantity() * a.getPrice());
+                })
+                .limit(30)
+                .map(p -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    double sell = p.getPrice();
+                    Double cost = p.getCostPrice();
+                    boolean hasCost = cost != null && cost > 0;
+                    double unitVal = hasCost ? cost : sell;
+                    m.put("id", p.getId());
+                    m.put("name", p.getName());
+                    m.put("sku", p.getSku());
+                    m.put("unit", p.getUnit());
+                    m.put("stockQuantity", p.getStockQuantity());
+                    m.put("lowStockThreshold", p.getLowStockThreshold());
+                    m.put("sellingPrice", sell);
+                    m.put("costPrice", hasCost ? cost : null);
+                    if (hasCost && sell > 0) {
+                        double marginPct = ((sell - cost) / sell) * 100.0;
+                        m.put("marginPct", Math.round(marginPct * 10.0) / 10.0);
+                    } else {
+                        m.put("marginPct", null);
+                    }
+                    m.put("capitalTiedUp", Math.round((p.getStockQuantity() * unitVal) * 100.0) / 100.0);
+                    m.put("soldLast60Days", sold60dMap.getOrDefault(p.getId(), 0L));
+                    return m;
+                }).collect(Collectors.toList());
+
+        try {
+            return ResponseEntity.ok(grokAiService.analyzeStockIntelligence(snapshot, maxBudget));
+        } catch (GrokAiService.AiRateLimitException e) {
+            throw e;
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                    .body(Map.of("error", e.getMessage()));
+        }
     }
 
     private String getBaseUrl(HttpServletRequest req) {

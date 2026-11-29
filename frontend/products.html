@@ -262,9 +262,16 @@
 
             <div class="form-row">
                 <div class="form-group">
-                    <label for="modal-prod-price">Unit Price (&#8377;) *</label>
+                    <label for="modal-prod-price">Selling Price (&#8377;) *</label>
                     <input type="number" id="modal-prod-price" step="0.01" min="0" placeholder="0.00" required>
                 </div>
+                <div class="form-group">
+                    <label for="modal-prod-cost-price">Cost / Purchase Price (&#8377;)</label>
+                    <input type="number" id="modal-prod-cost-price" step="0.01" min="0" placeholder="For Est. Restock Cost">
+                </div>
+            </div>
+
+            <div class="form-row">
                 <div class="form-group">
                     <label for="modal-prod-unit">Unit Measure</label>
                     <select id="modal-prod-unit">

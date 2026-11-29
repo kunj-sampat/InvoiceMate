@@ -142,7 +142,7 @@ public class GrokAiService {
     }
 
     private String buildLockMessage(long remainingSeconds, String resetDisplay) {
-        return "Groq AI limit reached. AI features are locked and will automatically reset at "
+        return "MateAI limit reached. AI features are locked and will automatically reset at "
                 + resetDisplay + " (in " + formatDurationHuman(remainingSeconds) + ").";
     }
 
@@ -1349,5 +1349,131 @@ public class GrokAiService {
 
     public Map<String, Object> computeQuickRiskScore(String customerName, List<Map<String, Object>> history) {
         return heuristicPaymentRisk(customerName, history);
+    }
+
+    // ==========================================================================
+    // AI INVENTORY FEATURE (#2 Restock Budget Planner + #4 Slow-Mover & Margin Audit)
+    // Combined into ONE token-efficient Groq API call to preserve free-tier limits.
+    // ==========================================================================
+    public Map<String, Object> analyzeStockIntelligence(List<Map<String, Object>> inventoryItems, Double maxBudget) {
+        ensureNotRateLocked();
+        if (inventoryItems == null || inventoryItems.isEmpty()) {
+            Map<String, Object> empty = new LinkedHashMap<>();
+            empty.put("empty", true);
+            empty.put("budgetSummary", "No inventory-tracked products found yet. Add products in Product Catalog first.");
+            empty.put("capitalHealthSummary", "Add stock levels and cost prices to unlock capital & margin insights.");
+            empty.put("restockPlan", List.of());
+            empty.put("slowMovers", List.of());
+            empty.put("marginAlerts", List.of());
+            empty.put("totalCapitalTiedUp", 0.0);
+            empty.put("totalRecommendedSpend", 0.0);
+            return empty;
+        }
+        if (!isGrokConfigured()) {
+            throw new IllegalStateException("Groq AI API key is not configured. Configure GROK_API_KEY in .env to run AI Stock Intelligence.");
+        }
+
+        try {
+            String itemsJson = objectMapper.writeValueAsString(inventoryItems);
+            String budgetLine = (maxBudget != null && maxBudget > 0)
+                    ? String.format(Locale.US, "MAX RESTOCK BUDGET: ₹%.2f INR (strictly stay within or prioritize best ROI items under this budget).", maxBudget)
+                    : "MAX RESTOCK BUDGET: Flexible (suggest an optimal balanced reorder budget using costPrice).";
+
+            String systemPrompt = """
+                You are MateAI, a sharp Chief Inventory & Margin Advisor for an Indian SME on InvoiceMate.
+                Analyze the provided LIVE tracked inventory JSON (fields: id, name, sku, unit, stockQuantity, lowStockThreshold, sellingPrice, costPrice, marginPct, capitalTiedUp, soldLast60Days) in ONE unified analysis:
+                1) Restock Priority & Budget Planner: Rank low/out-of-stock or fast-selling items as HIGH, MEDIUM, or DEFER priority. Use costPrice (or mention if costPrice is missing) and respect the user's max budget by prioritizing urgent stockouts + higher profit margin items first.
+                2) Slow-Mover & Margin Audit: Identify overstocked/slow-moving products (high capitalTiedUp with low soldLast60Days) AND items with missing costPrice or thin/negative profit margin (<15%%), giving concrete pricing or bundle advice.
+                NEVER invent products, SKUs, or productIds not present in the input JSON. Keep explanations crisp and practical.
+
+                Respond ONLY with valid JSON (no markdown fences):
+                {
+                  "budgetSummary": "1-2 sentence executive restock & budget allocation summary.",
+                  "totalRecommendedSpend": 18500.00,
+                  "restockPlan": [
+                    {
+                      "productId": 1,
+                      "name": "Exact item name",
+                      "priority": "HIGH",
+                      "recommendedQty": 20,
+                      "unitCost": 450.0,
+                      "estimatedSpend": 9000.0,
+                      "reason": "Out of stock with strong 60d demand and 28%% margin."
+                    }
+                  ],
+                  "capitalHealthSummary": "1-2 sentence summary of inventory capital efficiency & profit margins.",
+                  "slowMovers": [
+                    {
+                      "productId": 2,
+                      "name": "Exact item name",
+                      "issue": "25 units idle with 0 sales in 60 days (₹15,000 tied up).",
+                      "recommendation": "Offer a 10%% bundle discount on related invoices."
+                    }
+                  ],
+                  "marginAlerts": [
+                    {
+                      "productId": 3,
+                      "name": "Exact item name",
+                      "marginPct": 9.5,
+                      "advice": "Thin 9.5%% margin; raise selling price or negotiate supplier rate."
+                    }
+                  ]
+                }
+                Limit restockPlan to at most 6 items, slowMovers to 4 items, and marginAlerts to 4 items.
+                """;
+
+            String userMsg = budgetLine + "\n\nLIVE TRACKED INVENTORY:\n" + itemsJson;
+            String aiResult = callGrok(systemPrompt, userMsg);
+            if (aiResult == null || aiResult.isBlank()) {
+                throw new IllegalStateException(lastError != null ? lastError : "Groq AI returned an empty stock analysis.");
+            }
+            return parseStockIntelligenceJson(cleanJsonResponse(aiResult), inventoryItems, maxBudget);
+        } catch (AiRateLimitException e) {
+            throw e;
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("Groq stock intelligence failed: {}", e.getMessage());
+            throw new IllegalStateException("AI Stock Intelligence failed: " + e.getMessage(), e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> parseStockIntelligenceJson(String cleanJson, List<Map<String, Object>> inventoryItems, Double maxBudget) throws Exception {
+        Map<String, Object> parsed = objectMapper.readValue(cleanJson, Map.class);
+
+        double totalCapital = 0.0;
+        double marginSum = 0.0;
+        int marginCount = 0;
+        for (Map<String, Object> item : inventoryItems) {
+            totalCapital += getDouble(item, "capitalTiedUp", 0.0);
+            Object mp = item.get("marginPct");
+            if (mp instanceof Number n) {
+                marginSum += n.doubleValue();
+                marginCount++;
+            }
+        }
+
+        double computedSpend = 0.0;
+        Object planObj = parsed.get("restockPlan");
+        if (planObj instanceof List<?> planList) {
+            for (Object entryObj : planList) {
+                if (entryObj instanceof Map<?, ?> rawMap) {
+                    Map<String, Object> entry = (Map<String, Object>) rawMap;
+                    computedSpend += getDouble(entry, "estimatedSpend", 0.0);
+                }
+            }
+        }
+        if (getDouble(parsed, "totalRecommendedSpend", 0.0) <= 0 && computedSpend > 0) {
+            parsed.put("totalRecommendedSpend", Math.round(computedSpend * 100.0) / 100.0);
+        }
+        parsed.put("totalCapitalTiedUp", Math.round(totalCapital * 100.0) / 100.0);
+        parsed.put("avgMarginPct", marginCount > 0 ? Math.round((marginSum / marginCount) * 10.0) / 10.0 : null);
+        parsed.put("maxBudget", maxBudget);
+        parsed.put("analyzedCount", inventoryItems.size());
+        parsed.put("isLiveAi", true);
+        parsed.put("aiModel", getEffectiveModel());
+        parsed.put("source", "Live " + getProviderName());
+        return parsed;
     }
 }

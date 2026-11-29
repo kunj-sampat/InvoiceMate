@@ -100,7 +100,7 @@ window._apiCache = _apiCache;
 window.apiCacheInvalidate = () => _apiCache.invalidateAll();
 window.apiCacheInvalidatePattern = (pattern) => _apiCache.invalidatePattern(pattern);
 
-// Global Groq AI rate-limit lock state synchronized across pages
+// Global MateAI rate-limit lock state synchronized across pages
 const AI_LOCK_STORAGE_KEY = 'invoza_ai_rate_lock';
 
 window.getAiRateLock = function() {
@@ -138,7 +138,7 @@ window.setAiRateLock = function(data) {
     resetAtMs,
     resetAtIso: data.resetAtIso || new Date(resetAtMs).toISOString(),
     resetAtDisplay,
-    message: data.lockMessage || data.message || data.error || `Groq AI limit reached. Locked until ${resetAtDisplay}.`
+    message: data.lockMessage || data.message || data.error || `MateAI limit reached. Locked until ${resetAtDisplay}.`
   };
   try { localStorage.setItem(AI_LOCK_STORAGE_KEY, JSON.stringify(payload)); } catch (e) {}
   window.dispatchEvent(new CustomEvent('invoza:ai-lock-changed', { detail: payload }));

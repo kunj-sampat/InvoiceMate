@@ -38,6 +38,9 @@ public class Product {
     
     @Column(nullable = false)
     private double price;
+
+    @Column(name = "cost_price")
+    private Double costPrice;
     
     @Column(nullable = false)
     private boolean trackInventory = true;
@@ -86,6 +89,8 @@ public class Product {
     public void setDefaultGstPercent(double defaultGstPercent) { this.defaultGstPercent = defaultGstPercent; }
     public double getPrice() { return price; }
     public void setPrice(double price) { this.price = price; }
+    public Double getCostPrice() { return costPrice; }
+    public void setCostPrice(Double costPrice) { this.costPrice = costPrice; }
     public boolean isTrackInventory() { return trackInventory; }
     public void setTrackInventory(boolean trackInventory) { this.trackInventory = trackInventory; }
     public int getStockQuantity() { return stockQuantity; }

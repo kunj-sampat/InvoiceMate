@@ -44,7 +44,7 @@ class InvoiceServiceTest {
     }
 
     @Test
-    void convertEstimateToInvoiceCreatesInvoiceAndDeductsStock() {
+    void convertEstimateToInvoiceCreatesInvoiceWithoutDeductingStock() {
         Invoice est = new Invoice();
         est.setId(50L);
         est.setUserId(1L);
@@ -71,12 +71,6 @@ class InvoiceServiceTest {
         user.setNextInvoiceNumber(10);
         user.setDefaultPaymentTermsDays(15);
 
-        Product prod = new Product();
-        prod.setId(9L);
-        prod.setUserId(1L);
-        prod.setTrackInventory(true);
-        prod.setStockQuantity(20);
-
         Customer cust = new Customer();
         cust.setId(2L);
         cust.setName("Kunj");
@@ -84,7 +78,6 @@ class InvoiceServiceTest {
         when(invoiceRepository.findById(50L)).thenReturn(Optional.of(est));
         when(itemRepository.findByInvoiceId(50L)).thenReturn(List.of(item));
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
-        when(productRepository.findById(9L)).thenReturn(Optional.of(prod));
         when(customerRepository.findById(2L)).thenReturn(Optional.of(cust));
         final Invoice[] createdHolder = new Invoice[1];
         when(invoiceRepository.save(any(Invoice.class))).thenAnswer(inv -> {
@@ -105,8 +98,47 @@ class InvoiceServiceTest {
         assertEquals(50L, res.getConvertedFromEstimateId());
         assertEquals("CONVERTED", est.getStatus());
         assertEquals(51L, est.getConvertedInvoiceId());
-        assertEquals(15, prod.getStockQuantity());
-        verify(stockMovementRepository, times(1)).save(any(StockMovement.class));
+        verifyNoInteractions(productRepository, stockMovementRepository);
+    }
+
+    @Test
+    void createInvoiceDoesNotDeductOrMutateStock() {
+        User user = new User();
+        user.setId(1L);
+        user.setInvoicePrefix("INV");
+        user.setNextInvoiceNumber(11);
+        user.setDefaultPaymentTermsDays(15);
+
+        Customer cust = new Customer();
+        cust.setId(2L);
+        cust.setName("Acme");
+
+        com.invoicemate.dto.InvoiceItemRequest itemReq = new com.invoicemate.dto.InvoiceItemRequest();
+        itemReq.setProductId(9L);
+        itemReq.setName("Office Chair");
+        itemReq.setQuantity(4);
+        itemReq.setPrice(5000.0);
+
+        InvoiceRequest req = new InvoiceRequest();
+        req.setCustomerId(2L);
+        req.setItems(List.of(itemReq));
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(customerRepository.findById(2L)).thenReturn(Optional.of(cust));
+        final Invoice[] savedHolder = new Invoice[1];
+        when(invoiceRepository.save(any(Invoice.class))).thenAnswer(inv -> {
+            Invoice saved = inv.getArgument(0);
+            if (saved.getId() == null) saved.setId(70L);
+            savedHolder[0] = saved;
+            return saved;
+        });
+        when(invoiceRepository.findById(70L)).thenAnswer(inv -> Optional.of(savedHolder[0]));
+
+        InvoiceResponse res = invoiceService.createInvoice(1L, req);
+
+        assertNotNull(res);
+        assertEquals("INV0011", res.getInvoiceNumber());
+        verifyNoInteractions(productRepository, stockMovementRepository);
     }
 
     @Test

@@ -207,7 +207,7 @@ public class InvoiceService {
             ir.setPrice(i.getPrice());
             return ir;
         }).collect(Collectors.toList());
-        saveItems(userId, inv.getId(), inv.getInvoiceNumber(), itemReqs, true);
+        saveItems(inv.getId(), itemReqs);
 
         est.setStatus("CONVERTED");
         est.setConvertedInvoiceId(inv.getId());
@@ -283,7 +283,7 @@ public class InvoiceService {
 
         inv = invoiceRepository.save(inv);
 
-        saveItems(userId, inv.getId(), inv.getInvoiceNumber(), req.getItems(), !req.isDraft() && !req.isEstimate());
+        saveItems(inv.getId(), req.getItems());
         logActivity(inv.getId(), req.isEstimate() ? "Estimate created" : "Invoice created");
 
         return getInvoice(userId, inv.getId());
@@ -323,7 +323,7 @@ public class InvoiceService {
         inv.setStatus(computeStatus(inv));
         
         itemRepository.deleteByInvoiceId(inv.getId());
-        saveItems(userId, inv.getId(), inv.getInvoiceNumber(), req.getItems(), false);
+        saveItems(inv.getId(), req.getItems());
         
         invoiceRepository.save(inv);
         logActivity(inv.getId(), "Invoice updated");
@@ -432,7 +432,8 @@ public class InvoiceService {
         inv.setGrandTotal(afterDiscount + gstAmount);
     }
 
-    private void saveItems(Long userId, Long invoiceId, String invoiceNumber, List<InvoiceItemRequest> reqItems, boolean deductStock) {
+    // Stock additions and reductions are strictly manual; creating or editing invoices must not mutate inventory.
+    private void saveItems(Long invoiceId, List<InvoiceItemRequest> reqItems) {
         if (reqItems == null) return;
         for (InvoiceItemRequest reqItem : reqItems) {
             InvoiceItem item = new InvoiceItem();
@@ -444,30 +445,6 @@ public class InvoiceService {
             item.setPrice(reqItem.getPrice());
             item.setTotal(reqItem.getQuantity() * reqItem.getPrice());
             itemRepository.save(item);
-
-            if (deductStock && reqItem.getProductId() != null) {
-                productRepository.findById(reqItem.getProductId()).ifPresent(prod -> {
-                    if (prod.isTrackInventory()) {
-                        int before = prod.getStockQuantity();
-                        int after = Math.max(0, before - reqItem.getQuantity());
-                        prod.setStockQuantity(after);
-                        productRepository.save(prod);
-
-                        if (after != before) {
-                            StockMovement sm = new StockMovement();
-                            sm.setProductId(prod.getId());
-                            sm.setUserId(userId);
-                            sm.setDelta(after - before);
-                            sm.setQuantityBefore(before);
-                            sm.setQuantityAfter(after);
-                            sm.setReason("INVOICE_DEDUCT");
-                            sm.setReference(invoiceNumber);
-                            sm.setNote("Deducted via invoice " + invoiceNumber);
-                            stockMovementRepository.save(sm);
-                        }
-                    }
-                });
-            }
         }
     }
 

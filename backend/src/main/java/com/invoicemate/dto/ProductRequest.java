@@ -27,6 +27,9 @@ public class ProductRequest {
     @PositiveOrZero(message = "Price cannot be negative")
     private double price;
 
+    @PositiveOrZero(message = "Cost price cannot be negative")
+    private Double costPrice;
+
     private Boolean trackInventory = true;
 
     @Min(value = 0, message = "Stock quantity cannot be negative")
@@ -53,6 +56,8 @@ public class ProductRequest {
     public void setDefaultGstPercent(double defaultGstPercent) { this.defaultGstPercent = defaultGstPercent; }
     public double getPrice() { return price; }
     public void setPrice(double price) { this.price = price; }
+    public Double getCostPrice() { return costPrice; }
+    public void setCostPrice(Double costPrice) { this.costPrice = costPrice; }
     public Boolean getTrackInventory() { return trackInventory; }
     public void setTrackInventory(Boolean trackInventory) { this.trackInventory = trackInventory; }
     public Integer getStockQuantity() { return stockQuantity; }
