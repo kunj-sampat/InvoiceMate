@@ -20,7 +20,7 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         registry.addResourceHandler("/**")
-                .addResourceLocations("file:../frontend/");
+                .addResourceLocations("file:../frontend/", "file:./frontend/", "classpath:/static/");
         registry.addResourceHandler("/uploads/**")
                 .addResourceLocations("file:./uploads/");
     }

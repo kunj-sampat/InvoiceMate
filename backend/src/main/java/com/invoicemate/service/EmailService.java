@@ -36,8 +36,16 @@ public class EmailService {
     @Value("${mail.enabled:true}")
     private boolean mailEnabled;
 
+    @Value("${app.base-url:http://localhost:8080}")
+    private String appBaseUrl;
+
     public EmailService(@Autowired(required = false) JavaMailSender mailSender) {
         this.mailSender = mailSender;
+    }
+
+    private String getNormalizedBaseUrl() {
+        String raw = (appBaseUrl != null && !appBaseUrl.isBlank()) ? appBaseUrl.trim() : "http://localhost:8080";
+        return raw.replaceAll("/+$", "");
     }
 
     @Async
@@ -212,7 +220,7 @@ public class EmailService {
                 + "              <table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"margin-bottom:26px;\">"
                 + "                <tr>"
                 + "                  <td align=\"center\">"
-                + "                    <a href=\"http://localhost:8080/dashboard.html\" style=\"display:inline-block;background:#205646;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:14px 34px;border-radius:999px;box-shadow:0 8px 20px rgba(32,86,70,0.28);\">"
+                + "                    <a href=\"" + getNormalizedBaseUrl() + "/dashboard.html\" style=\"display:inline-block;background:#205646;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:14px 34px;border-radius:999px;box-shadow:0 8px 20px rgba(32,86,70,0.28);\">"
                 + "                      Launch Your Workspace &rarr;"
                 + "                    </a>"
                 + "                  </td>"
@@ -284,7 +292,7 @@ public class EmailService {
 
             String baseUrl = (req.getPublicBaseUrl() != null && req.getPublicBaseUrl().startsWith("http"))
                     ? req.getPublicBaseUrl().replaceAll("/+$", "")
-                    : "http://localhost:8080";
+                    : getNormalizedBaseUrl();
             String token = (inv.getShareToken() != null && !inv.getShareToken().isBlank())
                     ? inv.getShareToken() : String.valueOf(inv.getId());
             String payUrl = baseUrl + "/pay.html?token=" + token;
