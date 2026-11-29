@@ -61,4 +61,5 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     );
 
     java.util.Optional<Invoice> findByShareToken(String shareToken);
+    List<Invoice> findByShareTokenIsNullOrShareToken(String shareToken);
 }

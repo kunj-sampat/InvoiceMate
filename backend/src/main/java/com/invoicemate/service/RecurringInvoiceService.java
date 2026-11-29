@@ -48,32 +48,33 @@ public class RecurringInvoiceService {
     public RecurringInvoiceResponse getRecurringInvoice(Long userId, Long id) {
         RecurringInvoice r = recurringRepo.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Recurring invoice not found"));
-        Customer c = customerRepo.findById(r.getCustomerId()).orElse(null);
+        Customer c = customerRepo.findByIdAndUserId(r.getCustomerId(), userId).orElse(null);
         return RecurringInvoiceResponse.from(r, c);
     }
 
     @Transactional
     public RecurringInvoiceResponse createRecurringInvoice(Long userId, RecurringInvoiceRequest req) {
+        Customer ownedCust = customerRepo.findByIdAndUserId(req.getCustomerId(), userId)
+                .orElseThrow(() -> new com.invoicemate.exception.UnauthorizedException("Customer not found or not authorized"));
         RecurringInvoice r = new RecurringInvoice();
         r.setUserId(userId);
-        r.setCustomerId(req.getCustomerId());
+        r.setCustomerId(ownedCust.getId());
         r.setProfileName(req.getProfileName() != null ? req.getProfileName() : "Recurring Retainer");
         r.setFrequency(req.getFrequency() != null ? req.getFrequency().toUpperCase() : "MONTHLY");
-        
+
         LocalDate start = req.getStartDate() != null ? req.getStartDate() : LocalDate.now();
         r.setStartDate(start);
         r.setNextIssueDate(start);
         r.setStatus("ACTIVE");
         r.setTemplate(req.getTemplate() != null ? req.getTemplate() : "modern");
-        r.setDiscountPercent(req.getDiscountPercent());
-        r.setGstPercent(req.getGstPercent());
+        r.setDiscountPercent(Math.max(0.0, Math.min(100.0, req.getDiscountPercent())));
+        r.setGstPercent(Math.max(0.0, Math.min(100.0, req.getGstPercent())));
         r.setNotes(req.getNotes());
 
         calculateAmountsAndStoreItems(r, req.getItems());
 
         RecurringInvoice saved = recurringRepo.save(r);
-        Customer c = customerRepo.findById(saved.getCustomerId()).orElse(null);
-        return RecurringInvoiceResponse.from(saved, c);
+        return RecurringInvoiceResponse.from(saved, ownedCust);
     }
 
     @Transactional
@@ -83,7 +84,7 @@ public class RecurringInvoiceService {
         String nextStatus = "ACTIVE".equalsIgnoreCase(r.getStatus()) ? "PAUSED" : "ACTIVE";
         r.setStatus(nextStatus);
         RecurringInvoice saved = recurringRepo.save(r);
-        Customer c = customerRepo.findById(saved.getCustomerId()).orElse(null);
+        Customer c = customerRepo.findByIdAndUserId(saved.getCustomerId(), userId).orElse(null);
         return RecurringInvoiceResponse.from(saved, c);
     }
 
@@ -126,13 +127,20 @@ public class RecurringInvoiceService {
         double subtotal = 0.0;
         if (items != null) {
             for (InvoiceItemRequest i : items) {
-                subtotal += i.getQuantity() * i.getPrice();
+                int qty = Math.max(1, i.getQuantity());
+                double price = Math.max(0.0, i.getPrice());
+                subtotal += qty * price;
             }
         }
+        subtotal = Math.max(0.0, subtotal);
+        double discPct = Math.max(0.0, Math.min(100.0, r.getDiscountPercent()));
+        double gstPct = Math.max(0.0, Math.min(100.0, r.getGstPercent()));
+        r.setDiscountPercent(discPct);
+        r.setGstPercent(gstPct);
         r.setSubtotal(subtotal);
-        double afterDiscount = subtotal - (subtotal * r.getDiscountPercent() / 100.0);
-        double tax = afterDiscount * (r.getGstPercent() / 100.0);
-        r.setGrandTotal(afterDiscount + tax);
+        double afterDiscount = Math.max(0.0, subtotal - (subtotal * discPct / 100.0));
+        double tax = Math.max(0.0, afterDiscount * (gstPct / 100.0));
+        r.setGrandTotal(Math.max(0.0, afterDiscount + tax));
 
         try {
             r.setItemsJson(objectMapper.writeValueAsString(items != null ? items : new ArrayList<>()));

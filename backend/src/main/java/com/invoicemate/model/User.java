@@ -56,6 +56,10 @@ public class User {
 
     @Column(name = "welcome_email_sent")
     private Boolean welcomeEmailSent = false;
+
+    @JsonIgnore
+    @Column(nullable = false, length = 32)
+    private String role = "USER";
     
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -127,4 +131,6 @@ public class User {
     public void setProExpiryDate(LocalDateTime proExpiryDate) { this.proExpiryDate = proExpiryDate; }
     public boolean isWelcomeEmailSent() { return Boolean.TRUE.equals(welcomeEmailSent); }
     public void setWelcomeEmailSent(boolean welcomeEmailSent) { this.welcomeEmailSent = welcomeEmailSent; }
+    public String getRole() { return (role == null || role.isBlank()) ? "USER" : role.trim().toUpperCase(); }
+    public void setRole(String role) { this.role = (role == null || role.isBlank()) ? "USER" : role.trim().toUpperCase(); }
 }

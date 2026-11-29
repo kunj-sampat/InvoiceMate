@@ -65,12 +65,9 @@ public class ProductController {
     }
 
     @PatchMapping("/{id}/stock")
-    public Product adjustStock(@PathVariable Long id, @RequestBody Map<String, Object> body) {
-        int delta = body.containsKey("delta") ? ((Number) body.get("delta")).intValue() : 0;
-        String reason = body.containsKey("reason") ? (String) body.get("reason") : null;
-        String reference = body.containsKey("reference") ? (String) body.get("reference") : null;
-        String note = body.containsKey("note") ? (String) body.get("note") : null;
-        return productService.adjustStock(getUserId(), id, delta, reason, reference, note);
+    public Product adjustStock(@PathVariable Long id, @Valid @RequestBody com.invoicemate.dto.StockAdjustRequest body) {
+        int delta = body.getDelta() != null ? body.getDelta() : 0;
+        return productService.adjustStock(getUserId(), id, delta, body.getReason(), body.getReference(), body.getNote());
     }
 
     // ── Stock Movement History ────────────────────────────────────────────────

@@ -92,7 +92,7 @@ public class InvoiceResponse {
         res.setNotes(invoice.getNotes());
         res.setDraft(invoice.isDraft());
         res.setEstimate(invoice.isEstimate());
-        res.setShareToken(invoice.getShareToken() != null ? invoice.getShareToken() : String.valueOf(invoice.getId()));
+        res.setShareToken(invoice.getShareToken());
         res.setCreatedAt(invoice.getCreatedAt());
         res.setUpdatedAt(invoice.getUpdatedAt());
 

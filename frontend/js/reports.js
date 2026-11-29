@@ -229,24 +229,25 @@ async function loadGstReport() {
     if (invBody) {
       invBody.innerHTML = '';
       if (data.invoices && data.invoices.length > 0) {
+        const esc = window.escapeHtml || ((s) => String(s ?? ''));
         data.invoices.forEach(inv => {
           const tr = document.createElement('tr');
           const gstinDisplay = (inv.customerGstin && inv.customerGstin !== 'N/A')
-            ? `<span style="font-family: monospace; font-size: 12px; background: #f8fafc; padding: 2px 6px; border-radius: 4px; border: 1px solid #e2e8f0;">${inv.customerGstin}</span>`
+            ? `<span style="font-family: monospace; font-size: 12px; background: #f8fafc; padding: 2px 6px; border-radius: 4px; border: 1px solid #e2e8f0;">${esc(inv.customerGstin)}</span>`
             : '<span style="color: #94a3b8; font-size: 12px;">N/A</span>';
 
           tr.innerHTML = `
-            <td><a href="invoice-detail.html?id=${inv.id}" style="font-weight:700; color:#205646; text-decoration: none;">${inv.invoiceNumber}</a></td>
+            <td><a href="invoice-detail.html?id=${Number(inv.id)}" style="font-weight:700; color:#205646; text-decoration: none;">${esc(inv.invoiceNumber)}</a></td>
             <td style="color: #64748b;">${formatDate(inv.invoiceDate)}</td>
-            <td><strong>${inv.customerName || 'N/A'}</strong></td>
+            <td><strong>${esc(inv.customerName || 'N/A')}</strong></td>
             <td>${gstinDisplay}</td>
             <td style="text-align: right;">${formatCurrency(inv.taxableAmount)}</td>
-            <td style="text-align: center;"><span class="badge badge-info" style="font-size: 11px;">${inv.gstPercent}%</span></td>
+            <td style="text-align: center;"><span class="badge badge-info" style="font-size: 11px;">${Number(inv.gstPercent || 0)}%</span></td>
             <td style="text-align: right; color: #64748b;">${formatCurrency(inv.cgstAmount)}</td>
             <td style="text-align: right; color: #64748b;">${formatCurrency(inv.sgstAmount)}</td>
             <td style="text-align: right; color: #64748b;">${formatCurrency(inv.igstAmount || 0)}</td>
             <td style="text-align: right; font-weight: 700; color: #0f172a;">${formatCurrency(inv.grandTotal)}</td>
-            <td style="text-align: center;"><span class="badge ${getStatusBadgeClass(inv.status)}">${inv.status}</span></td>
+            <td style="text-align: center;"><span class="badge ${getStatusBadgeClass(inv.status)}">${esc(inv.status)}</span></td>
           `;
           invBody.appendChild(tr);
         });
@@ -368,13 +369,14 @@ async function loadSalesReport() {
     if (invTbody && summary && summary.invoices) {
       invTbody.innerHTML = '';
       if (summary.invoices.length > 0) {
+        const esc = window.escapeHtml || ((s) => String(s ?? ''));
         summary.invoices.forEach(inv => {
           const tr = document.createElement('tr');
           tr.innerHTML = `
-            <td><a href="invoice-detail.html?id=${inv.id}" style="font-weight:700; color:#205646; text-decoration:none;">${inv.invoiceNumber}</a></td>
+            <td><a href="invoice-detail.html?id=${Number(inv.id)}" style="font-weight:700; color:#205646; text-decoration:none;">${esc(inv.invoiceNumber)}</a></td>
             <td style="color:#64748b;">${formatDate(inv.invoiceDate)}</td>
-            <td><strong>${inv.customerName || 'N/A'}</strong></td>
-            <td><span class="badge ${getStatusBadgeClass(inv.status)}">${inv.status}</span></td>
+            <td><strong>${esc(inv.customerName || 'N/A')}</strong></td>
+            <td><span class="badge ${getStatusBadgeClass(inv.status)}">${esc(inv.status)}</span></td>
             <td style="text-align: right; font-weight:700; color:#0f172a;">${formatCurrency(inv.grandTotal)}</td>
           `;
           invTbody.appendChild(tr);

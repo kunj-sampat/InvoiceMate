@@ -415,18 +415,34 @@
   }
 
   .builder-fields-grid-bottom {
-    grid-template-columns: 1fr 1fr !important;
     gap: 10px;
   }
 
-  .builder-subtotal-chip {
-    grid-column: span 2;
-    justify-content: space-between;
+  .builder-fields-grid-bottom .field-qty {
+    flex: 0 0 90px;
+  }
+
+  .builder-fields-grid-bottom .field-price {
+    flex: 1 1 140px;
+  }
+
+  .builder-actions-row {
+    flex: 1 0 100%;
     width: 100%;
   }
 
+  .builder-subtotal-chip {
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
+
+  .builder-action-btns {
+    width: 100%;
+    margin-left: 0;
+  }
+
   .btn-invoza-add-item {
-    grid-column: span 2;
+    flex: 1 1 auto;
     width: 100%;
   }
 }

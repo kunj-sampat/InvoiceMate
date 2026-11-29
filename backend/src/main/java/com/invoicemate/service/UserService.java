@@ -1,25 +1,36 @@
 package com.invoicemate.service;
 
+import com.invoicemate.config.PasswordPolicy;
 import com.invoicemate.dto.ChangePasswordRequest;
 import com.invoicemate.dto.SettingsRequest;
 import com.invoicemate.exception.BadRequestException;
 import com.invoicemate.exception.ResourceNotFoundException;
 import com.invoicemate.model.*;
 import com.invoicemate.repository.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class UserService {
+
+    private static final long MAX_LOGO_BYTES = 2 * 1024 * 1024; // 2 MB
+    private static final Set<String> ALLOWED_LOGO_EXTS = Set.of("png", "jpg", "jpeg", "webp");
+
+    @Value("${app.upload-dir:uploads}")
+    private String uploadDir = "uploads";
 
     private final UserRepository userRepository;
     private final InvoiceRepository invoiceRepository;
@@ -78,38 +89,126 @@ public class UserService {
         if (req.getUpiId() != null) user.setUpiId(req.getUpiId());
         if (req.getTheme() != null) user.setTheme(req.getTheme());
         if (req.getLogoPath() != null) {
-            user.setLogoPath(req.getLogoPath().trim().isEmpty() ? null : req.getLogoPath().trim());
+            user.setLogoPath(sanitizeLogoPath(req.getLogoPath()));
         }
         return userRepository.save(user);
+    }
+
+    private String sanitizeLogoPath(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        String trimmed = raw.trim();
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("/uploads/logos/") && !lower.contains("..")
+                && lower.matches("^/uploads/logos/[a-z0-9._-]+\\.(png|jpg|jpeg|webp)$")) {
+            return trimmed;
+        }
+        if (lower.matches("^data:image/(png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=]+$")) {
+            return trimmed;
+        }
+        throw new BadRequestException("Invalid or unsupported logo path");
     }
 
     @Transactional
     public void deleteLogo(Long userId) {
         User user = getUserById(userId);
+        deleteLogoFileIfLocal(user.getLogoPath());
         user.setLogoPath(null);
         userRepository.save(user);
     }
 
+    private void deleteLogoFileIfLocal(String logoPath) {
+        if (logoPath == null || !logoPath.startsWith("/uploads/logos/")) return;
+        try {
+            String fileName = Paths.get(logoPath.substring("/uploads/logos/".length())).getFileName().toString();
+            Path logoRoot = Paths.get(uploadDir != null ? uploadDir : "uploads", "logos").toAbsolutePath().normalize();
+            Path filePath = logoRoot.resolve(fileName).normalize();
+            if (filePath.startsWith(logoRoot)) {
+                Files.deleteIfExists(filePath);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /**
+     * Validates image upload size, allowlisted extension, and actual magic bytes before storing under a random UUID.
+     */
     @Transactional
     public String saveLogo(Long userId, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BadRequestException("Please select an image file to upload");
+        }
+        if (file.getSize() > MAX_LOGO_BYTES) {
+            throw new BadRequestException("Logo file size must not exceed 2 MB");
+        }
+
+        String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename().trim() : "";
+        String ext = "";
+        int dot = originalName.lastIndexOf('.');
+        if (dot >= 0 && dot < originalName.length() - 1) {
+            ext = originalName.substring(dot + 1).toLowerCase(Locale.ROOT);
+        }
+        if (!ALLOWED_LOGO_EXTS.contains(ext)) {
+            throw new BadRequestException("Only PNG, JPG, JPEG, and WEBP image files are allowed for logos");
+        }
+
+        byte[] content;
+        try (InputStream in = file.getInputStream()) {
+            content = in.readAllBytes();
+        } catch (IOException e) {
+            throw new BadRequestException("Unable to read uploaded file");
+        }
+        if (content.length == 0 || content.length > MAX_LOGO_BYTES) {
+            throw new BadRequestException("Logo file size must be between 1 byte and 2 MB");
+        }
+
+        String verifiedExt = detectVerifiedImageExtension(content);
+        if (verifiedExt == null) {
+            throw new BadRequestException("Uploaded file content does not match a valid PNG, JPG, or WEBP image");
+        }
+        boolean extMatchesMagic = verifiedExt.equals(ext) || ("jpg".equals(verifiedExt) && "jpeg".equals(ext));
+        if (!extMatchesMagic) {
+            throw new BadRequestException("File extension does not match the actual image content");
+        }
+
         try {
-            Path uploadPath = Paths.get("uploads", "logos").toAbsolutePath().normalize();
+            Path uploadPath = Paths.get(uploadDir != null ? uploadDir : "uploads", "logos").toAbsolutePath().normalize();
             if (!Files.exists(uploadPath)) {
                 Files.createDirectories(uploadPath);
             }
-            String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "logo.png";
-            String cleanFileName = System.currentTimeMillis() + "_" + originalName.replaceAll("[^a-zA-Z0-9.-]", "_");
-            Path targetFile = uploadPath.resolve(cleanFileName);
-            Files.copy(file.getInputStream(), targetFile, StandardCopyOption.REPLACE_EXISTING);
+            String randomName = UUID.randomUUID() + "." + verifiedExt;
+            Path targetFile = uploadPath.resolve(randomName).normalize();
+            if (!targetFile.startsWith(uploadPath)) {
+                throw new BadRequestException("Invalid upload target path");
+            }
+            Files.write(targetFile, content);
 
-            String webPath = "/uploads/logos/" + cleanFileName;
+            String webPath = "/uploads/logos/" + randomName;
             User user = getUserById(userId);
+            deleteLogoFileIfLocal(user.getLogoPath());
             user.setLogoPath(webPath);
             userRepository.save(user);
             return webPath;
         } catch (IOException e) {
             throw new RuntimeException("Failed to save logo: " + e.getMessage());
         }
+    }
+
+    static String detectVerifiedImageExtension(byte[] data) {
+        if (data == null || data.length < 12) return null;
+        // PNG: 89 50 4E 47 0D 0A 1A 0A
+        if ((data[0] & 0xFF) == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G'
+                && data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A) {
+            return "png";
+        }
+        // JPEG: FF D8 FF
+        if ((data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8 && (data[2] & 0xFF) == 0xFF) {
+            return "jpg";
+        }
+        // WEBP: RIFF....WEBP
+        if (data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F'
+                && data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P') {
+            return "webp";
+        }
+        return null;
     }
 
     @Transactional
@@ -166,13 +265,7 @@ public class UserService {
         }
 
         // 7. Delete uploaded logo file if exists
-        if (user.getLogoPath() != null && user.getLogoPath().startsWith("/uploads/logos/")) {
-            try {
-                String fileName = user.getLogoPath().replace("/uploads/logos/", "");
-                Path filePath = Paths.get("uploads", "logos", fileName).toAbsolutePath().normalize();
-                Files.deleteIfExists(filePath);
-            } catch (Exception ignored) {}
-        }
+        deleteLogoFileIfLocal(user.getLogoPath());
 
         // 8. Delete user account from database
         userRepository.delete(user);
@@ -190,9 +283,7 @@ public class UserService {
             throw new BadRequestException("Current password is incorrect");
         }
 
-        if (req.getNewPassword() == null || req.getNewPassword().length() < 6) {
-            throw new BadRequestException("New password must be at least 6 characters long");
-        }
+        PasswordPolicy.validateNewPassword(req.getNewPassword(), user.getEmail());
 
         if (req.getConfirmPassword() != null && !req.getNewPassword().equals(req.getConfirmPassword())) {
             throw new BadRequestException("New password and confirmation do not match");

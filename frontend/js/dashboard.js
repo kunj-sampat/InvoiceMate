@@ -310,18 +310,19 @@ function renderRecentInvoices(invoices) {
       badgeHtml = '<span class="status-pill-draft">Draft</span>';
     }
 
+    const esc = window.escapeHtml || ((s) => String(s ?? ''));
     tr.innerHTML = `
       <td>
-        <a href="invoice-detail.html?id=${inv.id}" style="color: #205646; font-weight: 700; text-decoration: none;">
-          ${inv.invoiceNumber || '#' + inv.id}
+        <a href="invoice-detail.html?id=${Number(inv.id)}" style="color: #205646; font-weight: 700; text-decoration: none;">
+          ${esc(inv.invoiceNumber || '#' + inv.id)}
         </a>
       </td>
       <td>
         <div style="display: flex; align-items: center; gap: 8px;">
           <div style="width: 26px; height: 26px; border-radius: 50%; background: #e2e8f0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #475569;">
-            ${clientInitials}
+            ${esc(clientInitials)}
           </div>
-          <span style="font-weight: 600;">${inv.customerName || 'N/A'}</span>
+          <span style="font-weight: 600;">${esc(inv.customerName || 'N/A')}</span>
         </div>
       </td>
       <td style="color: #64748b;">${dateFormatted}</td>
@@ -330,8 +331,8 @@ function renderRecentInvoices(invoices) {
       <td style="text-align: center;">${badgeHtml}</td>
       <td style="text-align: center;">
         <div style="display: inline-flex; align-items: center; gap: 6px;">
-          <a href="invoice-detail.html?id=${inv.id}" class="btn btn-secondary btn-sm" style="padding: 4px 10px;">View</a>
-          <button onclick="quickWhatsApp('${inv.id}')" style="background:none; border:none; cursor:pointer; font-size:15px; padding: 3px;" title="Share on WhatsApp">&#128242;</button>
+          <a href="invoice-detail.html?id=${Number(inv.id)}" class="btn btn-secondary btn-sm" style="padding: 4px 10px;">View</a>
+          <button onclick="quickWhatsApp('${Number(inv.id)}')" style="background:none; border:none; cursor:pointer; font-size:15px; padding: 3px;" title="Share on WhatsApp">&#128242;</button>
         </div>
       </td>
     `;

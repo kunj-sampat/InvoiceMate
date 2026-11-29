@@ -46,17 +46,18 @@ function renderPayments(payments) {
       ? '<span style="display:inline-block; margin-left:8px; background:#dcfce7; color:#166534; border-radius:4px; padding:1px 8px; font-size:11px; font-weight:600; vertical-align:middle;">Paid in Full</span>'
       : '';
 
+    const esc = window.escapeHtml || ((s) => String(s ?? ''));
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td>${formatDate(p.paymentDate)}</td>
       <td>
-        <a href="invoice-detail.html?id=${p.invoiceId}">${p.invoiceNumber || p.invoiceId}</a>
+        <a href="invoice-detail.html?id=${Number(p.invoiceId)}">${esc(p.invoiceNumber || p.invoiceId)}</a>
         ${paidBadge}
       </td>
-      <td>${p.customerName || 'N/A'}</td>
+      <td>${esc(p.customerName || 'N/A')}</td>
       <td style="text-align:right;">${formatCurrency(p.amount)}</td>
-      <td>${formatMethod(p.paymentMethod)}</td>
-      <td>${p.notes || '<span style="color:#94a3b8;">—</span>'}</td>
+      <td>${esc(formatMethod(p.paymentMethod))}</td>
+      <td>${p.notes ? esc(p.notes) : '<span style="color:#94a3b8;">—</span>'}</td>
     `;
     tbody.appendChild(tr);
   });

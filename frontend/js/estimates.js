@@ -66,24 +66,25 @@ async function loadEstimates() {
       return;
     }
 
+    const esc = window.escapeHtml || ((s) => String(s ?? ''));
     data.forEach(est => {
       const tr = document.createElement('tr');
       const convertAction = est.convertedInvoiceId
-        ? `<a href="invoice-detail.html?id=${est.convertedInvoiceId}" style="color:#059669;font-size:13px;font-weight:600;">View Invoice &rarr;</a>`
-        : `<button onclick="convertToInvoice('${est.id}')" style="color:#059669; background:none; border:none; font-size:13px; cursor:pointer; font-weight:600;">Convert to Invoice</button>`;
+        ? `<a href="invoice-detail.html?id=${Number(est.convertedInvoiceId)}" style="color:#059669;font-size:13px;font-weight:600;">View Invoice &rarr;</a>`
+        : `<button onclick="convertToInvoice('${Number(est.id)}')" style="color:#059669; background:none; border:none; font-size:13px; cursor:pointer; font-weight:600;">Convert to Invoice</button>`;
 
       tr.innerHTML = `
-        <td><a href="invoice-detail.html?id=${est.id}" style="font-weight:600;">${est.invoiceNumber}</a></td>
-        <td>${est.customerName || 'N/A'}</td>
+        <td><a href="invoice-detail.html?id=${Number(est.id)}" style="font-weight:600;">${esc(est.invoiceNumber)}</a></td>
+        <td>${esc(est.customerName || 'N/A')}</td>
         <td>${formatDate(est.invoiceDate)}</td>
         <td>${formatDate(est.dueDate)}</td>
         <td style="text-align:right;font-weight:600;">${formatCurrency(est.grandTotal)}</td>
-        <td style="text-align:center;"><span class="badge ${getEstimateBadgeClass(est.status)}">${est.status || 'DRAFT'}</span></td>
+        <td style="text-align:center;"><span class="badge ${getEstimateBadgeClass(est.status)}">${esc(est.status || 'DRAFT')}</span></td>
         <td>
           <div class="action-links" style="justify-content:center;">
-            <a href="invoice-detail.html?id=${est.id}">View</a>
+            <a href="invoice-detail.html?id=${Number(est.id)}">View</a>
             ${convertAction}
-            <button onclick="deleteEstimate('${est.id}')" style="color:var(--color-danger); background:none; border:none; font-size:13px; cursor:pointer; font-weight:500;">Delete</button>
+            <button onclick="deleteEstimate('${Number(est.id)}')" style="color:var(--color-danger); background:none; border:none; font-size:13px; cursor:pointer; font-weight:500;">Delete</button>
           </div>
         </td>
       `;

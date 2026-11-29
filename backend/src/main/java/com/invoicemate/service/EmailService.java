@@ -132,8 +132,8 @@ public class EmailService {
         String badge = isReset ? "PASSWORD RESET" : "ONE-TIME SIGN-IN CODE";
         String title = isReset ? "Reset your workspace password" : "Your InvoiceMate sign-in code";
         String desc = isReset
-                ? "Use the 6-digit security code below to set a new password for your InvoiceMate account. This code expires in 10 minutes."
-                : "Enter this 6-digit verification code on the sign-in screen to access your InvoiceMate workspace securely. This code expires in 10 minutes.";
+                ? "Use the 6-digit security code below to set a new password for your InvoiceMate account. This code expires in 5 minutes."
+                : "Enter this 6-digit verification code on the sign-in screen to access your InvoiceMate workspace securely. This code expires in 5 minutes.";
 
         return "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"></head>"
                 + "<body style=\"margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;\">"
@@ -149,7 +149,7 @@ public class EmailService {
                 + "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f0fdf4;border:1.5px dashed #10b981;border-radius:14px;margin-bottom:24px;\">"
                 + "<tr><td align=\"center\" style=\"padding:22px 16px;\">"
                 + "<div style=\"font-size:36px;font-weight:900;letter-spacing:10px;color:#205646;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;\">" + escapeHtml(code) + "</div>"
-                + "<div style=\"font-size:12px;color:#059669;font-weight:600;margin-top:6px;\">Valid for 10 minutes &bull; Single use only</div>"
+                + "<div style=\"font-size:12px;color:#059669;font-weight:600;margin-top:6px;\">Valid for 5 minutes &bull; Single use only</div>"
                 + "</td></tr></table>"
                 + "<p style=\"font-size:12.5px;line-height:1.6;color:#64748b;margin:0;\">If you did not request this code, you can safely ignore this email. Never share your verification code with anyone.</p>"
                 + "</td></tr>"

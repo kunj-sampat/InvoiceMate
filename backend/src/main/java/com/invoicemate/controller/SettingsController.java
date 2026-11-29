@@ -8,6 +8,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import jakarta.validation.Valid;
+
 @RestController
 @RequestMapping("/api/settings")
 public class SettingsController {
@@ -30,18 +32,18 @@ public class SettingsController {
 
 
     @PutMapping("/profile")
-    public User updateProfile(@RequestBody SettingsRequest req) {
-        return userService.updateSettings(getUserId(), req);
+    public SettingsResponse updateProfile(@Valid @RequestBody SettingsRequest req) {
+        return SettingsResponse.from(userService.updateSettings(getUserId(), req));
     }
 
     @PutMapping("/invoice")
-    public User updateInvoiceSettings(@RequestBody SettingsRequest req) {
-        return userService.updateSettings(getUserId(), req);
+    public SettingsResponse updateInvoiceSettings(@Valid @RequestBody SettingsRequest req) {
+        return SettingsResponse.from(userService.updateSettings(getUserId(), req));
     }
 
     @PutMapping("/appearance")
-    public User updateAppearance(@RequestBody SettingsRequest req) {
-        return userService.updateSettings(getUserId(), req);
+    public SettingsResponse updateAppearance(@Valid @RequestBody SettingsRequest req) {
+        return SettingsResponse.from(userService.updateSettings(getUserId(), req));
     }
 
     @PostMapping("/logo")

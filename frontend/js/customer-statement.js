@@ -115,8 +115,8 @@ function renderStatement(stmt) {
           ${e.type === 'INVOICE' ? 'Invoice' : 'Payment'}
         </span>
       </td>
-      <td style="font-weight:600;">${e.reference || '-'}</td>
-      <td style="color:var(--color-text-secondary);">${e.description || '-'}</td>
+      <td style="font-weight:600;">${(window.escapeHtml || ((s) => String(s ?? '')))(e.reference || '-')}</td>
+      <td style="color:var(--color-text-secondary);">${(window.escapeHtml || ((s) => String(s ?? '')))(e.description || '-')}</td>
       <td style="text-align:right;color:var(--color-danger);font-weight:500;">${e.debit !== null ? fmt(e.debit) : '-'}</td>
       <td style="text-align:right;color:var(--color-success);font-weight:500;">${e.credit !== null ? fmt(e.credit) : '-'}</td>
       <td style="text-align:right;" class="${balClass}">${fmt(e.balance)}</td>

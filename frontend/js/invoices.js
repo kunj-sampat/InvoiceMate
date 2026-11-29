@@ -217,28 +217,29 @@ async function loadInvoices() {
       const isSelected = selectedInvoices.has(inv.id);
       if (isSelected) tr.classList.add('bulk-row-selected');
 
+      const esc = window.escapeHtml || ((s) => String(s ?? ''));
       const creditedNote = inv.creditedAmount > 0
         ? `<div style="font-size:11px;color:#7c3aed;font-weight:600;">Credited: -${formatCurrency(inv.creditedAmount)}</div>`
         : '';
       tr.innerHTML = `
         <td style="text-align:center;">
-          <input type="checkbox" class="inv-row-checkbox" data-inv-id="${inv.id}" ${isSelected ? 'checked' : ''} aria-label="Select invoice ${inv.invoiceNumber}">
+          <input type="checkbox" class="inv-row-checkbox" data-inv-id="${Number(inv.id)}" ${isSelected ? 'checked' : ''} aria-label="Select invoice ${esc(inv.invoiceNumber)}">
         </td>
-        <td><a href="invoice-detail.html?id=${inv.id}">${inv.invoiceNumber}</a></td>
-        <td>${inv.customerName || 'N/A'}</td>
+        <td><a href="invoice-detail.html?id=${Number(inv.id)}">${esc(inv.invoiceNumber)}</a></td>
+        <td>${esc(inv.customerName || 'N/A')}</td>
         <td>${formatDate(inv.invoiceDate)}</td>
         <td>${formatDate(inv.dueDate)}</td>
         <td style="text-align:right">
           <div>${formatCurrency(inv.grandTotal)}</div>
           ${creditedNote}
         </td>
-        <td style="text-align:center"><span class="badge ${getStatusBadgeClass(inv.status)}">${inv.status}</span></td>
+        <td style="text-align:center"><span class="badge ${getStatusBadgeClass(inv.status)}">${esc(inv.status)}</span></td>
         <td>
-          <a href="invoice-detail.html?id=${inv.id}" class="btn btn-sm btn-secondary">View</a>
-          <button onclick="copyPublicLink('${inv.shareToken || inv.id}')" class="btn btn-sm btn-secondary" title="Copy client share link">Link</button>
-          <button onclick="quickWhatsApp('${inv.id}')" class="btn btn-sm" style="background:#25d366;color:#ffffff;border:none;" title="Send on WhatsApp">WhatsApp</button>
-          <button onclick="duplicateInvoice('${inv.id}')" class="btn btn-sm btn-secondary">Duplicate</button>
-          <button onclick="deleteInvoice('${inv.id}')" class="btn btn-sm btn-danger">Delete</button>
+          <a href="invoice-detail.html?id=${Number(inv.id)}" class="btn btn-sm btn-secondary">View</a>
+          <button onclick="copyPublicLink('${esc(inv.shareToken || '')}')" class="btn btn-sm btn-secondary" title="Copy client share link">Link</button>
+          <button onclick="quickWhatsApp('${Number(inv.id)}')" class="btn btn-sm" style="background:#25d366;color:#ffffff;border:none;" title="Send on WhatsApp">WhatsApp</button>
+          <button onclick="duplicateInvoice('${Number(inv.id)}')" class="btn btn-sm btn-secondary">Duplicate</button>
+          <button onclick="deleteInvoice('${Number(inv.id)}')" class="btn btn-sm btn-danger">Delete</button>
         </td>
       `;
 
@@ -517,21 +518,22 @@ async function loadCreditNotes() {
       return;
     }
 
+    const esc = window.escapeHtml || ((s) => String(s ?? ''));
     list.forEach(cn => {
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td><strong style="color:#7c3aed;">${cn.creditNoteNumber}</strong></td>
-        <td><a href="invoice-detail.html?id=${cn.invoiceId}" style="font-weight:600;">${cn.invoiceNumber}</a></td>
-        <td>${cn.customerName || 'Client'}</td>
+        <td><strong style="color:#7c3aed;">${esc(cn.creditNoteNumber)}</strong></td>
+        <td><a href="invoice-detail.html?id=${Number(cn.invoiceId)}" style="font-weight:600;">${esc(cn.invoiceNumber)}</a></td>
+        <td>${esc(cn.customerName || 'Client')}</td>
         <td>${formatDate(cn.issueDate)}</td>
         <td>
-          <div style="font-weight:600;color:#0f172a;">${cn.reason}</div>
-          <div style="font-size:11.5px;color:#64748b;">${cn.refundMethod || 'Credit Balance'}${cn.restockItems ? ' &bull; Restocked' : ''}</div>
+          <div style="font-weight:600;color:#0f172a;">${esc(cn.reason)}</div>
+          <div style="font-size:11.5px;color:#64748b;">${esc(cn.refundMethod || 'Credit Balance')}${cn.restockItems ? ' &bull; Restocked' : ''}</div>
         </td>
         <td style="text-align:right;font-weight:700;color:#7c3aed;">-${formatCurrency(cn.amount)}</td>
         <td style="text-align:center;">
-          <a href="invoice-detail.html?id=${cn.invoiceId}" class="btn btn-sm btn-secondary">View Invoice</a>
-          <button onclick="voidCreditNote(${cn.id})" class="btn btn-sm btn-danger">Void</button>
+          <a href="invoice-detail.html?id=${Number(cn.invoiceId)}" class="btn btn-sm btn-secondary">View Invoice</a>
+          <button onclick="voidCreditNote(${Number(cn.id)})" class="btn btn-sm btn-danger">Void</button>
         </td>
       `;
       tbody.appendChild(tr);

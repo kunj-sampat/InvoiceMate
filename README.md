@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/Database-PostgreSQL%20%7C%20H2-336791?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL and H2">
   <img src="https://img.shields.io/badge/Frontend-Vanilla%20ES6%2B-F7DF1E?style=flat-square&logo=javascript&logoColor=black" alt="Vanilla JS ES6+">
   <img src="https://img.shields.io/badge/Docker-Multi--Stage-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Multi-Stage">
-  <img src="https://img.shields.io/badge/Tests-24%20JUnit%205%20Passing-205646?style=flat-square&logo=junit5&logoColor=white" alt="24 Tests Passing">
+  <img src="https://img.shields.io/badge/Tests-31%20JUnit%205%20Passing-205646?style=flat-square&logo=junit5&logoColor=white" alt="31 Tests Passing">
 </p>
 
 <p align="center">
@@ -65,11 +65,12 @@ Small businesses, freelancers, and growing retail teams often juggle spreadsheet
 - **3-Stage Payment Escalation:** Dispatches contextual reminders (upcoming due date, due today, overdue escalation) and records every dispatch in `InvoiceActivity`.
 - **Transactional Auth Mailer:** Sends 6-digit **Email OTP** codes for passwordless sign-in / password reset and a one-time onboarding welcome email.
 
-### 5. Security & Power-User Productivity
-- **Multi-Modal Authentication:** Email + BCrypt password sign-in (with strength & email-reuse checks), **Google OAuth2**, and **Email OTP**, backed by stateless **JWT (`JJWT 0.12.6`)** tokens.
-- **Global Command Palette (`Ctrl+K` / `/`):** Instant fuzzy navigation across workspace pages, invoices, customers, and products (`GET /api/search`).
-- **Bulk Invoice Operations:** Multi-select *Mark Paid*, *Delete*, *CSV Export*, and *Bulk PDF ZIP Archive* (`/api/invoices/bulk/*`).
-- **GST & Financial Analytics (`reports.html`):** Aging buckets (`/api/reports/aging`), top customer revenue, monthly/quarterly GST filing summaries, and full JSON workspace backup (`/api/export/backup/json`).
+### 5. Application Security & Power-User Productivity
+- **Defense-in-Depth Access Control & Anti-IDOR:** Stateless **JWT (`JJWT 0.12.6`)** + server-side `ROLE_*` RBAC (`/admin/**`, `/api/admin/**`), strict multi-tenant `userId` ownership checks across all CRUD/linked resources, and UUID-only `shareToken` lookup on public invoice portals.
+- **Brute-Force & Auth Hardening:** Multi-modal **Password / Google OAuth2 (`aud`-verified) / Email OTP** login protected by sliding-window rate limits (`5/min` auth, `120/min` API), 5-attempt login lockout, 5-minute single-use OTPs, and shared password-strength enforcement (`PasswordPolicy`).
+- **XSS, CSP & Upload Magic-Byte Validation:** Enforces `Content-Security-Policy` headers and HTML-escaped UI rendering, isolates MateAI prompts & strips unsafe output links, and validates uploaded logos via actual binary magic bytes (`PNG`/`JPG`/`WEBP`) saved under random UUIDs via [LogoController](backend/src/main/java/com/invoicemate/controller/LogoController.java).
+- **Edge & Calculation Integrity:** Blocks `/.env`, `/.git`, `.sql`, and production `/h2-console` exposure, scopes CORS origins, recalculates/clamps server-side totals (`>= 0`) with bounded DTOs, and uses parameterized JPQL queries across all repositories.
+- **Productivity & GST Analytics (`reports.html`):** Global Command Palette (`Ctrl+K` / `/`), bulk invoice actions (*Mark Paid*, *Delete*, *CSV*, *PDF ZIP*), aging buckets, quarterly GST reports, and full JSON workspace backup.
 
 ---
 
@@ -85,7 +86,7 @@ flowchart LR
     end
 
     subgraph Core["Spring Boot 3.4.3 Backend (Java 21)"]
-        Ctrl["16 REST Controllers\n(/api/** & /api/public/**)"]
+        Ctrl["17 REST Controllers\n(/api/**, /api/public/** & /uploads/logos/**)"]
         Svc["15 Domain Services\n(Invoicing, OpenPDF, Mail, Reports, Exports, AI)"]
         DNS["FallbackHostsResolverProvider\n(Java 21 SPI DNS Fallback)"]
     end
@@ -149,10 +150,12 @@ flowchart LR
 
 ## Automated Tests
 
-All **24 unit and service tests** across **9 test classes** pass (`mvn test` — `0` failures, `0` skipped):
+All **31 unit, service, and Web Security tests** across **11 test classes** pass (`mvn test` — `0` failures, `0` skipped):
 
 | Test Suite | Tests | Verified Scope |
 | :--- | :---: | :--- |
+| `SecurityServicesTest` | 5 | Public token IDOR block, cross-tenant check, PNG/JPG magic-byte upload & UUID naming, login lockout, AI URL guardrails |
+| `SecurityWebMvcTest` | 2 | Edge blocking (`/.env`, `/.git`, `.sql`), `Content-Security-Policy` headers, server-side RBAC on `/admin` & `/api/admin/**` |
 | `AiFeaturesTest` | 5 | Live copilot context, stock intelligence JSON audit, strict quota lock & reset timing |
 | `AuthOtpAndWelcomeTest` | 4 | OTP expiry/verification, password reset flow, onboarding welcome email trigger |
 | `InvoiceServiceTest` | 4 | GST CGST/SGST vs. IGST math, partial payments, manual-only stock preservation |
@@ -175,7 +178,7 @@ mvn test
 ## API Surface
 
 <details>
-<summary><strong>Explore all 16 REST controller groups (click to expand)</strong></summary>
+<summary><strong>Explore all 17 REST controller groups (click to expand)</strong></summary>
 
 | Prefix | Responsibilities |
 | :--- | :--- |
@@ -183,6 +186,7 @@ mvn test
 | `/api/invoices` | CRUD, pagination (`/paged`), duplicate, estimate convert, PDF (`/pdf`), email dispatch (`/email`), bulk actions (`/bulk/mark-paid`, `/bulk/delete`, `/bulk/pdf-zip`, `/bulk/csv`), activity logs |
 | `/api/public/health` | Unauthenticated container & cloud liveness health probe (`HealthController`) |
 | `/api/public/invoices` | Tokenized client payment portal (`/{token}`, `/{token}/pdf`) via opaque `shareToken` (`PublicInvoiceController`) |
+| `/uploads/logos` | Secure UUID-named logo delivery (`PNG`/`JPG`/`WEBP`) with `nosniff` & restricted CSP (`LogoController`) |
 | `/api/products` | Catalog CRUD, bulk import, `costPrice` & manual `PATCH /{id}/stock`, audit ledger (`/movements`) |
 | `/api/customers` | Client directory, GSTIN validation, statement & ledger history |
 | `/api/payments` | Full & partial payment recording against invoices |
@@ -266,7 +270,7 @@ InvoiceMate/
 │   └── src/
 │       ├── main/java/com/invoicemate/
 │       │   ├── config/              # SecurityConfig, JwtAuthFilter, RateLimitFilter, FallbackHostsResolverProvider, WebConfig
-│       │   ├── controller/          # 16 REST controllers (/api/** & /api/public/**)
+│       │   ├── controller/          # 17 REST controllers (/api/**, /api/public/** & /uploads/logos/**)
 │       │   ├── dto/                 # Request/response records & validation DTOs
 │       │   ├── exception/           # Centralized REST exception handling
 │       │   ├── model/               # JPA entities (Invoice, Product, StockMovement, Customer, Payment, CreditNote, EmailOtp, ...)
@@ -278,6 +282,7 @@ InvoiceMate/
 │       │   └── META-INF/services/   # Java 21 InetAddressResolverProvider registration
 │       └── test/java/com/invoicemate/
 │           ├── config/              # DNS resolver & rate-limiter tests
+│           ├── security/            # 7 MockMvc Web Security, IDOR, magic-byte upload, lockout & AI guardrail tests
 │           └── service/             # 20 domain service tests (AI, Auth OTP, Invoicing, Credit Notes, Email, Search, Reports)
 ├── database/                        # SQL reference schema & DB documentation
 ├── frontend/                        # 23 HTML pages, modular css/ & ES6+ js/ modules (served directly by Spring Boot)

@@ -158,7 +158,7 @@ async function loadPayments(invoiceId) {
     data.forEach(p => {
       const div = document.createElement('div');
       div.className = 'payment-item';
-      div.innerHTML = `<strong>${formatCurrency(p.amount)}</strong> on ${formatDate(p.paymentDate)} via ${p.paymentMethod}`;
+      div.innerHTML = `<strong>${formatCurrency(p.amount)}</strong> on ${formatDate(p.paymentDate)} via ${(window.escapeHtml || ((s) => String(s ?? '')))(p.paymentMethod)}`;
       list.appendChild(div);
     });
   } catch(e) {}
@@ -175,14 +175,15 @@ async function loadCreditNotes(invoiceId) {
       return;
     }
     card.style.display = 'block';
+    const esc = window.escapeHtml || ((s) => String(s ?? ''));
     list.innerHTML = notes.map(cn => `
       <div style="padding:10px 0;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
         <div>
-          <div style="font-weight:700;font-size:13px;color:#7c3aed;">${cn.creditNoteNumber} &bull; -${formatCurrency(cn.amount)}</div>
-          <div style="font-size:12px;color:#64748b;margin-top:2px;">${cn.reason} (${cn.refundMethod || 'Credit Balance'})</div>
+          <div style="font-weight:700;font-size:13px;color:#7c3aed;">${esc(cn.creditNoteNumber)} &bull; -${formatCurrency(cn.amount)}</div>
+          <div style="font-size:12px;color:#64748b;margin-top:2px;">${esc(cn.reason)} (${esc(cn.refundMethod || 'Credit Balance')})</div>
           <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${formatDate(cn.issueDate)}${cn.restockItems ? ' &bull; Items Restocked' : ''}</div>
         </div>
-        <button type="button" onclick="voidDetailCreditNote(${cn.id}, ${invoiceId})" class="btn btn-sm btn-secondary" style="padding:3px 8px;font-size:11px;color:#dc2626;">Void</button>
+        <button type="button" onclick="voidDetailCreditNote(${Number(cn.id)}, ${Number(invoiceId)})" class="btn btn-sm btn-secondary" style="padding:3px 8px;font-size:11px;color:#dc2626;">Void</button>
       </div>
     `).join('');
   } catch (e) {
@@ -223,7 +224,7 @@ async function loadActivities(invoiceId) {
     data.forEach(a => {
       const div = document.createElement('div');
       div.className = 'activity-item';
-      div.innerHTML = `<em>${formatDate(a.createdAt)}</em> - ${a.description}`;
+      div.innerHTML = `<em>${formatDate(a.createdAt)}</em> - ${(window.escapeHtml || ((s) => String(s ?? '')))(a.description)}`;
       list.appendChild(div);
     });
   } catch(e) {}
@@ -416,7 +417,11 @@ function setupEventListeners(id) {
   const copyClientLinkBtn = document.getElementById('btn-copy-client-link');
   if (copyClientLinkBtn) {
     copyClientLinkBtn.addEventListener('click', () => {
-      const token = currentInvoice?.shareToken || id;
+      const token = currentInvoice?.shareToken || '';
+      if (!token) {
+        if (typeof showToast === 'function') showToast('Share link unavailable until invoice is saved', 'warning');
+        return;
+      }
       const url = `${window.location.origin}/pay.html?token=${encodeURIComponent(token)}`;
       navigator.clipboard.writeText(url).then(() => {
         if (typeof showToast === 'function') {
@@ -433,8 +438,10 @@ function setupEventListeners(id) {
   // Set View as Client link href
   const viewClientBtn = document.getElementById('btn-open-client-portal');
   if (viewClientBtn) {
-    const token = currentInvoice?.shareToken || id;
-    viewClientBtn.href = `pay.html?token=${encodeURIComponent(token)}`;
+    const token = currentInvoice?.shareToken || '';
+    if (token) {
+      viewClientBtn.href = `pay.html?token=${encodeURIComponent(token)}`;
+    }
   }
 
   const waRemindBtn = document.getElementById('whatsapp-remind-btn');
@@ -769,8 +776,8 @@ function generateReminderText(stage = activeReminderStage) {
   const num = currentInvoice.invoiceNumber || 'INV';
   const dueDate = formatDate(currentInvoice.dueDate) || 'Due Date';
   const amount = formatCurrency(remaining > 0 ? remaining : (currentInvoice.grandTotal || 0));
-  const token = currentInvoice.shareToken || currentInvoice.id;
-  const link = token ? `${window.location.origin}/pay.html?token=${token}` : '';
+  const token = currentInvoice.shareToken || '';
+  const link = token ? `${window.location.origin}/pay.html?token=${encodeURIComponent(token)}` : '';
 
   let header = '*PAYMENT REMINDER*';
   let intro = `This is a courteous reminder that Invoice *#${num}* from *${bizName}* is coming due on *${dueDate}*.`;

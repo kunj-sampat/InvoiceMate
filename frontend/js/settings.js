@@ -74,8 +74,9 @@ function updateLogoPreview(path) {
   const removeBtn = document.getElementById('remove-logo-btn');
   if (!img) return;
 
-  if (path) {
-    img.src = path;
+  const safePath = typeof window.sanitizeLogoUrl === 'function' ? window.sanitizeLogoUrl(path) : (path || '');
+  if (safePath) {
+    img.src = safePath;
     img.style.display = 'block';
     if (placeholder) placeholder.style.display = 'none';
     if (removeBtn) removeBtn.style.display = 'inline-block';

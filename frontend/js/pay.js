@@ -38,8 +38,9 @@ async function loadPublicInvoice(token) {
       bizNameEl.textContent = data.businessName;
     }
     const logoEl = document.getElementById('portal-logo');
-    if (logoEl && data.logoUrl) {
-      logoEl.src = data.logoUrl;
+    const safeLogo = typeof window.sanitizeLogoUrl === 'function' ? window.sanitizeLogoUrl(data.logoUrl) : '';
+    if (logoEl && safeLogo) {
+      logoEl.src = safeLogo;
     }
 
     // Set PDF download URL

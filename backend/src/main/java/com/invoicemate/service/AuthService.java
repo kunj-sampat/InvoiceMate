@@ -3,6 +3,7 @@ package com.invoicemate.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.invoicemate.config.JwtUtil;
+import com.invoicemate.config.PasswordPolicy;
 import com.invoicemate.dto.AuthResponse;
 import com.invoicemate.dto.LoginRequest;
 import com.invoicemate.dto.RegisterRequest;
@@ -12,6 +13,7 @@ import com.invoicemate.model.EmailOtp;
 import com.invoicemate.model.User;
 import com.invoicemate.repository.EmailOtpRepository;
 import com.invoicemate.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,21 +30,23 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class AuthService {
 
     private static final SecureRandom OTP_RANDOM = new SecureRandom();
     private static final int MAX_OTP_ATTEMPTS = 5;
-    private static final int OTP_EXPIRY_MINUTES = 10;
-    private static final Set<String> COMMON_WEAK_PASSWORDS = Set.of(
-            "12345678", "123456789", "1234567890", "87654321",
-            "password", "password1", "password12", "password123", "passw0rd", "p@ssword1",
-            "qwerty123", "qwerty1234", "qwertyui", "qwertyuiop",
-            "abc12345", "welcome1", "welcome123", "admin123", "admin1234",
-            "letmein1", "letmein123", "iloveyou1", "changeme1", "test1234",
-            "invoicemate", "invoicemate1", "invoicemate123", "00000000", "11111111"
-    );
+    private static final int OTP_EXPIRY_MINUTES = 5;
+    private static final int MAX_LOGIN_ATTEMPTS = 5;
+    private static final long LOGIN_LOCKOUT_MS = 5 * 60_000L;
+    private static final int MAX_LOGIN_TRACKERS = 5_000;
+
+    // Key: normalized email, Value: [failedCount, lockUntilEpochMs]
+    private final ConcurrentHashMap<String, long[]> failedLogins = new ConcurrentHashMap<>();
+
+    @Value("${google.client-id:}")
+    private String googleClientId;
 
     private final UserRepository userRepository;
     private final EmailOtpRepository emailOtpRepository;
@@ -78,48 +82,20 @@ public class AuthService {
     }
 
     private AuthResponse buildAuthResponse(User user, boolean rememberMe) {
-        String token = jwtUtil.generateToken(user.getEmail(), user.getId(), rememberMe);
+        String role = user.getRole();
+        String token = "USER".equals(role)
+                ? jwtUtil.generateToken(user.getEmail(), user.getId(), rememberMe)
+                : jwtUtil.generateToken(user.getEmail(), user.getId(), role, rememberMe);
         return new AuthResponse(token, user.getFullName(), user.getEmail(),
                 user.getBusinessName(), user.getLogoPath(),
                 user.getSubscriptionTier(), user.getProExpiryDate());
     }
 
     /**
-     * Enforces strict password rules for newly registered accounts only.
+     * Enforces strict password rules for newly registered accounts and password resets.
      */
     public void validateNewAccountPassword(String password, String email) {
-        if (password == null || password.length() < 8 || password.length() > 64) {
-            throw new BadRequestException("Password must be between 8 and 64 characters.");
-        }
-        boolean hasUpper = false;
-        boolean hasLower = false;
-        boolean hasDigit = false;
-        for (int i = 0; i < password.length(); i++) {
-            char ch = password.charAt(i);
-            if (Character.isUpperCase(ch)) hasUpper = true;
-            else if (Character.isLowerCase(ch)) hasLower = true;
-            else if (Character.isDigit(ch)) hasDigit = true;
-        }
-        if (!hasUpper || !hasLower) {
-            throw new BadRequestException("Password must include at least 1 uppercase letter and 1 lowercase letter.");
-        }
-        if (!hasDigit) {
-            throw new BadRequestException("Password must include at least 1 number.");
-        }
-
-        String lowerPass = password.trim().toLowerCase(Locale.ROOT);
-        if (COMMON_WEAK_PASSWORDS.contains(lowerPass) || password.chars().distinct().count() <= 2) {
-            throw new BadRequestException("Please choose a stronger password — common weak passwords are not allowed.");
-        }
-
-        String normEmail = normalizeEmail(email);
-        if (!normEmail.isEmpty()) {
-            String localPart = normEmail.contains("@") ? normEmail.substring(0, normEmail.indexOf('@')) : normEmail;
-            if (lowerPass.equals(normEmail) || lowerPass.contains(normEmail)
-                    || (localPart.length() >= 4 && lowerPass.equals(localPart))) {
-                throw new BadRequestException("Password cannot match your email address.");
-            }
-        }
+        PasswordPolicy.validateNewPassword(password, email);
     }
 
     @Transactional
@@ -139,6 +115,7 @@ public class AuthService {
             user.setBusinessName(req.getBusinessName().trim());
         }
         user.setPassword(passwordEncoder.encode(req.getPassword()));
+        user.setRole("USER");
         user.setSubscriptionTier("FREE");
         user.setProExpiryDate(null);
         user = userRepository.save(user);
@@ -149,14 +126,35 @@ public class AuthService {
 
     public AuthResponse login(LoginRequest req) {
         String normEmail = normalizeEmail(req.getEmail());
-        User user = userRepository.findByEmailIgnoreCase(normEmail)
-                .orElseThrow(() -> new UnauthorizedException("Invalid credentials"));
-        
-        if (!passwordEncoder.matches(req.getPassword(), user.getPassword())) {
+        long now = System.currentTimeMillis();
+        long[] lockInfo = failedLogins.get(normEmail);
+        if (lockInfo != null && lockInfo[1] > now) {
+            throw new UnauthorizedException("Too many failed sign-in attempts. Please wait a few minutes or reset your password.");
+        }
+
+        User user = userRepository.findByEmailIgnoreCase(normEmail).orElse(null);
+        if (user == null || !passwordEncoder.matches(req.getPassword(), user.getPassword())) {
+            recordFailedLogin(normEmail, now);
             throw new UnauthorizedException("Invalid credentials");
         }
-        
+
+        failedLogins.remove(normEmail);
         return buildAuthResponse(user, req.isRememberMe());
+    }
+
+    private void recordFailedLogin(String normEmail, long now) {
+        if (normEmail.isEmpty()) return;
+        if (failedLogins.size() > MAX_LOGIN_TRACKERS) {
+            failedLogins.entrySet().removeIf(e -> e.getValue()[1] > 0 && e.getValue()[1] <= now);
+        }
+        failedLogins.compute(normEmail, (k, v) -> {
+            if (v == null || (v[1] > 0 && v[1] <= now)) {
+                return new long[]{1L, 0L};
+            }
+            long next = v[0] + 1;
+            long lockUntil = next >= MAX_LOGIN_ATTEMPTS ? now + LOGIN_LOCKOUT_MS : 0L;
+            return new long[]{next, lockUntil};
+        });
     }
 
     @Transactional
@@ -212,6 +210,7 @@ public class AuthService {
                 user.setBusinessName(businessName.trim());
             }
             user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
+            user.setRole("USER");
             user.setSubscriptionTier("FREE");
             user = userRepository.save(user);
             isNewUser = true;
@@ -227,9 +226,7 @@ public class AuthService {
     @Transactional
     public void resetPasswordWithOtp(String rawEmail, String rawCode, String newPassword) {
         String email = normalizeEmail(rawEmail);
-        if (newPassword == null || newPassword.length() < 6) {
-            throw new BadRequestException("New password must be at least 6 characters");
-        }
+        validateNewAccountPassword(newPassword, email);
         User user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new BadRequestException("No account found with this email address"));
 
@@ -237,6 +234,7 @@ public class AuthService {
 
         user.setPassword(passwordEncoder.encode(newPassword));
         userRepository.save(user);
+        failedLogins.remove(email);
     }
 
     private void validateAndConsumeOtp(String email, String rawCode, String purpose) {
@@ -289,24 +287,33 @@ public class AuthService {
 
             // If JWT ID token (3 parts separated by dots) or access token
             if (credential.contains(".")) {
+                String encodedToken = URLEncoder.encode(credential.trim(), StandardCharsets.UTF_8);
                 request = HttpRequest.newBuilder()
-                        .uri(URI.create("https://oauth2.googleapis.com/tokeninfo?id_token=" + credential))
+                        .uri(URI.create("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodedToken))
                         .GET()
                         .build();
             } else {
                 request = HttpRequest.newBuilder()
                         .uri(URI.create("https://www.googleapis.com/oauth2/v3/userinfo"))
-                        .header("Authorization", "Bearer " + credential)
+                        .header("Authorization", "Bearer " + credential.trim())
                         .GET()
                         .build();
             }
 
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
-                throw new UnauthorizedException("Google authentication failed: " + response.body());
+                throw new UnauthorizedException("Google authentication failed");
             }
 
             JsonNode node = objectMapper.readTree(response.body());
+            if (credential.contains(".") && googleClientId != null && !googleClientId.isBlank()
+                    && node.has("aud") && !googleClientId.equals(node.get("aud").asText())) {
+                throw new UnauthorizedException("Google token audience mismatch");
+            }
+            if (node.has("email_verified") && !"true".equalsIgnoreCase(node.get("email_verified").asText())) {
+                throw new UnauthorizedException("Google email address is not verified");
+            }
+
             String email = node.has("email") ? node.get("email").asText() : null;
             String name = node.has("name") ? node.get("name").asText() : null;
 
@@ -321,6 +328,7 @@ public class AuthService {
                 newUser.setEmail(normEmail);
                 newUser.setFullName(name != null && !name.isBlank() ? name.trim() : normEmail.split("@")[0]);
                 newUser.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
+                newUser.setRole("USER");
                 newUser.setSubscriptionTier("FREE");
                 return userRepository.save(newUser);
             });

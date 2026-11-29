@@ -51,6 +51,13 @@ public class InvoiceService {
             if (fixed > 0) {
                 System.out.println(">> [InvoiceMate] Repaired " + fixed + " misclassified estimate record(s).");
             }
+            List<Invoice> missingTokens = invoiceRepository.findByShareTokenIsNullOrShareToken("");
+            if (missingTokens != null && !missingTokens.isEmpty()) {
+                for (Invoice inv : missingTokens) {
+                    inv.setShareToken(UUID.randomUUID().toString().replace("-", ""));
+                }
+                invoiceRepository.saveAll(missingTokens);
+            }
         } catch (Exception ignored) {}
     }
 
@@ -222,7 +229,7 @@ public class InvoiceService {
     public InvoiceResponse getInvoice(Long userId, Long invoiceId) {
         Invoice inv = getOwnedInvoice(userId, invoiceId);
         updateStatusIfOverdue(inv);
-        Customer c = customerRepository.findById(inv.getCustomerId()).orElse(null);
+        Customer c = loadOwnedCustomer(userId, inv.getCustomerId());
         List<InvoiceItem> items = itemRepository.findByInvoiceId(invoiceId);
         User user = userRepository.findById(userId).orElse(null);
         return InvoiceResponse.fromInvoice(inv, c, items, user);
@@ -241,19 +248,20 @@ public class InvoiceService {
     @Transactional
     public InvoiceResponse createInvoice(Long userId, InvoiceRequest req) {
         User user = userRepository.findById(userId).orElseThrow();
+        verifyCustomerOwnership(userId, req.getCustomerId());
         Invoice inv = new Invoice();
         inv.setUserId(userId);
         inv.setCustomerId(req.getCustomerId());
         inv.setInvoiceDate(req.getInvoiceDate() != null ? req.getInvoiceDate() : LocalDate.now());
         inv.setDueDate(req.getDueDate() != null ? req.getDueDate() : inv.getInvoiceDate().plusDays(30));
-        
-        inv.setDiscountPercent(req.getDiscountPercent());
-        inv.setGstPercent(req.getGstPercent());
+
+        inv.setDiscountPercent(clampPercent(req.getDiscountPercent()));
+        inv.setGstPercent(clampPercent(req.getGstPercent()));
         inv.setTemplate(req.getTemplate() != null ? req.getTemplate() : "modern");
         inv.setNotes(req.getNotes());
         inv.setDraft(req.isDraft());
         inv.setEstimate(req.isEstimate());
-        inv.setAmountPaid(req.getAmountPaid());
+        inv.setAmountPaid(Math.max(0.0, req.getAmountPaid()));
 
         // Update company name and UPI ID on user if provided in invoice request
         if (req.getBusinessName() != null && !req.getBusinessName().isBlank()) {
@@ -292,15 +300,16 @@ public class InvoiceService {
     @Transactional
     public InvoiceResponse updateInvoice(Long userId, Long invoiceId, InvoiceRequest req) {
         Invoice inv = getOwnedInvoice(userId, invoiceId);
+        verifyCustomerOwnership(userId, req.getCustomerId());
         inv.setCustomerId(req.getCustomerId());
         inv.setInvoiceDate(req.getInvoiceDate());
         inv.setDueDate(req.getDueDate());
-        inv.setDiscountPercent(req.getDiscountPercent());
-        inv.setGstPercent(req.getGstPercent());
+        inv.setDiscountPercent(clampPercent(req.getDiscountPercent()));
+        inv.setGstPercent(clampPercent(req.getGstPercent()));
         inv.setTemplate(req.getTemplate() != null ? req.getTemplate() : inv.getTemplate());
         inv.setNotes(req.getNotes());
         inv.setDraft(req.isDraft());
-        inv.setAmountPaid(req.getAmountPaid());
+        inv.setAmountPaid(Math.max(0.0, req.getAmountPaid()));
         if (req.getInvoiceNumber() != null && !req.getInvoiceNumber().trim().isEmpty()) {
             inv.setInvoiceNumber(req.getInvoiceNumber().trim());
         }
@@ -416,20 +425,54 @@ public class InvoiceService {
         return inv;
     }
 
+    private Customer loadOwnedCustomer(Long userId, Long customerId) {
+        if (customerId == null) return null;
+        Customer c = customerRepository.findById(customerId).orElse(null);
+        if (c != null && c.getUserId() != null && !c.getUserId().equals(userId)) {
+            return null;
+        }
+        return c;
+    }
+
+    private void verifyCustomerOwnership(Long userId, Long customerId) {
+        if (customerId == null) return;
+        Customer c = customerRepository.findById(customerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Customer not found"));
+        if (c.getUserId() != null && !c.getUserId().equals(userId)) {
+            throw new UnauthorizedException("Not your customer");
+        }
+    }
+
+    private double clampPercent(double val) {
+        if (Double.isNaN(val) || Double.isInfinite(val)) return 0.0;
+        return Math.max(0.0, Math.min(100.0, val));
+    }
+
     private void calculateTotals(Invoice inv, List<InvoiceItemRequest> items) {
-        double subtotal = 0;
+        double subtotal = 0.0;
         if (items != null) {
             for (InvoiceItemRequest item : items) {
+                if (item.getQuantity() <= 0) {
+                    throw new BadRequestException("Item quantity must be at least 1");
+                }
+                if (item.getPrice() < 0 || Double.isNaN(item.getPrice()) || Double.isInfinite(item.getPrice())) {
+                    throw new BadRequestException("Item price cannot be negative");
+                }
                 subtotal += item.getQuantity() * item.getPrice();
             }
         }
+        subtotal = Math.max(0.0, subtotal);
         inv.setSubtotal(subtotal);
-        double discountAmount = subtotal * inv.getDiscountPercent() / 100.0;
+        double discPct = clampPercent(inv.getDiscountPercent());
+        double gstPct = clampPercent(inv.getGstPercent());
+        inv.setDiscountPercent(discPct);
+        inv.setGstPercent(gstPct);
+        double discountAmount = Math.max(0.0, subtotal * discPct / 100.0);
         inv.setDiscountAmount(discountAmount);
-        double afterDiscount = subtotal - discountAmount;
-        double gstAmount = afterDiscount * inv.getGstPercent() / 100.0;
+        double afterDiscount = Math.max(0.0, subtotal - discountAmount);
+        double gstAmount = Math.max(0.0, afterDiscount * gstPct / 100.0);
         inv.setGstAmount(gstAmount);
-        inv.setGrandTotal(afterDiscount + gstAmount);
+        inv.setGrandTotal(Math.max(0.0, afterDiscount + gstAmount));
     }
 
     // Stock additions and reductions are strictly manual; creating or editing invoices must not mutate inventory.
@@ -483,29 +526,9 @@ public class InvoiceService {
 
     @Transactional
     public InvoiceResponse getPublicInvoiceByToken(String token) {
-        if (token == null || token.trim().isEmpty()) {
-            throw new ResourceNotFoundException("Invalid or missing invoice token");
-        }
-
-        Invoice inv = invoiceRepository.findByShareToken(token).orElse(null);
-        if (inv == null) {
-            try {
-                Long id = Long.parseLong(token);
-                inv = invoiceRepository.findById(id).orElse(null);
-            } catch (Exception ignored) {}
-        }
-
-        if (inv == null) {
-            throw new ResourceNotFoundException("Invoice not found or public link has expired");
-        }
-
-        if (inv.getShareToken() == null || inv.getShareToken().isEmpty()) {
-            inv.setShareToken(java.util.UUID.randomUUID().toString().replace("-", ""));
-            invoiceRepository.save(inv);
-        }
-
+        Invoice inv = findInvoiceByShareTokenOnly(token);
         updateStatusIfOverdue(inv);
-        Customer c = customerRepository.findById(inv.getCustomerId()).orElse(null);
+        Customer c = loadOwnedCustomer(inv.getUserId(), inv.getCustomerId());
         List<InvoiceItem> items = itemRepository.findByInvoiceId(inv.getId());
         User user = userRepository.findById(inv.getUserId()).orElse(null);
 
@@ -515,14 +538,14 @@ public class InvoiceService {
     }
 
     public Invoice getInvoiceEntityByToken(String token) {
-        Invoice inv = invoiceRepository.findByShareToken(token).orElse(null);
-        if (inv == null) {
-            try {
-                Long id = Long.parseLong(token);
-                inv = invoiceRepository.findById(id).orElse(null);
-            } catch (Exception ignored) {}
+        return findInvoiceByShareTokenOnly(token);
+    }
+
+    private Invoice findInvoiceByShareTokenOnly(String token) {
+        if (token == null || token.trim().length() < 8) {
+            throw new ResourceNotFoundException("Invalid or missing invoice share token");
         }
-        if (inv == null) throw new ResourceNotFoundException("Invoice not found");
-        return inv;
+        return invoiceRepository.findByShareToken(token.trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice not found or public link has expired"));
     }
 }

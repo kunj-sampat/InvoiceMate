@@ -58,6 +58,7 @@ public class CreditNoteService {
             throw new UnauthorizedException("Not your invoice");
         }
         String custName = customerRepository.findById(inv.getCustomerId())
+                .filter(c -> c.getUserId() == null || c.getUserId().equals(userId))
                 .map(Customer::getName).orElse("Client");
         return creditNoteRepository.findByInvoiceIdOrderByCreatedAtDesc(invoiceId).stream()
                 .map(cn -> CreditNoteResponse.from(cn, inv.getInvoiceNumber(), custName))
@@ -165,6 +166,7 @@ public class CreditNoteService {
         activityRepository.save(act);
 
         String custName = customerRepository.findById(inv.getCustomerId())
+                .filter(c -> c.getUserId() == null || c.getUserId().equals(userId))
                 .map(Customer::getName).orElse("Client");
         return CreditNoteResponse.from(cn, inv.getInvoiceNumber(), custName);
     }

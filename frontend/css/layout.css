@@ -211,6 +211,8 @@ body.invoza-theme {
   height: 17px;
   stroke: currentColor;
   stroke-width: 2;
+  flex-shrink: 0;
+  overflow: visible;
   transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -539,7 +541,14 @@ body.invoza-theme {
   font-size: 14px;
   position: relative;
   text-decoration: none;
+  flex-shrink: 0;
   transition: all 0.15s ease;
+}
+
+.invoza-circle-btn svg {
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
 }
 
 .invoza-circle-btn:hover {

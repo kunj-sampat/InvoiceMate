@@ -1,5 +1,36 @@
 // js/api.js
 
+function _safeEscapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function _sanitizeLogoUrl(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('/uploads/logos/') && !lower.includes('..') && /\.(png|jpg|jpeg|webp)$/i.test(lower)) {
+    return trimmed;
+  }
+  if (/^assets\/[a-z0-9._-]+\.(png|jpg|jpeg|webp|svg)$/i.test(lower)) {
+    return trimmed;
+  }
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=]+$/i.test(lower)) {
+    return trimmed;
+  }
+  return '';
+}
+
+if (typeof window !== 'undefined') {
+  if (typeof window.escapeHtml !== 'function') window.escapeHtml = _safeEscapeHtml;
+  window.sanitizeLogoUrl = _sanitizeLogoUrl;
+}
+
 // Automatically point to Spring Boot backend if frontend is opened via Live Server (port 5500), file://, or other dev host
 const API_BASE_URL = (() => {
   if (typeof window === 'undefined') return '';
@@ -364,11 +395,11 @@ function showConfirmDialog(arg1 = {}, arg2 = null, arg3 = null, arg4 = null) {
             : '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>'
           }
         </div>
-        <h3 class="invoza-confirm-title">${title}</h3>
-        <p class="invoza-confirm-msg">${message}</p>
+        <h3 class="invoza-confirm-title">${_safeEscapeHtml(title)}</h3>
+        <p class="invoza-confirm-msg">${_safeEscapeHtml(message)}</p>
         <div class="invoza-confirm-actions">
-          <button type="button" class="invoza-btn-cancel">${cancelText}</button>
-          <button type="button" class="invoza-btn-confirm">${confirmText}</button>
+          <button type="button" class="invoza-btn-cancel">${_safeEscapeHtml(cancelText)}</button>
+          <button type="button" class="invoza-btn-confirm">${_safeEscapeHtml(confirmText)}</button>
         </div>
       </div>
     `;
@@ -527,24 +558,27 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
   const tpl = (templateName || 'modern').toLowerCase();
   previewEl.className = `invoice-preview template-${tpl}`;
 
-  const docTitle = doc.docTitle || 'INVOICE';
-  const docNum = doc.docNumber || 'INV-0001';
-  const docDate = doc.docDate || '-';
-  const dueDate = doc.dueDate || '-';
-  const dueLabel = doc.dueLabel || 'Due Date';
-  
+  const esc = _safeEscapeHtml;
+  const docTitle = esc(doc.docTitle || 'INVOICE');
+  const docNum = esc(doc.docNumber || 'INV-0001');
+  const docDate = esc(doc.docDate || '-');
+  const dueDate = esc(doc.dueDate || '-');
+  const dueLabel = esc(doc.dueLabel || 'Due Date');
+
   // Prioritize Company / Business Name over user personal name
-  const bizName = doc.businessName || doc.bizName || localStorage.getItem('businessName') || 'My Business';
-  const bizAddress = doc.businessAddress || doc.bizAddress || 'Mumbai, Maharashtra, India';
-  const bizPhone = doc.businessPhone || doc.bizPhone || '+91 98765 43210';
-  const bizEmail = doc.businessEmail || doc.bizEmail || localStorage.getItem('userEmail') || 'billing@invoicemate.in';
-  
-  const custName = doc.customerName || 'Client Name';
-  const custEmail = doc.customerEmail || '';
-  const custPhone = doc.customerPhone || '';
-  const custAddress = doc.customerAddress || '';
-  const notes = doc.notes || 'Thank you for your business. Please remit payment by the due date.';
-  
+  const rawBizName = doc.businessName || doc.bizName || localStorage.getItem('businessName') || 'My Business';
+  const bizName = esc(rawBizName);
+  const bizInitial = esc((rawBizName || 'M').trim().charAt(0).toUpperCase());
+  const bizAddress = esc(doc.businessAddress || doc.bizAddress || 'Mumbai, Maharashtra, India');
+  const bizPhone = esc(doc.businessPhone || doc.bizPhone || '+91 98765 43210');
+  const bizEmail = esc(doc.businessEmail || doc.bizEmail || localStorage.getItem('userEmail') || 'billing@invoicemate.in');
+
+  const custName = esc(doc.customerName || 'Client Name');
+  const custEmail = esc(doc.customerEmail || '');
+  const custPhone = esc(doc.customerPhone || '');
+  const custAddress = esc(doc.customerAddress || '');
+  const notes = esc(doc.notes || 'Thank you for your business. Please remit payment by the due date.').replace(/\r?\n/g, '<br>');
+
   const items = Array.isArray(doc.items) && doc.items.length > 0
     ? doc.items
     : [{ name: 'Sample Service / Product', hsnSacCode: '9983', quantity: 1, price: 0, total: 0 }];
@@ -556,13 +590,13 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
   const amountPaid = Number(doc.amountPaid !== undefined ? doc.amountPaid : (doc.advancePaid || 0));
   const balanceDue = Math.max(0, grandTotal - amountPaid);
 
-  const subtotalText = doc.subtotalText || formatCurrency(subtotal);
-  const discountText = doc.discountText || formatCurrency(discountAmount);
-  const gstText = doc.gstText || formatCurrency(gstAmount);
-  const grandText = doc.grandText || formatCurrency(grandTotal);
-  const advanceText = formatCurrency(amountPaid);
-  const balanceText = formatCurrency(balanceDue);
-  const logoUrl = doc.logoUrl || localStorage.getItem('userLogo') || '';
+  const subtotalText = esc(doc.subtotalText || formatCurrency(subtotal));
+  const discountText = esc(doc.discountText || formatCurrency(discountAmount));
+  const gstText = esc(doc.gstText || formatCurrency(gstAmount));
+  const grandText = esc(doc.grandText || formatCurrency(grandTotal));
+  const advanceText = esc(formatCurrency(amountPaid));
+  const balanceText = esc(formatCurrency(balanceDue));
+  const logoUrl = _sanitizeLogoUrl(doc.logoUrl || localStorage.getItem('userLogo') || '');
 
   // White-label watermark removal check
   const isPro = localStorage.getItem('invoza_user_tier') === 'PRO';
@@ -582,9 +616,9 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
     const payableAmount = amountPaid > 0 ? balanceDue : grandTotal;
     upiWidgetHtml = InvoiceMateUPI.renderWidgetHTML({
       upiId: upiId,
-      payeeName: bizName,
+      payeeName: rawBizName,
       amount: payableAmount,
-      invoiceNumber: docNum
+      invoiceNumber: doc.docNumber || 'INV-0001'
     });
   }
 
@@ -592,25 +626,25 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
   if (tpl === 'business') {
     const rowsHtml = items.map((it, idx) => {
       const lineTotal = it.total !== undefined ? it.total : (it.quantity * it.price);
-      const hsn = it.hsnSacCode || it.hsnCode || '-';
+      const hsn = esc(it.hsnSacCode || it.hsnCode || '-');
       return `
         <tr>
           <td class="col-num">${String(idx + 1).padStart(2, '0')}</td>
           <td class="col-desc">
-            <strong>${it.name || 'Item'}</strong>
-            ${it.description ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">${it.description}</div>` : ''}
+            <strong>${esc(it.name || 'Item')}</strong>
+            ${it.description ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">${esc(it.description)}</div>` : ''}
           </td>
           <td class="col-hsn">${hsn}</td>
           <td class="col-rate">${formatCurrency(it.price || 0)}</td>
-          <td class="col-qty">${it.quantity || 1}</td>
+          <td class="col-qty">${Number(it.quantity || 1)}</td>
           <td class="col-total">${formatCurrency(lineTotal || 0)}</td>
         </tr>
       `;
     }).join('');
 
     const logoHtml = logoUrl
-      ? `<img src="${logoUrl}" alt="${bizName}" class="inv-brand-logo" style="max-height:50px;max-width:160px;background:#fff;border-radius:6px;padding:3px;">`
-      : `<div class="biz-logo-box">${bizName.charAt(0).toUpperCase()}</div>`;
+      ? `<img src="${esc(logoUrl)}" alt="${bizName}" class="inv-brand-logo" style="max-height:50px;max-width:160px;background:#fff;border-radius:6px;padding:3px;">`
+      : `<div class="biz-logo-box">${bizInitial}</div>`;
 
     previewEl.innerHTML = `
       <div class="biz-top-accent"></div>
@@ -709,24 +743,24 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
   if (tpl === 'modern') {
     const rowsHtml = items.map((it, idx) => {
       const lineTotal = it.total !== undefined ? it.total : (it.quantity * it.price);
-      const hsn = it.hsnSacCode || it.hsnCode || '-';
+      const hsn = esc(it.hsnSacCode || it.hsnCode || '-');
       return `
         <tr>
           <td class="col-num">${String(idx + 1).padStart(2, '0')}</td>
           <td class="col-desc">
-            <strong>${it.name || 'Item'}</strong>
-            ${it.description ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">${it.description}</div>` : ''}
+            <strong>${esc(it.name || 'Item')}</strong>
+            ${it.description ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">${esc(it.description)}</div>` : ''}
           </td>
           <td class="col-hsn">${hsn}</td>
           <td class="col-rate">${formatCurrency(it.price || 0)}</td>
-          <td class="col-qty">${it.quantity || 1}</td>
+          <td class="col-qty">${Number(it.quantity || 1)}</td>
           <td class="col-total">${formatCurrency(lineTotal || 0)}</td>
         </tr>
       `;
     }).join('');
 
     const logoHtml = logoUrl
-      ? `<img src="${logoUrl}" alt="${bizName}" class="inv-brand-logo" style="max-height:48px;margin-bottom:8px;">`
+      ? `<img src="${esc(logoUrl)}" alt="${bizName}" class="inv-brand-logo" style="max-height:48px;margin-bottom:8px;">`
       : '';
 
     previewEl.innerHTML = `
@@ -817,21 +851,21 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
   if (tpl === 'minimal') {
     const rowsHtml = items.map((it, idx) => {
       const lineTotal = it.total !== undefined ? it.total : (it.quantity * it.price);
-      const hsn = it.hsnSacCode || it.hsnCode || '-';
+      const hsn = esc(it.hsnSacCode || it.hsnCode || '-');
       return `
         <tr>
           <td class="col-num">${String(idx + 1).padStart(2, '0')}</td>
-          <td class="col-desc"><strong>${it.name || 'Item'}</strong></td>
+          <td class="col-desc"><strong>${esc(it.name || 'Item')}</strong></td>
           <td class="col-hsn">${hsn}</td>
           <td class="col-rate">${formatCurrency(it.price || 0)}</td>
-          <td class="col-qty">${it.quantity || 1}</td>
+          <td class="col-qty">${Number(it.quantity || 1)}</td>
           <td class="col-total">${formatCurrency(lineTotal || 0)}</td>
         </tr>
       `;
     }).join('');
 
     const logoHtml = logoUrl
-      ? `<img src="${logoUrl}" alt="${bizName}" class="inv-brand-logo" style="margin-left:auto;margin-bottom:8px;max-height:44px;">`
+      ? `<img src="${esc(logoUrl)}" alt="${bizName}" class="inv-brand-logo" style="margin-left:auto;margin-bottom:8px;max-height:44px;">`
       : '';
 
     previewEl.innerHTML = `
@@ -916,21 +950,21 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
   // 4. CLASSIC TEMPLATE
   const rowsHtml = items.map((it, idx) => {
     const lineTotal = it.total !== undefined ? it.total : (it.quantity * it.price);
-    const hsn = it.hsnSacCode || it.hsnCode || '-';
+    const hsn = esc(it.hsnSacCode || it.hsnCode || '-');
     return `
       <tr>
         <td class="col-num">${idx + 1}</td>
-        <td class="col-desc"><strong>${it.name || 'Item'}</strong></td>
+        <td class="col-desc"><strong>${esc(it.name || 'Item')}</strong></td>
         <td class="col-hsn">${hsn}</td>
         <td class="col-rate">${formatCurrency(it.price || 0)}</td>
-        <td class="col-qty">${it.quantity || 1}</td>
+        <td class="col-qty">${Number(it.quantity || 1)}</td>
         <td class="col-total">${formatCurrency(lineTotal || 0)}</td>
       </tr>
     `;
   }).join('');
 
   const logoHtml = logoUrl
-    ? `<img src="${logoUrl}" alt="${bizName}" class="inv-brand-logo" style="margin-bottom:8px;max-height:46px;">`
+    ? `<img src="${esc(logoUrl)}" alt="${bizName}" class="inv-brand-logo" style="margin-bottom:8px;max-height:46px;">`
     : '';
 
   previewEl.innerHTML = `
@@ -1037,7 +1071,7 @@ function buildShareMessage(doc, type = 'invoice') {
   const dueDate = formatDate(doc.dueDate || doc.validUntil || '');
   const amount = formatCurrency(doc.grandTotal !== undefined ? doc.grandTotal : (doc.balanceDue !== undefined ? doc.balanceDue : (doc.total || 0)));
 
-  const publicLink = (doc.shareToken || doc.id) ? `${window.location.origin}/pay.html?token=${doc.shareToken || doc.id}` : '';
+  const publicLink = doc.shareToken ? `${window.location.origin}/pay.html?token=${encodeURIComponent(doc.shareToken)}` : '';
 
   if (type === 'reminder') {
     return `*PAYMENT REMINDER*\n\n` +

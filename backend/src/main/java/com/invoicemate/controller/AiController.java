@@ -90,10 +90,29 @@ public class AiController {
         return grokAiService.testConnection();
     }
 
+    private Long parsePositiveId(Object rawId, String fieldName) {
+        if (rawId == null) {
+            throw new com.invoicemate.exception.BadRequestException(fieldName + " is required");
+        }
+        try {
+            long val = Long.parseLong(rawId.toString().trim());
+            if (val <= 0) throw new NumberFormatException();
+            return val;
+        } catch (NumberFormatException e) {
+            throw new com.invoicemate.exception.BadRequestException("Invalid " + fieldName);
+        }
+    }
+
+    private String boundText(String raw, int maxLen) {
+        if (raw == null) return "";
+        String clean = raw.replaceAll("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]", "").trim();
+        return clean.length() > maxLen ? clean.substring(0, maxLen) : clean;
+    }
+
     @PostMapping("/parse-invoice")
     public Map<String, Object> parseInvoice(@RequestBody Map<String, String> payload) {
-        String prompt = payload.get("prompt");
-        if (prompt == null || prompt.trim().isEmpty()) {
+        String prompt = boundText(payload.get("prompt"), 2000);
+        if (prompt.isEmpty()) {
             return Map.of("error", "Prompt cannot be empty");
         }
         return grokAiService.parseInvoicePrompt(prompt);
@@ -101,16 +120,13 @@ public class AiController {
 
     @PostMapping("/payment-reminders")
     public Map<String, Object> generatePaymentReminders(@RequestBody Map<String, Object> payload, HttpServletRequest request) {
-        Object invIdObj = payload.get("invoiceId");
-        if (invIdObj == null) {
-            return Map.of("error", "invoiceId is required");
-        }
-        Long invoiceId = Long.parseLong(invIdObj.toString());
+        Long invoiceId = parsePositiveId(payload.get("invoiceId"), "invoiceId");
         InvoiceResponse invoice = invoiceService.getInvoice(getUserId(), invoiceId);
 
         String baseUrl = getBaseUrl(request);
-        String publicToken = invoice.getShareToken() != null ? invoice.getShareToken() : String.valueOf(invoice.getId());
-        String publicUrl = baseUrl + "/pay.html?token=" + publicToken;
+        String publicUrl = (invoice.getShareToken() != null && !invoice.getShareToken().isBlank())
+                ? baseUrl + "/pay.html?token=" + invoice.getShareToken()
+                : baseUrl + "/invoices.html";
 
         return grokAiService.generatePaymentReminders(invoice, publicUrl);
     }
@@ -137,17 +153,18 @@ public class AiController {
     /**
      * POST /api/ai/payment-risk
      * Body: { "customerId": 5, "customerName": "Acme Corp" }
-     * Fetches all invoice history for that customer and runs AI risk analysis.
+     * Fetches all invoice history for that owned customer and runs AI risk analysis.
      */
     @PostMapping("/payment-risk")
     public Map<String, Object> analyzePaymentRisk(@RequestBody Map<String, Object> payload) {
         Long userId = getUserId();
-        Object customerIdObj = payload.get("customerId");
-        if (customerIdObj == null) {
-            return Map.of("error", "customerId is required");
-        }
-        Long customerId = Long.parseLong(customerIdObj.toString());
-        String customerName = payload.getOrDefault("customerName", "Client").toString();
+        Long customerId = parsePositiveId(payload.get("customerId"), "customerId");
+        CustomerResponse ownedCustomer = customerService.getCustomerDetail(userId, customerId);
+        String customerName = boundText(
+                ownedCustomer != null && ownedCustomer.getName() != null
+                        ? ownedCustomer.getName()
+                        : String.valueOf(payload.getOrDefault("customerName", "Client")),
+                150);
 
         java.util.List<com.invoicemate.model.Invoice> rawInvoices =
             invoiceService.getInvoicesByCustomer(userId, customerId);
@@ -183,11 +200,11 @@ public class AiController {
      */
     @PostMapping("/terms-generator")
     public Map<String, Object> generateTermsAndNotes(@RequestBody Map<String, Object> payload) {
-        String businessName = payload.getOrDefault("businessName", "Your Business").toString();
-        String clientType = payload.getOrDefault("clientType", "Individual").toString();
-        String serviceType = payload.getOrDefault("serviceType", "Professional Services").toString();
-        String paymentTermsDays = payload.getOrDefault("paymentTermsDays", "30").toString();
-        boolean includeLateFee = Boolean.parseBoolean(payload.getOrDefault("includeLateFee", "true").toString());
+        String businessName = boundText(String.valueOf(payload.getOrDefault("businessName", "Your Business")), 150);
+        String clientType = boundText(String.valueOf(payload.getOrDefault("clientType", "Individual")), 60);
+        String serviceType = boundText(String.valueOf(payload.getOrDefault("serviceType", "Professional Services")), 150);
+        String paymentTermsDays = boundText(String.valueOf(payload.getOrDefault("paymentTermsDays", "30")), 12);
+        boolean includeLateFee = Boolean.parseBoolean(String.valueOf(payload.getOrDefault("includeLateFee", "true")));
 
         return grokAiService.generateTermsAndNotes(businessName, clientType, serviceType, paymentTermsDays, includeLateFee);
     }
@@ -197,8 +214,8 @@ public class AiController {
      */
     @PostMapping("/scan-receipt")
     public Map<String, Object> scanReceipt(@RequestBody Map<String, String> payload) {
-        String rawText = payload.get("rawText");
-        if (rawText == null || rawText.trim().isEmpty()) {
+        String rawText = boundText(payload.get("rawText"), 8000);
+        if (rawText.isEmpty()) {
             return Map.of("error", "Receipt text cannot be empty");
         }
         return grokAiService.scanReceiptText(rawText);
@@ -211,8 +228,8 @@ public class AiController {
     @SuppressWarnings("unchecked")
     public Map<String, Object> askCopilot(@RequestBody Map<String, Object> payload) {
         Long userId = getUserId();
-        String question = payload.get("question") != null ? payload.get("question").toString() : "";
-        if (question.isBlank()) {
+        String question = boundText(payload.get("question") != null ? payload.get("question").toString() : "", 1500);
+        if (question.isEmpty()) {
             return Map.of("error", "Please enter a question for the AI Copilot");
         }
         List<Map<String, String>> history = payload.get("history") instanceof List<?> rawHist
