@@ -618,6 +618,7 @@ function exportExpensesCsv() {
 // 6. AI RECEIPT & VENDOR BILL SCANNER (Image OCR + Groq Extraction)
 // ==========================================================================
 let lastScannedExpense = null;
+let lastSavedAiExpense = null;
 
 function initReceiptScanner() {
   const modal = document.getElementById('receipt-scanner-modal');
@@ -652,7 +653,7 @@ function initReceiptScanner() {
     }
     if (runBtn && runBtn.textContent.startsWith('AI Locked')) {
       runBtn.disabled = false;
-      runBtn.textContent = 'Extract with AI';
+      runBtn.textContent = 'Extract & Save with AI';
       if (statusEl && statusEl.style.color === 'rgb(185, 28, 28)') {
         statusEl.style.display = 'none';
         statusEl.style.color = '';
@@ -661,8 +662,15 @@ function initReceiptScanner() {
     return false;
   }
 
+  function resetSavedState() {
+    lastSavedAiExpense = null;
+    const savedBadge = document.getElementById('receipt-saved-badge');
+    if (savedBadge) savedBadge.style.display = 'none';
+  }
+
   function openScanner() {
     lastScannedExpense = null;
+    resetSavedState();
     if (applyBtn) applyBtn.style.display = 'none';
     const resBox = document.getElementById('receipt-ai-result');
     if (resBox) resBox.style.display = 'none';
@@ -672,6 +680,7 @@ function initReceiptScanner() {
   }
 
   window.addEventListener('invoza:ai-lock-changed', syncScannerLockUi);
+  rawTextArea?.addEventListener('input', resetSavedState);
 
   function closeScanner() {
     modal.style.display = 'none';
@@ -698,6 +707,7 @@ function initReceiptScanner() {
 
   sampleBtn?.addEventListener('click', () => {
     if (!rawTextArea) return;
+    resetSavedState();
     rawTextArea.value =
       'AMAZON WEB SERVICES INDIA PVT LTD\nTax Invoice #AWS-IN-2026-8842\nDate: ' +
       new Date().toISOString().split('T')[0] +
@@ -709,6 +719,7 @@ function initReceiptScanner() {
       if (typeof showToast === 'function') showToast('Please upload a valid PNG/JPG receipt image', 'warning');
       return;
     }
+    resetSavedState();
 
     const previewImg = document.getElementById('receipt-preview-img');
     const ocrStatus = document.getElementById('receipt-ocr-status');
@@ -804,21 +815,59 @@ function initReceiptScanner() {
       const resBox = document.getElementById('receipt-ai-result');
       const grid = document.getElementById('receipt-extracted-grid');
       const badge = document.getElementById('receipt-ai-model-badge');
+      const savedBadge = document.getElementById('receipt-saved-badge');
       if (badge) badge.textContent = data.source || data.aiModel || 'AI Parsed';
+
+      const gstAmt = Number(data.gstAmount || 0);
+      const parsedAmount = Number(data.amount || 0);
+      const expensePayload = {
+        title: String(data.title || data.vendor || 'AI Scanned Expense').trim(),
+        category: data.category || 'Other',
+        amount: parsedAmount,
+        expenseDate: data.expenseDate || new Date().toISOString().split('T')[0],
+        paymentMethod: data.paymentMethod || 'UPI',
+        notes: ((data.notes || '') + (gstAmt > 0 ? ` [GST ITC: ₹${gstAmt.toFixed(2)}]` : '')).trim()
+      };
+
       if (grid) {
-        const gstAmt = Number(data.gstAmount || 0);
         grid.innerHTML = `
-          <div class="receipt-extracted-field"><label>Title / Vendor</label><strong>${escapeHtml(data.title || data.vendor || 'Expense')}</strong></div>
-          <div class="receipt-extracted-field"><label>Category</label><strong>${escapeHtml(data.category || 'Other')}</strong></div>
-          <div class="receipt-extracted-field"><label>Total Amount</label><strong style="color:#205646;">${formatCurrency(data.amount || 0)}</strong></div>
+          <div class="receipt-extracted-field"><label>Title / Vendor</label><strong>${escapeHtml(expensePayload.title)}</strong></div>
+          <div class="receipt-extracted-field"><label>Category</label><strong>${escapeHtml(expensePayload.category)}</strong></div>
+          <div class="receipt-extracted-field"><label>Total Amount</label><strong style="color:#205646;">${formatCurrency(parsedAmount)}</strong></div>
           <div class="receipt-extracted-field"><label>GST / ITC Paid</label><strong>${gstAmt > 0 ? formatCurrency(gstAmt) : '—'}</strong></div>
-          <div class="receipt-extracted-field"><label>Date</label><strong>${escapeHtml(data.expenseDate || '')}</strong></div>
-          <div class="receipt-extracted-field"><label>Payment Method</label><strong>${escapeHtml(data.paymentMethod || 'UPI')}</strong></div>
+          <div class="receipt-extracted-field"><label>Date</label><strong>${escapeHtml(expensePayload.expenseDate)}</strong></div>
+          <div class="receipt-extracted-field"><label>Payment Method</label><strong>${escapeHtml(expensePayload.paymentMethod)}</strong></div>
         `;
       }
       if (resBox) resBox.style.display = 'block';
-      if (applyBtn) applyBtn.style.display = 'inline-flex';
-      if (typeof showToast === 'function') showToast('Receipt extracted cleanly!', 'success');
+
+      if (parsedAmount > 0) {
+        if (runBtn) runBtn.textContent = 'Saving to Expenses...';
+        let savedRecord = null;
+        if (lastSavedAiExpense?.id) {
+          savedRecord = await apiRequest('PUT', `/api/expenses/${lastSavedAiExpense.id}`, expensePayload);
+        } else {
+          savedRecord = await apiRequest('POST', '/api/expenses', expensePayload);
+        }
+        lastSavedAiExpense = savedRecord || { ...expensePayload };
+        if (savedBadge) savedBadge.style.display = 'inline-block';
+        if (applyBtn) {
+          applyBtn.textContent = 'Edit Saved Expense';
+          applyBtn.style.display = 'inline-flex';
+        }
+        currentExpPage = 0;
+        await Promise.all([loadExpenses(), loadProfitSummary()]);
+        if (typeof showToast === 'function') {
+          showToast(`Saved "${expensePayload.title}" (${formatCurrency(parsedAmount)}) to Expenses!`, 'success');
+        }
+      } else {
+        if (savedBadge) savedBadge.style.display = 'none';
+        if (applyBtn) {
+          applyBtn.textContent = 'Review & Save Manually';
+          applyBtn.style.display = 'inline-flex';
+        }
+        if (typeof showToast === 'function') showToast('Extracted receipt — please confirm the amount to save.', 'warning');
+      }
     } catch (err) {
       if (err?.status === 429 || err?.data?.aiLocked) {
         syncScannerLockUi();
@@ -835,6 +884,11 @@ function initReceiptScanner() {
   runBtn?.addEventListener('click', () => extractReceiptWithAi(null));
 
   applyBtn?.addEventListener('click', () => {
+    if (lastSavedAiExpense?.id) {
+      closeScanner();
+      openExpenseModal(lastSavedAiExpense);
+      return;
+    }
     if (!lastScannedExpense) return;
     closeScanner();
     openExpenseModal(null);
