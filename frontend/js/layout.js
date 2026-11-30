@@ -863,7 +863,7 @@ function initCommandPalette() {
     { id: 'nav-rec', title: 'Recurring Invoices', sub: 'Automated recurring billing schedules', url: 'recurring.html', badge: 'Page', icon: 'repeat', tags: 'subscriptions auto bill' },
     { id: 'nav-cust', title: 'Clients', sub: 'Customer directory & balances', url: 'customers.html', badge: 'Page', icon: 'users', tags: 'customers buyers contacts' },
     { id: 'nav-rep', title: 'GST & Reports', sub: 'AR aging, GSTR-1 & CA reports', url: 'reports.html', badge: 'Page', icon: 'chart', tags: 'tax gstr gst aging analytics' },
-    { id: 'nav-ai', title: 'AI Tools', sub: 'Smart parser, risk analysis & reminders', url: 'ai-tools.html', badge: 'Page', icon: 'spark', tags: 'ai grok copilot assistant' },
+    { id: 'nav-ai', title: 'MateAI Financial Copilot', sub: 'Open live AI financial insights & assistant', action: 'openAiCopilot', badge: 'AI', icon: 'spark', tags: 'ai grok copilot assistant' },
     { id: 'nav-set', title: 'Settings & Branding', sub: 'Business profile, logo, bank & UPI QR', url: 'settings.html', badge: 'Page', icon: 'gear', tags: 'profile bank upi logo password' }
   ];
 
@@ -931,6 +931,12 @@ function initCommandPalette() {
   }
 
   async function runPaletteAction(actionName) {
+    if (actionName === 'openAiCopilot') {
+      if (typeof window.openAiCopilot === 'function') {
+        window.openAiCopilot();
+      }
+      return;
+    }
     if (actionName === 'exportInvoicesCsv') {
       try {
         const token = localStorage.getItem('token');

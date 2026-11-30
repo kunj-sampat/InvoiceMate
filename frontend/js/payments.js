@@ -232,7 +232,8 @@ async function submitPayment() {
   submitBtn.textContent = 'Saving...';
 
   try {
-    await apiRequest('POST', `/api/invoices/${invoiceId}/payments`, {
+    await apiRequest('POST', '/api/payments', {
+      invoiceId: Number(invoiceId),
       amount,
       paymentMethod: method,
       paymentDate: date,
@@ -243,7 +244,7 @@ async function submitPayment() {
     closePaymentModal();
     loadPayments();
   } catch (err) {
-    showToast('Failed to record payment. Please try again.', 'error');
+    showToast(err.message || 'Failed to record payment. Please try again.', 'error');
   } finally {
     submitBtn.disabled = false;
     submitBtn.textContent = 'Record Payment';

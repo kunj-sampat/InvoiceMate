@@ -23,13 +23,13 @@ p {
   color: var(--color-text-secondary);
 }
 
-a {
+:where(a, a:visited) {
   color: var(--color-primary);
   text-decoration: none;
   transition: color 0.15s ease;
 }
 
-a:hover {
+:where(a, a:visited):hover {
   color: var(--color-primary-hover);
 }
 

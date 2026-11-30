@@ -89,6 +89,15 @@ async function loadInvoice(id) {
       }
     }
 
+    const editBtn = document.getElementById('edit-invoice-btn');
+    if (editBtn) {
+      editBtn.href = `create-invoice.html?id=${encodeURIComponent(id)}`;
+    }
+    const viewClientBtn = document.getElementById('btn-open-client-portal');
+    if (viewClientBtn && data.shareToken) {
+      viewClientBtn.href = `pay.html?token=${encodeURIComponent(data.shareToken)}`;
+    }
+
     loadPayments(id);
     if (!data.estimate) loadCreditNotes(id);
     loadActivities(id);

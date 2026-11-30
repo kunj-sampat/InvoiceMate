@@ -18,7 +18,7 @@ function setDefaultDates() {
   const firstOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
   const toISO = d => d.toISOString().split('T')[0];
   document.getElementById('from-date').value = toISO(firstOfMonth);
-  document.getElementById('to-date').value   = toISO(today);
+  document.getElementById('to-date').value = toISO(today);
 }
 
 async function loadCustomers() {
@@ -45,7 +45,7 @@ async function loadCustomers() {
 async function loadStatement() {
   const customerId = document.getElementById('customer-select').value;
   const from = document.getElementById('from-date').value;
-  const to   = document.getElementById('to-date').value;
+  const to = document.getElementById('to-date').value;
 
   if (!customerId) {
     showToast('Please select a customer', 'error');
@@ -65,7 +65,7 @@ let currentStatement = null;
 
 function renderStatement(stmt) {
   currentStatement = stmt;
-  document.getElementById('statement-empty').style.display  = 'none';
+  document.getElementById('statement-empty').style.display = 'none';
   document.getElementById('statement-output').style.display = 'block';
 
   const fmt = n => {
@@ -79,17 +79,17 @@ function renderStatement(stmt) {
   };
 
   // Header
-  document.getElementById('stmt-customer-name').textContent    = stmt.customerName || '';
-  document.getElementById('stmt-customer-email').textContent   = stmt.customerEmail || '';
-  document.getElementById('stmt-customer-phone').textContent   = stmt.customerPhone || '';
+  document.getElementById('stmt-customer-name').textContent = stmt.customerName || '';
+  document.getElementById('stmt-customer-email').textContent = stmt.customerEmail || '';
+  document.getElementById('stmt-customer-phone').textContent = stmt.customerPhone || '';
   document.getElementById('stmt-customer-address').textContent = stmt.customerAddress || '';
   document.getElementById('stmt-period').textContent = `Period: ${fmtDate(stmt.fromDate)} to ${fmtDate(stmt.toDate)}`;
   document.getElementById('stmt-generated').textContent = `Generated: ${new Date().toLocaleString('en-IN')}`;
 
   // Summary
   document.getElementById('stmt-total-invoiced').textContent = fmt(stmt.totalInvoiced);
-  document.getElementById('stmt-total-paid').textContent     = fmt(stmt.totalPaid);
-  document.getElementById('stmt-balance-due').textContent    = fmt(stmt.balanceDue);
+  document.getElementById('stmt-total-paid').textContent = fmt(stmt.totalPaid);
+  document.getElementById('stmt-balance-due').textContent = fmt(stmt.balanceDue);
 
   const entries = stmt.entries || [];
   document.getElementById('stmt-entry-count').textContent = `${entries.length} transaction${entries.length !== 1 ? 's' : ''}`;
@@ -115,6 +115,8 @@ function renderStatement(stmt) {
           ${e.type === 'INVOICE' ? 'Invoice' : 'Payment'}
         </span>
       </td>
+      <td style="font-weight:600;">${e.reference || '-'}</td>
+      <td style="color:var(--color-text-secondary);">${e.description || '-'}</td>
       <td style="font-weight:600;">${(window.escapeHtml || ((s) => String(s ?? '')))(e.reference || '-')}</td>
       <td style="color:var(--color-text-secondary);">${(window.escapeHtml || ((s) => String(s ?? '')))(e.description || '-')}</td>
       <td style="text-align:right;color:var(--color-danger);font-weight:500;">${e.debit !== null ? fmt(e.debit) : '-'}</td>

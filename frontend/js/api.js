@@ -29,6 +29,19 @@ function _sanitizeLogoUrl(raw) {
 if (typeof window !== 'undefined') {
   if (typeof window.escapeHtml !== 'function') window.escapeHtml = _safeEscapeHtml;
   window.sanitizeLogoUrl = _sanitizeLogoUrl;
+
+  // Reset any legacy theme/accent overrides so InvoiceMate's core green light palette always stays intact
+  try {
+    localStorage.removeItem('invoza_theme');
+    localStorage.removeItem('invoza_accent');
+    if (typeof document !== 'undefined') {
+      document.documentElement.removeAttribute('data-theme');
+      document.documentElement.style.removeProperty('--color-primary');
+      document.addEventListener('DOMContentLoaded', () => {
+        document.body?.classList.remove('dark');
+      });
+    }
+  } catch (e) { }
 }
 
 // Automatically point to Spring Boot backend if frontend is opened via Live Server (port 5500), file://, or other dev host
@@ -51,7 +64,7 @@ const _apiCache = {
   // TTL in ms per URL pattern
   getTtl(url) {
     if (url.includes('/api/dashboard')) return 60000;      // 60s
-    if (url.includes('/api/settings'))  return 300000;     // 5min
+    if (url.includes('/api/settings')) return 300000;     // 5min
     if (url.includes('/api/invoices')) {
       if (url.includes('search=') || url.includes('status=') || url.includes('from=') || url.includes('to=')) {
         return 0; // Never cache search / filtered queries
@@ -59,11 +72,11 @@ const _apiCache = {
       return 60000; // 60s for base listing
     }
     if (url.includes('/api/customers')) return 60000;      // 60s
-    if (url.includes('/api/products'))  return 60000;      // 60s
-    if (url.includes('/api/expenses'))  return 60000;      // 60s
+    if (url.includes('/api/products')) return 60000;      // 60s
+    if (url.includes('/api/expenses')) return 60000;      // 60s
     if (url.includes('/api/estimates')) return 60000;      // 60s
-    if (url.includes('/api/payments'))  return 60000;      // 60s
-    if (url.includes('/api/reports'))   return 120000;     // 2min
+    if (url.includes('/api/payments')) return 60000;      // 60s
+    if (url.includes('/api/reports')) return 120000;     // 2min
     return 0; // No cache for everything else
   },
 
@@ -91,7 +104,7 @@ const _apiCache = {
         }
         sessionStorage.removeItem(key);
       }
-    } catch(e) { /* sessionStorage unavailable */ }
+    } catch (e) { /* sessionStorage unavailable */ }
     return null;
   },
 
@@ -101,7 +114,7 @@ const _apiCache = {
     const key = this.getKey(url);
     const entry = { data, expiresAt: Date.now() + ttl };
     this.store.set(key, entry);
-    try { sessionStorage.setItem(key, JSON.stringify(entry)); } catch(e) { /* quota exceeded */ }
+    try { sessionStorage.setItem(key, JSON.stringify(entry)); } catch (e) { /* quota exceeded */ }
   },
 
   // Invalidate all cache entries (call on mutations)
@@ -110,7 +123,7 @@ const _apiCache = {
     try {
       const keys = Object.keys(sessionStorage).filter(k => k.startsWith('apicache_'));
       keys.forEach(k => sessionStorage.removeItem(k));
-    } catch(e) {}
+    } catch (e) { }
   },
 
   // Invalidate cache entries matching a URL pattern
@@ -123,7 +136,7 @@ const _apiCache = {
     try {
       const keys = Object.keys(sessionStorage).filter(k => k.startsWith(prefix) && k.includes(pattern));
       keys.forEach(k => sessionStorage.removeItem(k));
-    } catch(e) {}
+    } catch (e) { }
   }
 };
 
@@ -134,7 +147,7 @@ window.apiCacheInvalidatePattern = (pattern) => _apiCache.invalidatePattern(patt
 // Global MateAI rate-limit lock state synchronized across pages
 const AI_LOCK_STORAGE_KEY = 'invoza_ai_rate_lock';
 
-window.getAiRateLock = function() {
+window.getAiRateLock = function () {
   try {
     const raw = localStorage.getItem(AI_LOCK_STORAGE_KEY);
     if (!raw) return null;
@@ -149,7 +162,7 @@ window.getAiRateLock = function() {
   }
 };
 
-window.setAiRateLock = function(data) {
+window.setAiRateLock = function (data) {
   if (!data) return;
   let resetAtMs = 0;
   if (data.resetAtIso) {
@@ -171,16 +184,16 @@ window.setAiRateLock = function(data) {
     resetAtDisplay,
     message: data.lockMessage || data.message || data.error || `MateAI limit reached. Locked until ${resetAtDisplay}.`
   };
-  try { localStorage.setItem(AI_LOCK_STORAGE_KEY, JSON.stringify(payload)); } catch (e) {}
+  try { localStorage.setItem(AI_LOCK_STORAGE_KEY, JSON.stringify(payload)); } catch (e) { }
   window.dispatchEvent(new CustomEvent('invoza:ai-lock-changed', { detail: payload }));
 };
 
-window.clearAiRateLock = function() {
-  try { localStorage.removeItem(AI_LOCK_STORAGE_KEY); } catch (e) {}
+window.clearAiRateLock = function () {
+  try { localStorage.removeItem(AI_LOCK_STORAGE_KEY); } catch (e) { }
   window.dispatchEvent(new CustomEvent('invoza:ai-lock-changed', { detail: null }));
 };
 
-window.formatAiCountdown = function(resetAtMs) {
+window.formatAiCountdown = function (resetAtMs) {
   const sec = Math.max(0, Math.ceil((resetAtMs - Date.now()) / 1000));
   if (sec < 60) return `${sec}s`;
   const m = Math.floor(sec / 60);
@@ -327,9 +340,13 @@ function checkAuth() {
 function clearAuthSessionStorage() {
   const sessionKeys = [
     'token', 'userName', 'userEmail', 'businessName', 'userLogo',
-    'invoza_user_tier', 'invoza_tier_owner', 'invoza_pro_expiry'
+    'invoza_user_tier', 'invoza_tier_owner', 'invoza_pro_expiry',
+    'invoza_theme', 'invoza_accent'
   ];
   sessionKeys.forEach(k => localStorage.removeItem(k));
+  document.documentElement.removeAttribute('data-theme');
+  document.documentElement.style.removeProperty('--color-primary');
+  document.body?.classList?.remove('dark');
   if (typeof _apiCache !== 'undefined' && _apiCache.invalidateAll) {
     _apiCache.invalidateAll();
   }
@@ -390,10 +407,10 @@ function showConfirmDialog(arg1 = {}, arg2 = null, arg3 = null, arg4 = null) {
     modal.innerHTML = `
       <div class="invoza-confirm-box">
         <div class="invoza-confirm-icon-wrap ${isDanger ? 'danger' : 'info'}">
-          ${isDanger 
-            ? '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>'
-            : '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>'
-          }
+          ${isDanger
+        ? '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>'
+        : '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>'
+      }
         </div>
         <h3 class="invoza-confirm-title">${_safeEscapeHtml(title)}</h3>
         <p class="invoza-confirm-msg">${_safeEscapeHtml(message)}</p>
@@ -444,7 +461,7 @@ function getUserId() {
 
 function formatCurrency(amount) {
   if (amount === null || amount === undefined) return '';
-  return '₹' + Number(amount).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  return '₹' + Number(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function formatDate(dateStr) {

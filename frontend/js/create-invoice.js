@@ -2,6 +2,7 @@
 
 let items = [];
 let editingInvoiceId = null;
+let editingIsEstimate = false;
 let autoSaveTimer = null;
 let customers = [];
 let products = [];
@@ -726,6 +727,7 @@ async function saveInvoice(isDraft, isAutoSave = false) {
     template: document.getElementById('template-selector')?.value || 'modern',
     notes: document.getElementById('notes')?.value || '',
     isDraft: isDraft,
+    isEstimate: editingInvoiceId ? editingIsEstimate : false,
     items: items.map(i => ({
       productId: i.productId,
       name: i.name,
@@ -761,10 +763,11 @@ async function loadInvoiceForEditing(id) {
   try {
     const data = await apiRequest('GET', `/api/invoices/${id}`);
     editingInvoiceId = id;
-    
-    document.title = 'Edit Invoice | InvoiceMate';
+    editingIsEstimate = Boolean(data.estimate);
+
+    document.title = editingIsEstimate ? 'Edit Estimate | InvoiceMate' : 'Edit Invoice | InvoiceMate';
     const genBtn = document.getElementById('generate-btn');
-    if (genBtn) genBtn.textContent = 'Update Invoice';
+    if (genBtn) genBtn.textContent = editingIsEstimate ? 'Update Estimate' : 'Update Invoice';
 
     if (data.businessName && document.getElementById('inv-biz-name')) {
       document.getElementById('inv-biz-name').value = data.businessName;
@@ -784,6 +787,8 @@ async function loadInvoiceForEditing(id) {
     if (document.getElementById('gst-rate')) document.getElementById('gst-rate').value = data.gstPercent || 0;
     if (document.getElementById('advance-paid')) document.getElementById('advance-paid').value = data.amountPaid || 0;
     if (document.getElementById('template-selector')) document.getElementById('template-selector').value = data.template || 'modern';
+    const notesEl = document.getElementById('notes');
+    if (notesEl) notesEl.value = data.notes || '';
     
     items = (data.items || []).map(i => ({
       name: i.name,

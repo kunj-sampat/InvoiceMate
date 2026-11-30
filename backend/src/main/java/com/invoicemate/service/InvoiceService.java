@@ -335,7 +335,7 @@ public class InvoiceService {
         saveItems(inv.getId(), req.getItems());
         
         invoiceRepository.save(inv);
-        logActivity(inv.getId(), "Invoice updated");
+        logActivity(inv.getId(), inv.isEstimate() ? "Estimate updated" : "Invoice updated");
         
         return getInvoice(userId, inv.getId());
     }

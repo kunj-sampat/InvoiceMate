@@ -58,7 +58,7 @@ public class User {
     private Boolean welcomeEmailSent = false;
 
     @JsonIgnore
-    @Column(nullable = false, length = 32)
+    @Column(name = "role", length = 32)
     private String role = "USER";
     
     private LocalDateTime createdAt;
@@ -68,12 +68,18 @@ public class User {
 
     @PrePersist
     protected void onCreate() {
+        if (role == null || role.isBlank()) {
+            role = "USER";
+        }
         createdAt = LocalDateTime.now();
         updatedAt = createdAt;
     }
 
     @PreUpdate
     protected void onUpdate() {
+        if (role == null || role.isBlank()) {
+            role = "USER";
+        }
         updatedAt = LocalDateTime.now();
     }
 

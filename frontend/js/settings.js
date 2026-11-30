@@ -28,18 +28,25 @@ async function loadSettings() {
     setVal('set-biz-address', data.businessAddress);
     setVal('set-biz-phone',   data.businessPhone);
     setVal('set-biz-email',   data.businessEmail);
+    setVal('logo-url-input',  data.logoPath);
 
     // Also update the stored display name if fullName is returned
     if (data.fullName) {
       localStorage.setItem('userName', data.fullName);
     }
 
-    // Invoice Settings
+    // Invoice Settings & Branding
     setVal('set-prefix',        data.invoicePrefix || 'INV');
     setVal('set-next-num',      data.nextInvoiceNumber || 1);
     setVal('set-default-gst',   data.defaultGst !== undefined ? data.defaultGst : 18);
     setVal('set-payment-terms', data.defaultPaymentTermsDays || 30);
+    setVal('set-heading',       data.invoiceHeading || 'TAX INVOICE');
+    setVal('set-instructions',  data.paymentInstructions || '');
     setVal('set-default-notes', data.defaultNotes);
+    setVal('set-footer',        data.footerText || '');
+
+    // Appearance
+    setVal('set-accent', data.accentColor || '#205646');
 
     // Dynamic UPI QR Settings
     setVal('set-upi-id', data.upiId || '');
@@ -91,14 +98,21 @@ function updateLogoPreview(path) {
 
 // Provided as global functions to be called by inline onclick if IDs not provided for buttons
 async function saveProfileSettings() {
+  const logoVal = document.getElementById('logo-url-input')?.value?.trim() || '';
   const payload = {
     businessName: document.getElementById('set-biz-name')?.value,
     businessAddress: document.getElementById('set-biz-address')?.value,
     businessPhone: document.getElementById('set-biz-phone')?.value,
     businessEmail: document.getElementById('set-biz-email')?.value,
+    logoPath: logoVal ? logoVal : null,
   };
   try {
-    await apiRequest('PUT', '/api/settings/profile', payload);
+    const res = await apiRequest('PUT', '/api/settings/profile', payload);
+    if (res?.businessName) localStorage.setItem('businessName', res.businessName);
+    if (res?.logoPath) {
+      localStorage.setItem('userLogo', res.logoPath);
+      updateLogoPreview(res.logoPath);
+    }
     if(typeof showToast === 'function') showToast('Profile settings saved', 'success');
   } catch (error) {
     if(typeof showToast === 'function') showToast(error.message, 'error');
@@ -112,7 +126,10 @@ async function saveInvoiceSettings() {
     nextInvoiceNumber: Number(document.getElementById('set-next-num')?.value) || 1,
     defaultGst: Number(document.getElementById('set-default-gst')?.value) || 18,
     defaultPaymentTermsDays: Number(document.getElementById('set-payment-terms')?.value) || 30,
+    invoiceHeading: document.getElementById('set-heading')?.value,
+    paymentInstructions: document.getElementById('set-instructions')?.value,
     defaultNotes: document.getElementById('set-default-notes')?.value,
+    footerText: document.getElementById('set-footer')?.value,
     upiId: upiId !== undefined ? upiId : null,
   };
   try {
@@ -182,17 +199,13 @@ async function saveAppearanceSettings() {
     footerText: document.getElementById('set-footer')?.value,
     paymentInstructions: document.getElementById('set-instructions')?.value,
     accentColor: document.getElementById('set-accent')?.value,
+    theme: 'light',
   };
   try {
     await apiRequest('PUT', '/api/settings/appearance', payload);
-    if(typeof showToast === 'function') showToast('Appearance settings saved', 'success');
-    
-    // Apply accent color immediately
-    if (payload.accentColor) {
-      document.documentElement.style.setProperty('--color-primary', payload.accentColor);
-    }
+    if (typeof showToast === 'function') showToast('Appearance settings saved', 'success');
   } catch (error) {
-    if(typeof showToast === 'function') showToast(error.message, 'error');
+    if (typeof showToast === 'function') showToast(error.message, 'error');
   }
 }
 
@@ -287,6 +300,14 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('save-appearance-btn')?.addEventListener('click', saveAppearanceSettings);
   document.getElementById('save-upi-settings-btn')?.addEventListener('click', saveUpiSettings);
   document.getElementById('delete-account-btn')?.addEventListener('click', deleteAccount);
+  document.getElementById('change-password-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    updatePassword();
+  });
+  document.getElementById('update-password-btn')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    updatePassword();
+  });
   document.getElementById('set-upi-id')?.addEventListener('input', updateSettingsUpiPreview);
   document.getElementById('set-biz-name')?.addEventListener('input', () => {
     const payeeEl = document.getElementById('upi-display-payee');
@@ -304,6 +325,7 @@ window.saveAppearanceSettings = saveAppearanceSettings;
 window.uploadLogo = uploadLogo;
 window.removeLogo = removeLogo;
 window.deleteAccount = deleteAccount;
+window.updatePassword = updatePassword;
 
 window.exportData = exportData;
 
@@ -316,8 +338,8 @@ async function updatePassword() {
     if (typeof showToast === 'function') showToast('Please enter your current password', 'error');
     return;
   }
-  if (!newPass || newPass.length < 6) {
-    if (typeof showToast === 'function') showToast('New password must be at least 6 characters long', 'error');
+  if (!newPass || newPass.length < 8 || !/[a-zA-Z]/.test(newPass) || !/\d/.test(newPass)) {
+    if (typeof showToast === 'function') showToast('New password must be at least 8 characters and include letters and numbers', 'error');
     return;
   }
   if (newPass !== confirmPass) {

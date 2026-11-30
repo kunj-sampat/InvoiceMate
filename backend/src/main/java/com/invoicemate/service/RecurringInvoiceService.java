@@ -12,6 +12,9 @@ import com.invoicemate.model.Customer;
 import com.invoicemate.model.RecurringInvoice;
 import com.invoicemate.repository.CustomerRepository;
 import com.invoicemate.repository.RecurringInvoiceRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +24,8 @@ import java.util.List;
 
 @Service
 public class RecurringInvoiceService {
+
+    private static final Logger log = LoggerFactory.getLogger(RecurringInvoiceService.class);
 
     private final RecurringInvoiceRepository recurringRepo;
     private final CustomerRepository customerRepo;
@@ -121,6 +126,32 @@ public class RecurringInvoiceService {
         recurringRepo.save(r);
 
         return generated;
+    }
+
+    /**
+     * Automatically issues any ACTIVE recurring profiles whose nextIssueDate is today or earlier.
+     * Runs shortly after startup (to catch up after server sleep/restarts) and hourly thereafter.
+     */
+    @Scheduled(fixedDelay = 3_600_000L, initialDelay = 30_000L)
+    public int processDueRecurringInvoices() {
+        List<RecurringInvoice> dueList = recurringRepo
+                .findByStatusAndNextIssueDateLessThanEqual("ACTIVE", LocalDate.now());
+        if (dueList == null || dueList.isEmpty()) {
+            return 0;
+        }
+        int issuedCount = 0;
+        for (RecurringInvoice r : dueList) {
+            try {
+                generateNow(r.getUserId(), r.getId());
+                issuedCount++;
+            } catch (Exception ex) {
+                log.warn("Failed to auto-issue recurring invoice id={}: {}", r.getId(), ex.getMessage());
+            }
+        }
+        if (issuedCount > 0) {
+            log.info("Auto-generated {} due recurring invoice(s).", issuedCount);
+        }
+        return issuedCount;
     }
 
     private void calculateAmountsAndStoreItems(RecurringInvoice r, List<InvoiceItemRequest> items) {
