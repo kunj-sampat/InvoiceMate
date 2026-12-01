@@ -39,10 +39,10 @@ public class ReportService {
         invoices.removeIf(Invoice::isEstimate);
 
         if (customerId != null) {
-            invoices.removeIf(i -> !i.getCustomerId().equals(customerId));
+            invoices.removeIf(i -> !Objects.equals(i.getCustomerId(), customerId));
         }
         if (status != null && !status.isEmpty()) {
-            invoices.removeIf(i -> !i.getStatus().equals(status));
+            invoices.removeIf(i -> i.getStatus() == null || !status.equalsIgnoreCase(i.getStatus()));
         }
 
         ReportResponse res = new ReportResponse();
@@ -52,7 +52,7 @@ public class ReportService {
         res.setOutstanding(Math.max(0.0, res.getTotalRevenue() - res.getTotalPaid()));
         res.setOverdueCount(invoices.stream().filter(i -> "OVERDUE".equals(i.getStatus())).count());
         
-        res.setInvoices(invoices.stream().map(i -> invoiceService.getInvoice(userId, i.getId())).toList());
+        res.setInvoices(invoiceService.hydrateDetailedInvoices(userId, invoices));
         return res;
     }
 
@@ -122,7 +122,11 @@ public class ReportService {
                 .sorted(Comparator.comparing(Invoice::getInvoiceDate).reversed())
                 .toList();
 
+        // Batch-load customer directory once to eliminate per-invoice N+1 lookups
         Map<Long, Customer> customerCache = new HashMap<>();
+        for (Customer c : customerRepository.findByUserId(userId)) {
+            if (c.getId() != null) customerCache.put(c.getId(), c);
+        }
 
         double totalTaxable = 0.0;
         double totalGst = 0.0;
@@ -169,7 +173,7 @@ public class ReportService {
             rec.setGrandTotal(grand);
             rec.setStatus(inv.getStatus());
 
-            Customer c = customerCache.computeIfAbsent(inv.getCustomerId(), cid -> customerRepository.findById(cid).orElse(null));
+            Customer c = inv.getCustomerId() != null ? customerCache.get(inv.getCustomerId()) : null;
             rec.setCustomerName(c != null ? c.getName() : "Customer #" + inv.getCustomerId());
             rec.setCustomerGstin(c != null && c.getGstin() != null && !c.getGstin().trim().isEmpty() ? c.getGstin().trim() : "N/A");
             records.add(rec);

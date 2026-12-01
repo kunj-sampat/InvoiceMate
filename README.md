@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/Database-PostgreSQL%20%7C%20H2-336791?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL and H2">
   <img src="https://img.shields.io/badge/Frontend-Vanilla%20ES6%2B-F7DF1E?style=flat-square&logo=javascript&logoColor=black" alt="Vanilla JS ES6+">
   <img src="https://img.shields.io/badge/Docker-Multi--Stage-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Multi-Stage">
-  <img src="https://img.shields.io/badge/Tests-35%20JUnit%205%20Passing-205646?style=flat-square&logo=junit5&logoColor=white" alt="35 Tests Passing">
+  <img src="https://img.shields.io/badge/Tests-36%20JUnit%205%20Passing-205646?style=flat-square&logo=junit5&logoColor=white" alt="36 Tests Passing">
 </p>
 
 <p align="center">
@@ -150,11 +150,11 @@ flowchart LR
 
 ## Automated Tests
 
-All **35 unit, service, and Web Security tests** across **11 test classes** pass (`mvn test` — `0` failures, `0` skipped):
+All **36 unit, service, and Web Security tests** across **11 test classes** pass (`mvn test` — `0` failures, `0` skipped):
 
 | Test Suite | Tests | Verified Scope |
 | :--- | :---: | :--- |
-| `SecurityServicesTest` | 5 | Public token IDOR block, cross-tenant check, PNG/JPG magic-byte upload & UUID naming, login lockout, AI URL guardrails |
+| `SecurityServicesTest` | 6 | Public token IDOR block, cross-tenant check, PNG/JPG magic-byte upload & UUID naming, login lockout, AI URL guardrails, Google OAuth token verification |
 | `SecurityWebMvcTest` | 6 | Edge blocking (`/.env`, `/.git`, `.sql`), `Content-Security-Policy` headers, RBAC on `/admin`, legacy `users.role` migration, DB logo persistence across disk resets, `POST /api/payments`, appearance persistence & scheduled recurring billing |
 | `AiFeaturesTest` | 5 | Live copilot context, stock intelligence JSON audit, strict quota lock & reset timing |
 | `AuthOtpAndWelcomeTest` | 4 | OTP expiry/verification, password reset flow, onboarding welcome email trigger |
@@ -282,7 +282,7 @@ InvoiceMate/
 │       │   └── META-INF/services/   # Java 21 InetAddressResolverProvider registration
 │       └── test/java/com/invoicemate/
 │           ├── config/              # DNS resolver & rate-limiter tests
-│           ├── security/            # 11 MockMvc Web Security, IDOR, migration, magic-byte & DB logo fallback tests
+│           ├── security/            # 12 MockMvc Web Security, IDOR, migration, Google OAuth & DB logo fallback tests
 │           └── service/             # 20 domain service tests (AI, Auth OTP, Invoicing, Credit Notes, Email, Search, Reports)
 ├── database/                        # SQL reference schema & DB documentation
 ├── frontend/                        # 23 HTML pages, modular css/ & ES6+ js/ modules (served directly by Spring Boot)

@@ -344,7 +344,11 @@
         }
 
         // Google Sign-In via Google Identity Services
-        const GOOGLE_CLIENT_ID = '820451064085-6krcpht9fcde3krqirfli8bnffiame8t.apps.googleusercontent.com';
+        let GOOGLE_CLIENT_ID = '653234335349-srkh41nougs8vanoer5iuvfg1fqsoa1a.apps.googleusercontent.com';
+        fetch((typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : '') + '/api/public/auth-config')
+            .then(r => r.ok ? r.json() : null)
+            .then(cfg => { if (cfg && cfg.googleClientId) GOOGLE_CLIENT_ID = cfg.googleClientId; })
+            .catch(() => {});
 
         function signInWithGoogle() {
             if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) {

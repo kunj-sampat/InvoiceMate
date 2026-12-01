@@ -124,12 +124,25 @@ public class ExportService {
         backup.put("products", products);
 
         List<Invoice> invoices = invoiceRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        List<Long> invoiceIds = invoices.stream()
+                .map(Invoice::getId)
+                .filter(Objects::nonNull)
+                .toList();
+        Map<Long, List<InvoiceItem>> itemsByInvoice = invoiceIds.isEmpty()
+                ? Map.of()
+                : invoiceItemRepository.findByInvoiceIdIn(invoiceIds).stream()
+                        .collect(java.util.stream.Collectors.groupingBy(InvoiceItem::getInvoiceId));
+        Map<Long, List<Payment>> paymentsByInvoice = invoiceIds.isEmpty()
+                ? Map.of()
+                : paymentRepository.findByInvoiceIdIn(invoiceIds).stream()
+                        .collect(java.util.stream.Collectors.groupingBy(Payment::getInvoiceId));
+
         List<Map<String, Object>> invoicesWithItems = new ArrayList<>();
         for (Invoice inv : invoices) {
             Map<String, Object> invMap = new LinkedHashMap<>();
             invMap.put("invoice", inv);
-            invMap.put("items", invoiceItemRepository.findByInvoiceId(inv.getId()));
-            invMap.put("payments", paymentRepository.findByInvoiceId(inv.getId()));
+            invMap.put("items", itemsByInvoice.getOrDefault(inv.getId(), List.of()));
+            invMap.put("payments", paymentsByInvoice.getOrDefault(inv.getId(), List.of()));
             invoicesWithItems.add(invMap);
         }
         backup.put("invoices", invoicesWithItems);

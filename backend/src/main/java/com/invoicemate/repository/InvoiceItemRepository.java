@@ -11,6 +11,7 @@ import java.util.List;
 
 public interface InvoiceItemRepository extends JpaRepository<InvoiceItem, Long> {
     List<InvoiceItem> findByInvoiceId(Long invoiceId);
+    List<InvoiceItem> findByInvoiceIdIn(List<Long> invoiceIds);
 
     @Query("SELECT ii.productId, COALESCE(SUM(ii.quantity), 0) FROM InvoiceItem ii " +
            "WHERE ii.productId IS NOT NULL AND ii.invoiceId IN (" +

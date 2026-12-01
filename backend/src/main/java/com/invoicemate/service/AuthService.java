@@ -48,6 +48,9 @@ public class AuthService {
     @Value("${google.client-id:}")
     private String googleClientId;
 
+    private String googleOAuth2BaseUrl = "https://oauth2.googleapis.com";
+    private String googleApiBaseUrl = "https://www.googleapis.com";
+
     private final UserRepository userRepository;
     private final EmailOtpRepository emailOtpRepository;
     private final PasswordEncoder passwordEncoder;
@@ -275,6 +278,39 @@ public class AuthService {
         emailOtpRepository.save(otp);
     }
 
+    static boolean isGoogleJwtIdToken(String token) {
+        if (token == null) return false;
+        String trimmed = token.trim();
+        return trimmed.startsWith("eyJ")
+                && trimmed.matches("^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$");
+    }
+
+    private JsonNode fetchGoogleJson(HttpClient client, String url, String bearerToken) throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .GET();
+        if (bearerToken != null && !bearerToken.isBlank()) {
+            builder.header("Authorization", "Bearer " + bearerToken.trim());
+        }
+        HttpResponse<String> response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) {
+            throw new UnauthorizedException("Google authentication failed");
+        }
+        return objectMapper.readTree(response.body());
+    }
+
+    private void verifyGoogleClientAudience(JsonNode tokenInfoNode) {
+        if (googleClientId == null || googleClientId.isBlank()) {
+            return;
+        }
+        String expected = googleClientId.trim();
+        String aud = tokenInfoNode.path("aud").asText("");
+        String azp = tokenInfoNode.path("azp").asText("");
+        if (!expected.equals(aud) && !expected.equals(azp)) {
+            throw new UnauthorizedException("Google token audience mismatch");
+        }
+    }
+
     @Transactional
     public AuthResponse loginWithGoogle(String credential) {
         if (credential == null || credential.isBlank()) {
@@ -282,40 +318,28 @@ public class AuthService {
         }
 
         try {
+            String trimmedCredential = credential.trim();
             HttpClient client = HttpClient.newHttpClient();
-            HttpRequest request;
+            JsonNode profileNode;
 
-            // If JWT ID token (3 parts separated by dots) or access token
-            if (credential.contains(".")) {
-                String encodedToken = URLEncoder.encode(credential.trim(), StandardCharsets.UTF_8);
-                request = HttpRequest.newBuilder()
-                        .uri(URI.create("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodedToken))
-                        .GET()
-                        .build();
+            if (isGoogleJwtIdToken(trimmedCredential)) {
+                String encodedToken = URLEncoder.encode(trimmedCredential, StandardCharsets.UTF_8);
+                profileNode = fetchGoogleJson(client, googleOAuth2BaseUrl + "/tokeninfo?id_token=" + encodedToken, null);
+                verifyGoogleClientAudience(profileNode);
             } else {
-                request = HttpRequest.newBuilder()
-                        .uri(URI.create("https://www.googleapis.com/oauth2/v3/userinfo"))
-                        .header("Authorization", "Bearer " + credential.trim())
-                        .GET()
-                        .build();
+                String encodedToken = URLEncoder.encode(trimmedCredential, StandardCharsets.UTF_8);
+                JsonNode tokenInfo = fetchGoogleJson(client, googleOAuth2BaseUrl + "/tokeninfo?access_token=" + encodedToken, null);
+                verifyGoogleClientAudience(tokenInfo);
+                profileNode = fetchGoogleJson(client, googleApiBaseUrl + "/oauth2/v3/userinfo", trimmedCredential);
             }
 
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) {
-                throw new UnauthorizedException("Google authentication failed");
-            }
-
-            JsonNode node = objectMapper.readTree(response.body());
-            if (credential.contains(".") && googleClientId != null && !googleClientId.isBlank()
-                    && node.has("aud") && !googleClientId.equals(node.get("aud").asText())) {
-                throw new UnauthorizedException("Google token audience mismatch");
-            }
-            if (node.has("email_verified") && !"true".equalsIgnoreCase(node.get("email_verified").asText())) {
+            JsonNode verifiedNode = profileNode.get("email_verified");
+            if (verifiedNode == null || !"true".equalsIgnoreCase(verifiedNode.asText())) {
                 throw new UnauthorizedException("Google email address is not verified");
             }
 
-            String email = node.has("email") ? node.get("email").asText() : null;
-            String name = node.has("name") ? node.get("name").asText() : null;
+            String email = profileNode.has("email") ? profileNode.get("email").asText() : null;
+            String name = profileNode.has("name") ? profileNode.get("name").asText() : null;
 
             if (email == null || email.isBlank()) {
                 throw new UnauthorizedException("Unable to retrieve email from Google account");

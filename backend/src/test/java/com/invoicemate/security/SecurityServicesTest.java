@@ -175,4 +175,62 @@ class SecurityServicesTest {
         assertEquals("invoice-detail.html?id=42", sanitized.get(0).get("url"));
         assertEquals("invoices.html", sanitized.get(1).get("url"));
     }
+
+    @Test
+    void googleAccessTokenWithDotsRoutesToUserinfoAndEnforcesAudience() throws Exception {
+        assertFalse((Boolean) ReflectionTestUtils.invokeMethod(AuthService.class, "isGoogleJwtIdToken", "ya29.a0Ad52N9TestAccessToken"));
+        assertTrue((Boolean) ReflectionTestUtils.invokeMethod(AuthService.class, "isGoogleJwtIdToken", "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjMifQ.sig123"));
+
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        try {
+            server.createContext("/tokeninfo", exchange -> {
+                String q = exchange.getRequestURI().getQuery();
+                byte[] body;
+                int code;
+                if (q != null && q.contains("access_token=ya29.valid_token")) {
+                    code = 200;
+                    body = "{\"aud\":\"client-123.apps.googleusercontent.com\",\"azp\":\"client-123.apps.googleusercontent.com\"}"
+                            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                } else if (q != null && q.contains("access_token=ya29.wrong_aud")) {
+                    code = 200;
+                    body = "{\"aud\":\"other-app.apps.googleusercontent.com\"}"
+                            .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                } else {
+                    code = 400;
+                    body = "{\"error\":\"invalid_token\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                }
+                exchange.sendResponseHeaders(code, body.length);
+                try (var os = exchange.getResponseBody()) { os.write(body); }
+            });
+            server.createContext("/oauth2/v3/userinfo", exchange -> {
+                byte[] body = "{\"email\":\"kunj@biz.in\",\"email_verified\":true,\"name\":\"Kunj\"}"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, body.length);
+                try (var os = exchange.getResponseBody()) { os.write(body); }
+            });
+            server.start();
+
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+            AuthService auth = new AuthService(userRepository, emailOtpRepository, encoder, jwtUtil, emailService);
+            ReflectionTestUtils.setField(auth, "googleClientId", "client-123.apps.googleusercontent.com");
+            ReflectionTestUtils.setField(auth, "googleOAuth2BaseUrl", baseUrl);
+            ReflectionTestUtils.setField(auth, "googleApiBaseUrl", baseUrl);
+
+            User existing = new User();
+            existing.setId(7L);
+            existing.setEmail("kunj@biz.in");
+            existing.setFullName("Kunj");
+            existing.setWelcomeEmailSent(true);
+            when(userRepository.findByEmailIgnoreCase("kunj@biz.in")).thenReturn(Optional.of(existing));
+            when(jwtUtil.generateToken("kunj@biz.in", 7L, false)).thenReturn("signed-jwt");
+
+            var res = auth.loginWithGoogle("ya29.valid_token");
+            assertEquals("signed-jwt", res.getToken());
+            assertEquals("kunj@biz.in", res.getEmail());
+
+            assertThrows(UnauthorizedException.class, () -> auth.loginWithGoogle("ya29.wrong_aud"));
+        } finally {
+            server.stop(0);
+        }
+    }
 }

@@ -228,11 +228,54 @@ public class InvoiceService {
 
     public InvoiceResponse getInvoice(Long userId, Long invoiceId) {
         Invoice inv = getOwnedInvoice(userId, invoiceId);
-        updateStatusIfOverdue(inv);
+        if (markOverdueIfNeeded(inv)) {
+            invoiceRepository.save(inv);
+        }
         Customer c = loadOwnedCustomer(userId, inv.getCustomerId());
         List<InvoiceItem> items = itemRepository.findByInvoiceId(invoiceId);
         User user = userRepository.findById(userId).orElse(null);
         return InvoiceResponse.fromInvoice(inv, c, items, user);
+    }
+
+    /**
+     * Batch-hydrates detailed invoice DTOs in constant O(1) SQL queries (4 queries total
+     * regardless of invoice count), eliminating per-row N+1 lookups on reports and exports.
+     */
+    public List<InvoiceResponse> hydrateDetailedInvoices(Long userId, List<Invoice> invoices) {
+        if (invoices == null || invoices.isEmpty()) {
+            return List.of();
+        }
+        List<Long> invoiceIds = invoices.stream()
+                .map(Invoice::getId)
+                .filter(Objects::nonNull)
+                .toList();
+
+        User user = userRepository.findById(userId).orElse(null);
+        Map<Long, Customer> customerMap = customerRepository.findByUserId(userId).stream()
+                .filter(c -> c.getId() != null)
+                .collect(Collectors.toMap(Customer::getId, c -> c, (a, b) -> a));
+        Map<Long, List<InvoiceItem>> itemsByInvoice = invoiceIds.isEmpty()
+                ? Map.of()
+                : itemRepository.findByInvoiceIdIn(invoiceIds).stream()
+                        .collect(Collectors.groupingBy(InvoiceItem::getInvoiceId));
+
+        List<Invoice> dirtyOverdue = new ArrayList<>();
+        for (Invoice inv : invoices) {
+            if (markOverdueIfNeeded(inv)) {
+                dirtyOverdue.add(inv);
+            }
+        }
+        if (!dirtyOverdue.isEmpty()) {
+            invoiceRepository.saveAll(dirtyOverdue);
+        }
+
+        return invoices.stream()
+                .map(inv -> {
+                    Customer c = inv.getCustomerId() != null ? customerMap.get(inv.getCustomerId()) : null;
+                    List<InvoiceItem> items = inv.getId() != null ? itemsByInvoice.getOrDefault(inv.getId(), List.of()) : List.of();
+                    return InvoiceResponse.fromInvoice(inv, c, items, user);
+                })
+                .collect(Collectors.toList());
     }
 
     /**
@@ -509,10 +552,36 @@ public class InvoiceService {
         return "PENDING";
     }
 
-    private void updateStatusIfOverdue(Invoice inv) {
-        if (!inv.isDraft() && !inv.isEstimate() && !"PAID".equalsIgnoreCase(inv.getStatus())
-                && inv.getDueDate() != null && inv.getDueDate().isBefore(LocalDate.now())) {
+    private boolean markOverdueIfNeeded(Invoice inv) {
+        if (inv == null || inv.isDraft() || inv.isEstimate()) {
+            return false;
+        }
+        String st = inv.getStatus();
+        if ("PAID".equalsIgnoreCase(st) || "CREDITED".equalsIgnoreCase(st) || "OVERDUE".equalsIgnoreCase(st)) {
+            return false;
+        }
+        if (inv.getDueDate() != null && inv.getDueDate().isBefore(LocalDate.now())) {
             inv.setStatus("OVERDUE");
+            return true;
+        }
+        return false;
+    }
+
+    private void batchSyncOverdueStatuses(List<Invoice> invoices) {
+        if (invoices == null || invoices.isEmpty()) return;
+        List<Invoice> dirty = new ArrayList<>();
+        for (Invoice inv : invoices) {
+            if (markOverdueIfNeeded(inv)) {
+                dirty.add(inv);
+            }
+        }
+        if (!dirty.isEmpty()) {
+            invoiceRepository.saveAll(dirty);
+        }
+    }
+
+    private void updateStatusIfOverdue(Invoice inv) {
+        if (markOverdueIfNeeded(inv)) {
             invoiceRepository.save(inv);
         }
     }

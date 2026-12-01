@@ -117,6 +117,10 @@ class SecurityWebMvcTest {
                 .andExpect(header().string("X-Frame-Options", "SAMEORIGIN"))
                 .andExpect(header().string("Content-Security-Policy", containsString("object-src 'none'")))
                 .andExpect(header().string("Content-Security-Policy", containsString("frame-ancestors 'self'")));
+
+        mockMvc.perform(get("/api/public/auth-config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.googleClientId").value("653234335349-srkh41nougs8vanoer5iuvfg1fqsoa1a.apps.googleusercontent.com"));
     }
 
     @Test
