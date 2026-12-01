@@ -101,7 +101,11 @@ public class UserService {
         if (req.getUpiId() != null) user.setUpiId(req.getUpiId());
         if (req.getTheme() != null) user.setTheme(req.getTheme());
         if (req.getLogoPath() != null) {
-            user.setLogoPath(sanitizeLogoPath(req.getLogoPath()));
+            String sanitized = sanitizeLogoPath(req.getLogoPath());
+            if (sanitized == null || !sanitized.equals(user.getLogoPath())) {
+                user.setLogoDataBase64(null);
+            }
+            user.setLogoPath(sanitized);
         }
         return userRepository.save(user);
     }
@@ -125,6 +129,7 @@ public class UserService {
         User user = getUserById(userId);
         deleteLogoFileIfLocal(user.getLogoPath());
         user.setLogoPath(null);
+        user.setLogoDataBase64(null);
         userRepository.save(user);
     }
 
@@ -197,6 +202,7 @@ public class UserService {
             User user = getUserById(userId);
             deleteLogoFileIfLocal(user.getLogoPath());
             user.setLogoPath(webPath);
+            user.setLogoDataBase64(java.util.Base64.getEncoder().encodeToString(content));
             userRepository.save(user);
             return webPath;
         } catch (IOException e) {
@@ -221,15 +227,6 @@ public class UserService {
             return "webp";
         }
         return null;
-    }
-
-    @Transactional
-    public User upgradeToPro(Long userId, int days) {
-        User user = getUserById(userId);
-        user.setSubscriptionTier("PRO");
-        LocalDateTime expiry = LocalDateTime.now().plusDays(days > 0 ? days : 365);
-        user.setProExpiryDate(expiry);
-        return userRepository.save(user);
     }
 
     @Transactional

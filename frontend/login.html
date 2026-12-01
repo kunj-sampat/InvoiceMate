@@ -253,15 +253,6 @@
             if (res.businessName) localStorage.setItem('businessName', res.businessName);
             if (res.logoPath) localStorage.setItem('userLogo', res.logoPath);
 
-            const tier = (res.subscriptionTier || 'FREE').toUpperCase();
-            localStorage.setItem('invoza_user_tier', tier);
-            localStorage.setItem('invoza_tier_owner', email);
-            if (tier === 'PRO' && res.proExpiryDate) {
-                localStorage.setItem('invoza_pro_expiry', res.proExpiryDate);
-            } else {
-                localStorage.removeItem('invoza_pro_expiry');
-            }
-
             document.getElementById('auth-beam')?.classList.add('active');
             document.querySelector('.auth-glass-container')?.classList.add('auth-exiting');
             setTimeout(() => { window.location.href = 'dashboard.html'; }, 380);

@@ -121,6 +121,8 @@ class SecurityServicesTest {
         assertTrue(webPath.matches("^/uploads/logos/[0-9a-f-]{36}\\.png$"));
         String storedFileName = webPath.substring("/uploads/logos/".length());
         assertTrue(Files.exists(tempDir.resolve("logos").resolve(storedFileName)));
+        assertNotNull(user.getLogoDataBase64());
+        assertArrayEquals(realPngHeader, java.util.Base64.getDecoder().decode(user.getLogoDataBase64()));
     }
 
     @Test

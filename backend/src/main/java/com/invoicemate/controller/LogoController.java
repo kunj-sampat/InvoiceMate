@@ -1,5 +1,8 @@
 package com.invoicemate.controller;
 
+import com.invoicemate.model.User;
+import com.invoicemate.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -13,6 +16,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Base64;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
@@ -20,6 +24,7 @@ import java.util.regex.Pattern;
 /**
  * Serves uploaded business logos safely from outside the public frontend root,
  * enforcing strict filename allowlists and nosniff/CSP headers to block active script execution.
+ * Falls back to PostgreSQL/DB-stored image bytes if ephemeral container disk storage was reset.
  */
 @RestController
 public class LogoController {
@@ -29,6 +34,13 @@ public class LogoController {
     @Value("${app.upload-dir:uploads}")
     private String uploadDir = "uploads";
 
+    private final UserRepository userRepository;
+
+    @Autowired
+    public LogoController(@Autowired(required = false) UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
     @GetMapping("/uploads/logos/{filename:.+}")
     public ResponseEntity<byte[]> getLogo(@PathVariable String filename) {
         if (filename == null || filename.contains("..") || !SAFE_LOGO_NAME.matcher(filename).matches()) {
@@ -37,7 +49,7 @@ public class LogoController {
 
         Path logoRoot = Paths.get(uploadDir != null ? uploadDir : "uploads", "logos").toAbsolutePath().normalize();
         Path resolved = logoRoot.resolve(filename).normalize();
-        if (!resolved.startsWith(logoRoot) || !Files.isRegularFile(resolved)) {
+        if (!resolved.startsWith(logoRoot)) {
             return ResponseEntity.notFound().build();
         }
 
@@ -50,7 +62,22 @@ public class LogoController {
         }
 
         try {
-            byte[] bytes = Files.readAllBytes(resolved);
+            byte[] bytes = null;
+            if (Files.isRegularFile(resolved)) {
+                bytes = Files.readAllBytes(resolved);
+            } else if (userRepository != null) {
+                User owner = userRepository.findFirstByLogoPath("/uploads/logos/" + filename).orElse(null);
+                if (owner != null && owner.getLogoDataBase64() != null && !owner.getLogoDataBase64().isBlank()) {
+                    bytes = Base64.getDecoder().decode(owner.getLogoDataBase64());
+                    try {
+                        Files.createDirectories(logoRoot);
+                        Files.write(resolved, bytes);
+                    } catch (IOException ignored) {}
+                }
+            }
+            if (bytes == null || bytes.length == 0) {
+                return ResponseEntity.notFound().build();
+            }
             return ResponseEntity.ok()
                     .contentType(mediaType)
                     .cacheControl(CacheControl.maxAge(1, TimeUnit.DAYS).cachePublic())
@@ -58,7 +85,7 @@ public class LogoController {
                     .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
                     .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + filename + "\"")
                     .body(bytes);
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException e) {
             return ResponseEntity.notFound().build();
         }
     }

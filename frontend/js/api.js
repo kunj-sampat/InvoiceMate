@@ -30,10 +30,10 @@ if (typeof window !== 'undefined') {
   if (typeof window.escapeHtml !== 'function') window.escapeHtml = _safeEscapeHtml;
   window.sanitizeLogoUrl = _sanitizeLogoUrl;
 
-  // Reset any legacy theme/accent overrides so InvoiceMate's core green light palette always stays intact
+  // Reset any legacy theme/accent/tier overrides so InvoiceMate's core palette and features stay open
   try {
-    localStorage.removeItem('invoza_theme');
-    localStorage.removeItem('invoza_accent');
+    ['invoza_theme', 'invoza_accent', 'invoza_user_tier', 'invoza_tier_owner', 'invoza_pro_expiry', 'invoza_tier_last_sync']
+      .forEach(k => localStorage.removeItem(k));
     if (typeof document !== 'undefined') {
       document.documentElement.removeAttribute('data-theme');
       document.documentElement.style.removeProperty('--color-primary');
@@ -44,11 +44,13 @@ if (typeof window !== 'undefined') {
   } catch (e) { }
 }
 
-// Automatically point to Spring Boot backend if frontend is opened via Live Server (port 5500), file://, or other dev host
+// Automatically point to Spring Boot backend if frontend is opened via Live Server (port 5500), file://, or other local dev port
 const API_BASE_URL = (() => {
   if (typeof window === 'undefined') return '';
+  const host = window.location.hostname;
   const port = window.location.port;
-  if (window.location.protocol === 'file:' || (port && port !== '8080')) {
+  const isLocalHost = host === 'localhost' || host === '127.0.0.1';
+  if (window.location.protocol === 'file:' || (isLocalHost && port && port !== '8080')) {
     return 'http://localhost:8080';
   }
   return '';
@@ -614,17 +616,7 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
   const advanceText = esc(formatCurrency(amountPaid));
   const balanceText = esc(formatCurrency(balanceDue));
   const logoUrl = _sanitizeLogoUrl(doc.logoUrl || localStorage.getItem('userLogo') || '');
-
-  // White-label watermark removal check
-  const isPro = localStorage.getItem('invoza_user_tier') === 'PRO';
-  const watermarkHtml = !isPro
-    ? `
-      <div class="inv-watermark-badge">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--color-primary, #2563eb);"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-        <span>Powered by <strong>InvoiceMate</strong> &bull; Simple Invoicing &amp; GST &bull; invoicemate.in</span>
-      </div>
-    `
-    : '';
+  const watermarkHtml = '';
 
   // Dynamic UPI QR Code Scan-to-Pay (automatically requests balanceDue when advance paid)
   let upiWidgetHtml = '';

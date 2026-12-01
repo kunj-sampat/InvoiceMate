@@ -18,14 +18,20 @@ import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
@@ -36,6 +42,7 @@ import java.util.UUID;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -84,6 +91,10 @@ class SecurityWebMvcTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping handlerMapping;
 
     @Test
     void blocksSensitiveFilesAndEnforcesCspAndSecurityHeaders() throws Exception {
@@ -335,5 +346,45 @@ class SecurityWebMvcTest {
 
         RecurringInvoice refreshedPaused = recurringRepository.findById(paused.getId()).orElseThrow();
         assertNull(refreshedPaused.getLastIssuedDate());
+    }
+
+    @Test
+    void persistsUploadedLogoAcrossDiskResetAndRemovesUpgradeEndpoint() throws Exception {
+        boolean hasUpgradeEndpoint = handlerMapping.getHandlerMethods().keySet().stream()
+                .anyMatch(info -> info.getPatternValues().contains("/api/settings/upgrade"));
+        assertFalse(hasUpgradeEndpoint, "/api/settings/upgrade endpoint should be removed");
+
+        User owner = new User();
+        owner.setFullName("Cloud Owner");
+        owner.setEmail("logo-cloud-" + UUID.randomUUID() + "@biz.in");
+        owner.setPassword(passwordEncoder.encode("StrongPass9"));
+        owner = userRepository.save(owner);
+        String token = jwtUtil.generateToken(owner.getEmail(), owner.getId(), "USER", false);
+
+        byte[] realPngHeader = new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13};
+        MockMultipartFile pngFile = new MockMultipartFile("file", "brand.png", "image/png", realPngHeader);
+
+        String logoWebPath = mockMvc.perform(multipart("/api/settings/logo")
+                        .file(pngFile)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        assertTrue(logoWebPath.matches("^/uploads/logos/[0-9a-f-]{36}\\.png$"));
+        String filename = logoWebPath.substring("/uploads/logos/".length());
+        Path diskLogo = Paths.get("uploads", "logos", filename).toAbsolutePath().normalize();
+
+        try {
+            // Simulate ephemeral container redeploy wiping local uploads directory
+            Files.deleteIfExists(diskLogo);
+            assertFalse(Files.exists(diskLogo));
+
+            mockMvc.perform(get(logoWebPath))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentType(MediaType.IMAGE_PNG))
+                    .andExpect(content().bytes(realPngHeader));
+        } finally {
+            Files.deleteIfExists(diskLogo);
+        }
     }
 }

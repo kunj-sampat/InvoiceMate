@@ -26,6 +26,10 @@ public class User {
     private String businessPhone;
     private String businessEmail;
     private String logoPath;
+
+    @JsonIgnore
+    @Column(name = "logo_data_b64", columnDefinition = "TEXT")
+    private String logoDataBase64;
     
     private String invoicePrefix = "INV";
     private int nextInvoiceNumber = 1;
@@ -101,6 +105,8 @@ public class User {
     public void setBusinessEmail(String businessEmail) { this.businessEmail = businessEmail; }
     public String getLogoPath() { return logoPath; }
     public void setLogoPath(String logoPath) { this.logoPath = logoPath; }
+    public String getLogoDataBase64() { return logoDataBase64; }
+    public void setLogoDataBase64(String logoDataBase64) { this.logoDataBase64 = logoDataBase64; }
     public String getInvoicePrefix() { return invoicePrefix; }
     public void setInvoicePrefix(String invoicePrefix) { this.invoicePrefix = invoicePrefix; }
     public int getNextInvoiceNumber() { return nextInvoiceNumber; }

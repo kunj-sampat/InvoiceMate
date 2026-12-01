@@ -1460,7 +1460,6 @@
                 <li><a href="#features">Features</a></li>
                 <li><a href="#how-it-works">How It Works</a></li>
                 <li><a href="#comparison">Why Us</a></li>
-                <li><a href="#pricing">Pricing</a></li>
                 <li><a href="#testimonials">Reviews</a></li>
                 <li><a href="#" id="nav-about-dev-link" onclick="openDevCard(event)">About Developer</a></li>
             </ul>
@@ -1739,7 +1738,7 @@
     <!-- COMPARISON TABLE SECTION -->
     <section class="invoza-section" id="comparison">
         <div class="section-header">
-            <div class="section-tag">Why Upgrade?</div>
+            <div class="section-tag">Why InvoiceMate?</div>
             <h2 class="section-title">InvoiceMate vs. Excel &amp; Manual Billing</h2>
             <p class="section-desc">See why hundreds of businesses have replaced messy spreadsheets with our structured, automated workflow.</p>
         </div>
@@ -1796,92 +1795,6 @@
                     </tr>
                 </tbody>
             </table>
-        </div>
-    </section>
-
-    <!-- PRICING SECTION -->
-    <section class="invoza-section" id="pricing">
-        <div class="section-header">
-            <div class="section-tag">Transparent Pricing</div>
-            <h2 class="section-title">Fair, Predictable Plans for Growing Teams</h2>
-            <p class="section-desc">Start free today. Upgrade when you need recurring retainer automation, customer statements, and CA-ready tax reports.</p>
-        </div>
-
-        <!-- Monthly / Annual Toggle -->
-        <div class="pricing-toggle-wrap">
-            <span class="toggle-label">Monthly</span>
-            <button id="billing-toggle" class="pricing-toggle-btn" type="button" aria-label="Toggle annual pricing">
-                <span id="pricing-knob" class="pricing-toggle-knob"></span>
-            </button>
-            <span class="toggle-label" style="display: flex; align-items: center; gap: 8px;">
-                Annual <span class="discount-pill">Save 20%</span>
-            </span>
-        </div>
-
-        <div class="pricing-grid">
-            <!-- Plan 1: Starter -->
-            <div class="pricing-card">
-                <div class="plan-name">Starter Freelancer</div>
-                <div class="plan-price-row">
-                    <span class="plan-currency">&#8377;</span>
-                    <span class="plan-amount">0</span>
-                    <span class="plan-period">/ forever</span>
-                </div>
-                <p class="plan-desc">Essential invoicing for solo freelancers and independent contractors.</p>
-
-                <ul class="plan-features-list">
-                    <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Up to 5 invoices &amp; estimates / mo</li>
-                    <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> 4 Designer invoice templates</li>
-                    <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Dynamic UPI QR Code Scan-to-Pay</li>
-                    <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> 1-Click WhatsApp invoice dispatch</li>
-                    <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Basic client directory</li>
-                </ul>
-
-                <a href="register.html" class="btn-pricing-action outline">Start Free Forever</a>
-            </div>
-
-            <!-- Plan 2: Growth Pro (Featured) -->
-            <div class="pricing-card featured">
-                <div class="featured-tag">Most Popular</div>
-                <div class="plan-name" style="color: #059669;">Growth Pro</div>
-                <div class="plan-price-row">
-                    <span class="plan-currency">&#8377;</span>
-                    <span class="plan-amount" id="price-pro">499</span>
-                    <span class="plan-period" id="period-pro">/ month</span>
-                </div>
-                <p class="plan-desc">For active creators, studios, and small agencies scaling client operations.</p>
-
-                <ul class="plan-features-list">
-                    <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> <strong>Unlimited</strong> invoices &amp; estimates</li>
-                    <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> <strong>Custom Business Logo</strong> on invoices</li>
-                    <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> <strong>Recurring Invoices &amp; Retainers</strong></li>
-                    <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> <strong>Customer Statements &amp; Ledgers</strong></li>
-                    <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> <strong>Inventory Catalog</strong> &amp; stock alerts</li>
-                </ul>
-
-                <a href="register.html" class="btn-pricing-action primary">Start Free Pro Trial</a>
-            </div>
-
-            <!-- Plan 3: Scale & CA Ready -->
-            <div class="pricing-card">
-                <div class="plan-name">Scale &amp; CA Ready</div>
-                <div class="plan-price-row">
-                    <span class="plan-currency">&#8377;</span>
-                    <span class="plan-amount" id="price-scale">999</span>
-                    <span class="plan-period" id="period-scale">/ month</span>
-                </div>
-                <p class="plan-desc">For established SMBs and agencies needing formal tax filing exports.</p>
-
-                <ul class="plan-features-list">
-                    <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Everything in Growth Pro</li>
-                    <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> <strong>Quarterly GSTR-1 Summaries</strong></li>
-                    <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> <strong>Rate-Wise CA CSV Export</strong></li>
-                    <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Multi-rate GST tax compliance</li>
-                    <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg> Priority support &amp; custom bank terms</li>
-                </ul>
-
-                <a href="register.html" class="btn-pricing-action outline">Get Started</a>
-            </div>
         </div>
     </section>
 
@@ -1966,7 +1879,6 @@
                 <ul>
                     <li><a href="#features">Features</a></li>
                     <li><a href="#how-it-works">How It Works</a></li>
-                    <li><a href="#pricing">Pricing</a></li>
                     <li><a href="#comparison">Why Us</a></li>
                     <li><a href="#testimonials">Reviews</a></li>
                 </ul>
@@ -2083,36 +1995,6 @@
     </div>
 
     <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            // Annual / Monthly Pricing Toggle
-            let isAnnual = false;
-            const toggleBtn = document.getElementById('billing-toggle');
-            const knob = document.getElementById('pricing-knob');
-            const pricePro = document.getElementById('price-pro');
-            const priceScale = document.getElementById('price-scale');
-            const periodPro = document.getElementById('period-pro');
-            const periodScale = document.getElementById('period-scale');
-
-            if (toggleBtn) {
-                toggleBtn.addEventListener('click', () => {
-                    isAnnual = !isAnnual;
-                    if (isAnnual) {
-                        knob.style.transform = 'translateX(24px)';
-                        pricePro.textContent = '399';
-                        priceScale.textContent = '799';
-                        periodPro.textContent = '/ month, billed yearly';
-                        periodScale.textContent = '/ month, billed yearly';
-                    } else {
-                        knob.style.transform = 'translateX(0)';
-                        pricePro.textContent = '499';
-                        priceScale.textContent = '999';
-                        periodPro.textContent = '/ month';
-                        periodScale.textContent = '/ month';
-                    }
-                });
-            }
-        });
-
         /* ── DEVELOPER CARD MODAL ── */
         function openDevCard(e) {
             if (e) e.preventDefault();

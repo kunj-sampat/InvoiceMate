@@ -63,18 +63,6 @@ public class SettingsController {
         return java.util.Map.of("message", "Account and all workspace data permanently deleted");
     }
 
-    @PostMapping("/upgrade")
-    public SettingsResponse upgradeToPro(@RequestBody(required = false) java.util.Map<String, Object> payload) {
-        int days = 365;
-        if (payload != null && payload.containsKey("days")) {
-            try {
-                days = Integer.parseInt(payload.get("days").toString());
-            } catch (Exception ignored) {}
-        }
-        User user = userService.upgradeToPro(getUserId(), days);
-        return SettingsResponse.from(user);
-    }
-
     @PutMapping("/password")
     public java.util.Map<String, String> changePassword(@jakarta.validation.Valid @RequestBody com.invoicemate.dto.ChangePasswordRequest req) {
         userService.changePassword(getUserId(), req);

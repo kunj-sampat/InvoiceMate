@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,14 +12,39 @@
     <link rel="stylesheet" href="css/components.css">
     <link rel="stylesheet" href="css/responsive.css">
     <style>
-        .cat-tag-prod { background: #e0f2fe; color: #0284c7; }
-        .cat-tag-serv { background: #f3e8ff; color: #7c3aed; }
-        .stock-pill-ok { background: #d1fae5; color: #059669; }
-        .stock-pill-low { background: #fef3c7; color: #d97706; }
-        .stock-pill-out { background: #fee2e2; color: #dc2626; }
-        .label-format-btn.active { background: #205646 !important; color: #fff !important; border-color: #205646 !important; }
+        .cat-tag-prod {
+            background: #e0f2fe;
+            color: #0284c7;
+        }
+
+        .cat-tag-serv {
+            background: #f3e8ff;
+            color: #7c3aed;
+        }
+
+        .stock-pill-ok {
+            background: #d1fae5;
+            color: #059669;
+        }
+
+        .stock-pill-low {
+            background: #fef3c7;
+            color: #d97706;
+        }
+
+        .stock-pill-out {
+            background: #fee2e2;
+            color: #dc2626;
+        }
+
+        .label-format-btn.active {
+            background: #205646 !important;
+            color: #fff !important;
+            border-color: #205646 !important;
+        }
     </style>
 </head>
+
 <body class="invoza-theme">
 
     <div class="invoza-app-window">
@@ -26,13 +52,18 @@
         <aside class="invoza-sidebar">
             <a href="dashboard.html" class="invoza-brand">
                 <span class="invoza-brand-wordmark">
-                    <span class="brand-invoice">Invoice</span><span class="brand-mate">Mate</span><span class="brand-dot">.</span>
+                    <span class="brand-invoice">Invoice</span><span class="brand-mate">Mate</span><span
+                        class="brand-dot">.</span>
                 </span>
             </a>
 
             <div class="invoza-search-box">
                 <span class="invoza-search-icon">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
                 </span>
                 <input type="text" placeholder="Search..." id="sidebar-search-input">
                 <span class="invoza-search-kbd">/</span>
@@ -41,36 +72,122 @@
             <div class="invoza-nav-group">
                 <div class="invoza-nav-header">Main Menu</div>
                 <ul class="invoza-nav-list">
-                    <li class="invoza-nav-item"><a href="dashboard.html"><span class="invoza-nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg></span><span>Dashboard</span></a></li>
-                    <li class="invoza-nav-item"><a href="invoices.html"><span class="invoza-nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg></span><span>Invoices</span></a></li>
-                    <li class="invoza-nav-item"><a href="estimates.html"><span class="invoza-nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect><path d="M9 14l2 2 4-4"></path></svg></span><span>Estimates</span></a></li>
-                    <li class="invoza-nav-item"><a href="payments.html"><span class="invoza-nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg></span><span>Payments</span></a></li>
-                    <li class="invoza-nav-item"><a href="expenses.html"><span class="invoza-nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z"></path><line x1="8" y1="9" x2="16" y2="9"></line><line x1="8" y1="13" x2="14" y2="13"></line><line x1="8" y1="17" x2="12" y2="17"></line></svg></span><span>Expenses</span></a></li>
-                    <li class="invoza-nav-item"><a href="customer-statement.html"><span class="invoza-nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg></span><span>Customer Statements</span></a></li>
+                    <li class="invoza-nav-item"><a href="dashboard.html"><span class="invoza-nav-icon"><svg width="17"
+                                    height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                    stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="3" width="7" height="7"></rect>
+                                    <rect x="14" y="3" width="7" height="7"></rect>
+                                    <rect x="14" y="14" width="7" height="7"></rect>
+                                    <rect x="3" y="14" width="7" height="7"></rect>
+                                </svg></span><span>Dashboard</span></a></li>
+                    <li class="invoza-nav-item"><a href="invoices.html"><span class="invoza-nav-icon"><svg width="17"
+                                    height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                    stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                    <polyline points="14 2 14 8 20 8"></polyline>
+                                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                                    <polyline points="10 9 9 9 8 9"></polyline>
+                                </svg></span><span>Invoices</span></a></li>
+                    <li class="invoza-nav-item"><a href="estimates.html"><span class="invoza-nav-icon"><svg width="17"
+                                    height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                    stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2">
+                                    </path>
+                                    <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
+                                    <path d="M9 14l2 2 4-4"></path>
+                                </svg></span><span>Estimates</span></a></li>
+                    <li class="invoza-nav-item"><a href="payments.html"><span class="invoza-nav-icon"><svg width="17"
+                                    height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                    stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+                                    <line x1="2" y1="10" x2="22" y2="10"></line>
+                                </svg></span><span>Payments</span></a></li>
+                    <li class="invoza-nav-item"><a href="expenses.html"><span class="invoza-nav-icon"><svg width="17"
+                                    height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                    stroke-linecap="round" stroke-linejoin="round">
+                                    <path
+                                        d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z">
+                                    </path>
+                                    <line x1="8" y1="9" x2="16" y2="9"></line>
+                                    <line x1="8" y1="13" x2="14" y2="13"></line>
+                                    <line x1="8" y1="17" x2="12" y2="17"></line>
+                                </svg></span><span>Expenses</span></a></li>
+                    <li class="invoza-nav-item"><a href="customer-statement.html"><span class="invoza-nav-icon"><svg
+                                    width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                    <polyline points="14 2 14 8 20 8"></polyline>
+                                    <line x1="12" y1="18" x2="12" y2="12"></line>
+                                    <line x1="9" y1="15" x2="15" y2="15"></line>
+                                </svg></span><span>Customer Statements</span></a></li>
                 </ul>
             </div>
 
             <div class="invoza-nav-group">
                 <div class="invoza-nav-header">Stocks &amp; Inventory</div>
                 <ul class="invoza-nav-list">
-                    <li class="invoza-nav-item active"><a href="products.html"><span class="invoza-nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg></span><span>Product Catalog</span></a></li>
-                    <li class="invoza-nav-item"><a href="stocks.html"><span class="invoza-nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg></span><span>Low Stock Radar</span></a></li>
+                    <li class="invoza-nav-item active"><a href="products.html"><span class="invoza-nav-icon"><svg
+                                    width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path
+                                        d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z">
+                                    </path>
+                                    <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                                    <line x1="12" y1="22.08" x2="12" y2="12"></line>
+                                </svg></span><span>Product Catalog</span></a></li>
+                    <li class="invoza-nav-item"><a href="stocks.html"><span class="invoza-nav-icon"><svg width="17"
+                                    height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                    stroke-linecap="round" stroke-linejoin="round">
+                                    <path
+                                        d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z">
+                                    </path>
+                                    <line x1="12" y1="9" x2="12" y2="13"></line>
+                                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                                </svg></span><span>Low Stock Radar</span></a></li>
                 </ul>
             </div>
 
             <div class="invoza-nav-group">
                 <div class="invoza-nav-header">Sales &amp; Customers</div>
                 <ul class="invoza-nav-list">
-                    <li class="invoza-nav-item"><a href="recurring.html"><span class="invoza-nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg></span><span>Recurring Invoices</span></a></li>
-                    <li class="invoza-nav-item"><a href="customers.html"><span class="invoza-nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></span><span>Clients</span></a></li>
+                    <li class="invoza-nav-item"><a href="recurring.html"><span class="invoza-nav-icon"><svg width="17"
+                                    height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                    stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="23 4 23 10 17 10"></polyline>
+                                    <polyline points="1 20 1 14 7 14"></polyline>
+                                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15">
+                                    </path>
+                                </svg></span><span>Recurring Invoices</span></a></li>
+                    <li class="invoza-nav-item"><a href="customers.html"><span class="invoza-nav-icon"><svg width="17"
+                                    height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                    stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                                    <circle cx="9" cy="7" r="4"></circle>
+                                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                                </svg></span><span>Clients</span></a></li>
                 </ul>
             </div>
 
             <div class="invoza-nav-group">
                 <div class="invoza-nav-header">Insights &amp; System</div>
                 <ul class="invoza-nav-list">
-                    <li class="invoza-nav-item"><a href="reports.html"><span class="invoza-nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg></span><span>GST &amp; Reports</span></a></li>
-                    <li class="invoza-nav-item"><a href="settings.html"><span class="invoza-nav-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></span><span>Settings</span></a></li>
+                    <li class="invoza-nav-item"><a href="reports.html"><span class="invoza-nav-icon"><svg width="17"
+                                    height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                    stroke-linecap="round" stroke-linejoin="round">
+                                    <line x1="18" y1="20" x2="18" y2="10"></line>
+                                    <line x1="12" y1="20" x2="12" y2="4"></line>
+                                    <line x1="6" y1="20" x2="6" y2="14"></line>
+                                </svg></span><span>GST &amp; Reports</span></a></li>
+                    <li class="invoza-nav-item"><a href="settings.html"><span class="invoza-nav-icon"><svg width="17"
+                                    height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                    stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="12" cy="12" r="3"></circle>
+                                    <path
+                                        d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z">
+                                    </path>
+                                </svg></span><span>Settings</span></a></li>
                 </ul>
             </div>
 
@@ -83,7 +200,12 @@
                     </div>
                 </a>
                 <button id="logout-link" class="invoza-btn-signout">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                        <polyline points="16 17 21 12 16 7"></polyline>
+                        <line x1="21" y1="12" x2="9" y2="12"></line>
+                    </svg>
                     <span>Sign Out</span>
                 </button>
             </div>
@@ -96,15 +218,14 @@
                     <span>Dashboard</span> &rsaquo; <span class="current">Product Catalog</span>
                 </div>
                 <div class="invoza-header-tools">
-                    <button id="btn-go-premium" class="invoza-btn-premium" title="Upgrade to InvoiceMate Pro">
-                        <svg class="premium-crown" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"></path>
-                        </svg>
-                        <span>Go Premium</span>
-                        <span class="premium-sparkle">&#10024;</span>
-                    </button>
                     <a href="settings.html" class="invoza-circle-btn" title="Settings">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path
+                                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z">
+                            </path>
+                        </svg>
                     </a>
                     <div class="invoza-user-avatar" id="header-user-avatar" style="width:36px; height:36px;">U</div>
                 </div>
@@ -117,14 +238,23 @@
                         <p>Manage inventory stock levels, HSN/SAC statutory codes, and unit rates.</p>
                     </div>
                     <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                        <button id="export-products-csv-btn" class="btn btn-secondary" title="Export catalog items to CSV">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        <button id="export-products-csv-btn" class="btn btn-secondary"
+                            title="Export catalog items to CSV">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="7 10 12 15 17 10"></polyline>
+                                <line x1="12" y1="15" x2="12" y2="3"></line>
+                            </svg>
                             <span>Export CSV</span>
                         </button>
-                        <button id="batch-barcode-btn" class="btn btn-secondary" title="Print shelf labels and barcodes in batch">
+                        <button id="batch-barcode-btn" class="btn btn-secondary"
+                            title="Print shelf labels and barcodes in batch">
                             🏷️ Batch Labels
                         </button>
-                        <a href="stocks.html" class="btn btn-secondary" style="border-color: #f59e0b; color: #b45309; background: rgba(245, 158, 11, 0.08);" title="Open Low Stock Radar">
+                        <a href="stocks.html" class="btn btn-secondary"
+                            style="border-color: #f59e0b; color: #b45309; background: rgba(245, 158, 11, 0.08);"
+                            title="Open Low Stock Radar">
                             ⚠️ Stock Radar
                         </a>
                         <button id="add-product-btn" class="btn btn-primary">+ Add Item</button>
@@ -136,7 +266,8 @@
                     <div class="summary-card">
                         <div class="label">Total Catalog Items</div>
                         <div class="value" id="cat-total-items">0</div>
-                        <div style="font-size:12px; color:#64748b; margin-top:4px;" id="cat-split-sub">0 Products &bull; 0 Services</div>
+                        <div style="font-size:12px; color:#64748b; margin-top:4px;" id="cat-split-sub">0 Products &bull;
+                            0 Services</div>
                     </div>
                     <div class="summary-card">
                         <div class="label">Units In Stock</div>
@@ -146,7 +277,8 @@
                     <div class="summary-card">
                         <div class="label">Low / Out of Stock</div>
                         <div class="value" id="cat-low-stock">0</div>
-                        <div style="font-size:12px; color:#d97706; margin-top:4px;" id="cat-low-sub">Needs restocking</div>
+                        <div style="font-size:12px; color:#d97706; margin-top:4px;" id="cat-low-sub">Needs restocking
+                        </div>
                     </div>
                     <div class="summary-card">
                         <div class="label">Total Inventory Value</div>
@@ -159,7 +291,8 @@
                 <div class="filter-bar">
                     <div class="form-group" style="flex: 2; margin-bottom: 0;">
                         <label for="product-search">Search Catalog</label>
-                        <input type="text" id="product-search" placeholder="Search by item name, SKU, or description...">
+                        <input type="text" id="product-search"
+                            placeholder="Search by item name, SKU, or description...">
                     </div>
                     <div class="form-group" style="flex: 1; margin-bottom: 0;">
                         <label for="filter-category">Category</label>
@@ -197,7 +330,10 @@
                                 </tr>
                             </thead>
                             <tbody id="products-body">
-                                <tr><td colspan="8" style="text-align:center; padding: 32px; color: #94a3b8;">Loading catalog items...</td></tr>
+                                <tr>
+                                    <td colspan="8" style="text-align:center; padding: 32px; color: #94a3b8;">Loading
+                                        catalog items...</td>
+                                </tr>
                             </tbody>
                         </table>
                     </div>
@@ -232,7 +368,8 @@
 
             <div class="form-group">
                 <label for="modal-prod-name">Item / Service Name *</label>
-                <input type="text" id="modal-prod-name" placeholder="e.g. Wireless Mechanical Keyboard or Web Design" required>
+                <input type="text" id="modal-prod-name" placeholder="e.g. Wireless Mechanical Keyboard or Web Design"
+                    required>
             </div>
 
             <div class="form-row">
@@ -267,7 +404,8 @@
                 </div>
                 <div class="form-group">
                     <label for="modal-prod-cost-price">Cost / Purchase Price (&#8377;)</label>
-                    <input type="number" id="modal-prod-cost-price" step="0.01" min="0" placeholder="For Est. Restock Cost">
+                    <input type="number" id="modal-prod-cost-price" step="0.01" min="0"
+                        placeholder="For Est. Restock Cost">
                 </div>
             </div>
 
@@ -308,23 +446,30 @@
         </div>
     </div>
 
-    
-        <!-- Barcode Shelf Label Modal -->
+
+    <!-- Barcode Shelf Label Modal -->
     <div id="barcode-modal" class="modal-overlay" style="display: none;">
         <div class="modal" style="max-width: 500px; width: 95%;">
             <div class="modal-header">
                 <div>
                     <h3 class="modal-title" style="display:flex;align-items:center;gap:7px;">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z">
+                            </path>
+                            <line x1="7" y1="7" x2="7.01" y2="7"></line>
+                        </svg>
                         <span>Product Barcode</span>
                     </h3>
-                    <p style="font-size: 12px; color: #64748b; margin-top: 2px;" id="barcode-modal-prod-title">Product Name</p>
+                    <p style="font-size: 12px; color: #64748b; margin-top: 2px;" id="barcode-modal-prod-title">Product
+                        Name</p>
                 </div>
                 <button class="modal-close" id="close-barcode-modal" onclick="closeBarcodeModal()">&times;</button>
             </div>
 
             <!-- Preview Box -->
-            <div style="background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 20px 14px; display: flex; justify-content: center; align-items: center; min-height: 180px; margin-bottom: 16px;">
+            <div
+                style="background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 20px 14px; display: flex; justify-content: center; align-items: center; min-height: 180px; margin-bottom: 16px;">
                 <div id="barcode-preview-box">
                     <!-- Injected by barcode.js -->
                 </div>
@@ -337,14 +482,22 @@
                 </div>
                 <div class="form-group" style="margin-bottom: 0;">
                     <label>SKU Barcode</label>
-                    <div id="barcode-modal-sku" style="height: 38px; display: flex; align-items: center; font-family: monospace; font-weight: 700; color: #1e293b;">-</div>
+                    <div id="barcode-modal-sku"
+                        style="height: 38px; display: flex; align-items: center; font-family: monospace; font-weight: 700; color: #1e293b;">
+                        -</div>
                 </div>
             </div>
 
             <div style="display: flex; justify-content: flex-end; gap: 10px;">
-                <button type="button" class="btn btn-secondary" id="cancel-barcode-btn" onclick="closeBarcodeModal()">Close</button>
-                <button type="button" class="btn btn-primary" onclick="printCurrentLabels()" style="display: flex; align-items: center; gap: 6px;">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                <button type="button" class="btn btn-secondary" id="cancel-barcode-btn"
+                    onclick="closeBarcodeModal()">Close</button>
+                <button type="button" class="btn btn-primary" onclick="printCurrentLabels()"
+                    style="display: flex; align-items: center; gap: 6px;">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                        <rect x="6" y="14" width="12" height="8"></rect>
+                    </svg>
                     <span>Print Label(s)</span>
                 </button>
             </div>
@@ -360,4 +513,5 @@
     <script src="js/barcode.js"></script>
     <script src="js/products.js"></script>
 </body>
+
 </html>
