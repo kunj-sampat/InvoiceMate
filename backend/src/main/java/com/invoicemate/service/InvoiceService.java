@@ -108,8 +108,8 @@ public class InvoiceService {
             });
         }
 
+        batchSyncOverdueStatuses(invoices);
         return invoices.stream().map(inv -> {
-            updateStatusIfOverdue(inv);
             Customer c = inv.getCustomerId() != null ? customerMap.get(inv.getCustomerId()) : null;
             return InvoiceResponse.fromInvoice(inv, c, null);
         }).collect(Collectors.toList());
@@ -140,8 +140,8 @@ public class InvoiceService {
                 .filter(c -> c.getId() != null)
                 .collect(Collectors.toMap(Customer::getId, c -> c, (a, b) -> a));
 
+        batchSyncOverdueStatuses(paged.getContent());
         List<InvoiceResponse> mapped = paged.getContent().stream().map(inv -> {
-            updateStatusIfOverdue(inv);
             Customer c = inv.getCustomerId() != null ? customerMap.get(inv.getCustomerId()) : null;
             return InvoiceResponse.fromInvoice(inv, c, null);
         }).collect(Collectors.toList());
@@ -259,15 +259,7 @@ public class InvoiceService {
                 : itemRepository.findByInvoiceIdIn(invoiceIds).stream()
                         .collect(Collectors.groupingBy(InvoiceItem::getInvoiceId));
 
-        List<Invoice> dirtyOverdue = new ArrayList<>();
-        for (Invoice inv : invoices) {
-            if (markOverdueIfNeeded(inv)) {
-                dirtyOverdue.add(inv);
-            }
-        }
-        if (!dirtyOverdue.isEmpty()) {
-            invoiceRepository.saveAll(dirtyOverdue);
-        }
+        batchSyncOverdueStatuses(invoices);
 
         return invoices.stream()
                 .map(inv -> {
@@ -284,7 +276,7 @@ public class InvoiceService {
      */
     public List<Invoice> getInvoicesByCustomer(Long userId, Long customerId) {
         List<Invoice> invoices = invoiceRepository.findByUserIdAndCustomerId(userId, customerId);
-        invoices.forEach(this::updateStatusIfOverdue);
+        batchSyncOverdueStatuses(invoices);
         return invoices;
     }
 

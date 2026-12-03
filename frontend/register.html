@@ -161,6 +161,20 @@
                 </div>
             </div>
 
+            <div id="reg-step-2" style="display:none;">
+                <div class="auth-mode-banner">
+                    <span>Code sent to <strong id="reg-sent-target"></strong></span>
+                    <div style="display:flex;gap:10px;align-items:center;">
+                        <button type="button" class="auth-inline-action" id="reg-change-email">Change</button>
+                        <button type="button" class="auth-inline-action" id="reg-otp-resend">Resend</button>
+                    </div>
+                </div>
+                <div class="auth-field-group">
+                    <label class="auth-field-label" for="reg-otp-code">6-Digit Email Verification Code *</label>
+                    <input type="text" id="reg-otp-code" class="auth-input-pill auth-otp-input" maxlength="6" inputmode="numeric" pattern="[0-9]{6}" placeholder="000000" autocomplete="one-time-code">
+                </div>
+            </div>
+
             <div class="auth-options-row" style="margin-bottom: 22px;">
                 <label class="auth-checkbox-label">
                     <input type="checkbox" id="terms-agree" required checked>
@@ -169,7 +183,7 @@
             </div>
 
             <button type="submit" class="btn-pill-submit" id="submit-btn">
-                <span>Create Workspace</span>
+                <span>Verify Email &amp; Continue</span>
                 <span class="btn-pill-arrow-notch">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
                 </span>
@@ -410,6 +424,82 @@
             }
         });
 
+        // 2-Step Email-Verified Password Registration (Prevents registering with someone else's email)
+        let regPwdStep = 1;
+        let regCooldownTimer = null;
+
+        function startRegisterResendCooldown() {
+            const resendBtn = document.getElementById('reg-otp-resend');
+            if (!resendBtn) return;
+            if (regCooldownTimer) clearInterval(regCooldownTimer);
+            let secs = 30;
+            resendBtn.disabled = true;
+            resendBtn.textContent = `Resend (${secs}s)`;
+            regCooldownTimer = setInterval(() => {
+                secs -= 1;
+                if (secs <= 0) {
+                    clearInterval(regCooldownTimer);
+                    regCooldownTimer = null;
+                    resendBtn.disabled = false;
+                    resendBtn.textContent = 'Resend';
+                } else {
+                    resendBtn.textContent = `Resend (${secs}s)`;
+                }
+            }, 1000);
+        }
+
+        async function sendPasswordRegisterOtp(email) {
+            const submitBtn = document.getElementById('submit-btn');
+            const label = submitBtn.querySelector('span:first-child');
+            const errorDiv = document.getElementById('error-msg');
+            errorDiv.style.display = 'none';
+            submitBtn.disabled = true;
+            submitBtn.classList.add('btn-loading');
+            label.textContent = 'Sending code...';
+
+            try {
+                await apiRequest('POST', '/api/auth/register/otp', { email });
+                regPwdStep = 2;
+                document.getElementById('email').readOnly = true;
+                document.getElementById('reg-sent-target').textContent = email;
+                document.getElementById('reg-step-2').style.display = 'block';
+                document.getElementById('reg-otp-code').required = true;
+                label.textContent = 'Verify & Create Workspace';
+                startRegisterResendCooldown();
+                if (typeof showToast === 'function') showToast('6-digit verification code sent to your email!', 'success');
+                setTimeout(() => document.getElementById('reg-otp-code').focus(), 20);
+            } catch (err) {
+                errorDiv.textContent = err.message || 'Could not send verification email.';
+                errorDiv.style.display = 'block';
+                label.textContent = regPwdStep === 2 ? 'Verify & Create Workspace' : 'Verify Email & Continue';
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('btn-loading');
+            }
+        }
+
+        document.getElementById('reg-otp-resend')?.addEventListener('click', () => {
+            const email = document.getElementById('email').value.trim();
+            if (email) sendPasswordRegisterOtp(email);
+        });
+
+        document.getElementById('reg-change-email')?.addEventListener('click', () => {
+            regPwdStep = 1;
+            if (regCooldownTimer) {
+                clearInterval(regCooldownTimer);
+                regCooldownTimer = null;
+            }
+            const emailEl = document.getElementById('email');
+            emailEl.readOnly = false;
+            document.getElementById('reg-step-2').style.display = 'none';
+            const codeEl = document.getElementById('reg-otp-code');
+            codeEl.required = false;
+            codeEl.value = '';
+            document.getElementById('error-msg').style.display = 'none';
+            document.getElementById('submit-btn').querySelector('span:first-child').textContent = 'Verify Email & Continue';
+            emailEl.focus();
+        });
+
         // Handle Password Registration Submission
         document.getElementById('register-form').addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -444,6 +534,18 @@
                 return;
             }
 
+            if (regPwdStep === 1) {
+                await sendPasswordRegisterOtp(email);
+                return;
+            }
+
+            const otpCode = document.getElementById('reg-otp-code').value.trim();
+            if (!/^\d{6}$/.test(otpCode)) {
+                errorDiv.textContent = 'Please enter the 6-digit verification code sent to your email.';
+                errorDiv.style.display = 'block';
+                return;
+            }
+
             errorDiv.style.display = 'none';
             submitBtn.disabled = true;
             submitBtn.classList.add('btn-loading');
@@ -455,7 +557,8 @@
                     email, 
                     password, 
                     confirmPassword: password,
-                    businessName 
+                    businessName,
+                    otpCode
                 });
                 
                 if (res && res.token) {
@@ -474,7 +577,7 @@
                 errorDiv.style.display = 'block';
                 submitBtn.disabled = false;
                 submitBtn.classList.remove('btn-loading', 'btn-success-state');
-                submitBtn.querySelector('span:first-child').textContent = 'Create Workspace';
+                submitBtn.querySelector('span:first-child').textContent = 'Verify & Create Workspace';
             }
         });
     </script>

@@ -103,10 +103,12 @@ public class EmailService {
             throw new BadRequestException("SMTP email service is not configured on the server.");
         }
 
-        boolean isReset = "RESET_PASSWORD".equalsIgnoreCase(purpose);
-        String subject = isReset
-                ? code + " is your InvoiceMate password reset code"
-                : code + " is your InvoiceMate sign-in code";
+        String normPurpose = purpose != null ? purpose.trim().toUpperCase(Locale.ROOT) : "LOGIN";
+        String subject = switch (normPurpose) {
+            case "RESET_PASSWORD" -> code + " is your InvoiceMate password reset code";
+            case "REGISTER" -> code + " is your InvoiceMate email verification code";
+            default -> code + " is your InvoiceMate sign-in code";
+        };
 
         try {
             MimeMessage message = mailSender.createMimeMessage();
@@ -116,7 +118,7 @@ public class EmailService {
             helper.setFrom(senderAddress, "InvoiceMate Security");
             helper.setTo(toEmail.trim());
             helper.setSubject(subject);
-            helper.setText(buildOtpEmailHtml(code, isReset), true);
+            helper.setText(buildOtpEmailHtml(code, normPurpose), true);
 
             mailSender.send(message);
             log.info("Dispatched {} OTP email to {}", purpose, toEmail);
@@ -128,12 +130,23 @@ public class EmailService {
         }
     }
 
-    private String buildOtpEmailHtml(String code, boolean isReset) {
-        String badge = isReset ? "PASSWORD RESET" : "ONE-TIME SIGN-IN CODE";
-        String title = isReset ? "Reset your workspace password" : "Your InvoiceMate sign-in code";
-        String desc = isReset
-                ? "Use the 6-digit security code below to set a new password for your InvoiceMate account. This code expires in 5 minutes."
-                : "Enter this 6-digit verification code on the sign-in screen to access your InvoiceMate workspace securely. This code expires in 5 minutes.";
+    private String buildOtpEmailHtml(String code, String normPurpose) {
+        String badge;
+        String title;
+        String desc;
+        if ("RESET_PASSWORD".equals(normPurpose)) {
+            badge = "PASSWORD RESET";
+            title = "Reset your workspace password";
+            desc = "Use the 6-digit security code below to set a new password for your InvoiceMate account. This code expires in 5 minutes.";
+        } else if ("REGISTER".equals(normPurpose)) {
+            badge = "EMAIL VERIFICATION";
+            title = "Verify your email address";
+            desc = "Enter this 6-digit verification code on the sign-up screen to confirm your email and create your InvoiceMate workspace. This code expires in 5 minutes.";
+        } else {
+            badge = "ONE-TIME SIGN-IN CODE";
+            title = "Your InvoiceMate sign-in code";
+            desc = "Enter this 6-digit verification code on the sign-in screen to access your InvoiceMate workspace securely. This code expires in 5 minutes.";
+        }
 
         return "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"></head>"
                 + "<body style=\"margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;\">"

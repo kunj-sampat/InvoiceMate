@@ -39,7 +39,7 @@ class AuthOtpAndWelcomeTest {
     }
 
     @Test
-    void registerSendsOneTimeWelcomeEmailAndMarksFlag() {
+    void registerRequiresValidRegisterOtpAndSendsOneTimeWelcomeEmail() {
         AuthService authService = buildService();
         RegisterRequest req = new RegisterRequest();
         req.setFullName("Kunj Sampat");
@@ -49,6 +49,35 @@ class AuthOtpAndWelcomeTest {
         req.setConfirmPassword("Secret@123");
 
         when(userRepository.existsByEmailIgnoreCase("kunj@example.com")).thenReturn(false);
+
+        // 1. Attempting to register without a valid email OTP is rejected (blocks hijacking someone else's email)
+        assertThrows(com.invoicemate.exception.BadRequestException.class, () -> authService.register(req));
+        verify(userRepository, never()).save(any(User.class));
+
+        // 2. Request a REGISTER OTP for the email
+        when(emailOtpRepository.findTopByEmailIgnoreCaseAndPurposeAndUsedFalseOrderByCreatedAtDesc("kunj@example.com", "REGISTER"))
+                .thenReturn(Optional.empty());
+        authService.requestEmailOtp("Kunj@Example.com", "REGISTER");
+
+        ArgumentCaptor<String> codeCaptor = ArgumentCaptor.forClass(String.class);
+        verify(emailService).sendOtpEmail(eq("kunj@example.com"), codeCaptor.capture(), eq("REGISTER"));
+        String code = codeCaptor.getValue();
+
+        EmailOtp regOtp = new EmailOtp();
+        regOtp.setEmail("kunj@example.com");
+        regOtp.setPurpose("REGISTER");
+        regOtp.setCodeHash(realEncoder.encode(code));
+        regOtp.setExpiresAt(LocalDateTime.now().plusMinutes(5));
+        when(emailOtpRepository.findTopByEmailIgnoreCaseAndPurposeAndUsedFalseOrderByCreatedAtDesc("kunj@example.com", "REGISTER"))
+                .thenReturn(Optional.of(regOtp));
+
+        // 3. Wrong OTP fails
+        req.setOtpCode("000000".equals(code) ? "111111" : "000000");
+        assertThrows(UnauthorizedException.class, () -> authService.register(req));
+        verify(userRepository, never()).save(any(User.class));
+
+        // 4. Valid OTP completes workspace creation & sends one-time welcome email
+        req.setOtpCode(code);
         when(userRepository.save(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
             if (u.getId() == null) u.setId(10L);
@@ -59,7 +88,13 @@ class AuthOtpAndWelcomeTest {
         AuthResponse res = authService.register(req);
 
         assertEquals("jwt-token", res.getToken());
+        assertTrue(regOtp.isUsed());
         verify(emailService, times(1)).sendWelcomeEmail("kunj@example.com", "Kunj Sampat", "K.D Caterers");
+
+        // 5. Requesting REGISTER OTP for an already-registered email is blocked
+        when(userRepository.existsByEmailIgnoreCase("taken@example.com")).thenReturn(true);
+        assertThrows(com.invoicemate.exception.BadRequestException.class,
+                () -> authService.requestEmailOtp("taken@example.com", "REGISTER"));
     }
 
     @Test

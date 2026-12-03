@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/Database-PostgreSQL%20%7C%20H2-336791?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL and H2">
   <img src="https://img.shields.io/badge/Frontend-Vanilla%20ES6%2B-F7DF1E?style=flat-square&logo=javascript&logoColor=black" alt="Vanilla JS ES6+">
   <img src="https://img.shields.io/badge/Docker-Multi--Stage-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Multi-Stage">
-  <img src="https://img.shields.io/badge/Tests-36%20JUnit%205%20Passing-205646?style=flat-square&logo=junit5&logoColor=white" alt="36 Tests Passing">
+  <img src="https://img.shields.io/badge/Tests-37%20JUnit%205%20Passing-205646?style=flat-square&logo=junit5&logoColor=white" alt="37 Tests Passing">
 </p>
 
 <p align="center">
@@ -127,8 +127,8 @@ flowchart LR
 4. **Strict Multi-Tenant Ownership & Reverse-Proxy Readiness**
    - *Solution:* Every invoice, customer, product, payment, expense, credit note, and stock movement query is scoped server-side to the authenticated `User` ID, while public payment portal links (`pay.html`) rely on opaque unguessable `shareToken` values. Configured `server.forward-headers-strategy=framework` so OAuth redirects and shareable URLs resolve `https://` cleanly behind Render/reverse proxies.
 
-5. **Memory-Conscious Packaging & Database Pool Tuning**
-   - *Solution:* Multi-stage Docker build (`maven:3.9.9-eclipse-temurin-21` -> `eclipse-temurin:21-jre-jammy`) bundles both API and static frontend assets into a single lightweight container capped at `-Xmx384m`, paired with HikariCP pool bounds (`maximum-pool-size=10` on Postgres profile, `min-idle=5`) and Hibernate JDBC batching (`hibernate.jdbc.batch_size=50`).
+5. **Memory-Conscious Packaging, O(1) Batch Hydration & Database Pool Tuning**
+   - *Solution:* Multi-stage Docker build (`maven:3.9.9-eclipse-temurin-21` -> `eclipse-temurin:21-jre-jammy`) bundles both API and static frontend assets into a lightweight container capped at `-Xmx384m`, paired with HikariCP pool bounds (`maximum-pool-size=10` on Postgres profile, `min-idle=5`), Hibernate JDBC batching (`hibernate.jdbc.batch_size=50`), Gzip response compression, and `O(1)` batch query hydration across reporting and backup exports (verified via Hibernate `Statistics`: 50 invoices + 100 items + 50 payments load in 4, 2, and 8 SQL statements respectively).
 
 ---
 
@@ -144,13 +144,13 @@ flowchart LR
 | **Frontend** | HTML5, CSS3, Vanilla ES6+ JavaScript | Multi-page app (`23` views), custom charts, QR generator, print CSS |
 | **AI Layer** | OpenAI-compatible HTTP Chat Completions + Server Grounding | Financial copilot, receipt extraction, payment-risk radar, stock intelligence |
 | **Container & Cloud** | Multi-stage `Dockerfile`, `render.yaml` | Reproducible cloud container with `/api/public/health` probe |
-| **Testing** | JUnit 5, Spring Boot Test, Mockito | Service, security filter, AI lock behavior, and DNS resolver coverage |
+| **Testing** | JUnit 5, Spring Boot Test, Mockito | Service, security filter, AI lock behavior, Hibernate query-count, and DNS resolver coverage |
 
 ---
 
 ## Automated Tests
 
-All **36 unit, service, and Web Security tests** across **11 test classes** pass (`mvn test` — `0` failures, `0` skipped):
+All **37 unit, service, and Web Security tests** across **12 test classes** pass (`mvn test` — `0` failures, `0` skipped):
 
 | Test Suite | Tests | Verified Scope |
 | :--- | :---: | :--- |
@@ -164,6 +164,7 @@ All **36 unit, service, and Web Security tests** across **11 test classes** pass
 | `BulkAndSearchTest` | 2 | Global command-palette search & bulk invoice operations |
 | `CreditNoteServiceTest` | 2 | Credit note creation, balance adjustments, ownership checks |
 | `EmailServiceTest` | 2 | SMTP PDF invoice attachment & overdue reminder escalation |
+| `QueryOptimizationTest` | 1 | Hibernate `Statistics` benchmark proving `O(1)` batch SQL query count (`4`, `2`, `8` queries across 50 invoices / 100 items / 50 payments) |
 | `ReportServiceTest` | 1 | Aging buckets, GST & financial report aggregations |
 
 Run the test suite locally:
@@ -182,7 +183,7 @@ mvn test
 
 | Prefix | Responsibilities |
 | :--- | :--- |
-| `/api/auth` | Registration, login, Google/LinkedIn OAuth exchange, Email OTP (`/otp/request`, `/otp/verify`), forgot-password reset |
+| `/api/auth` | OTP-verified registration (`/register/otp`, `/register`), login, Google/LinkedIn OAuth exchange, Email OTP (`/otp/request`, `/otp/verify`), forgot-password reset |
 | `/api/invoices` | CRUD, pagination (`/paged`), duplicate, estimate convert, PDF (`/pdf`), email dispatch (`/email`), bulk actions (`/bulk/mark-paid`, `/bulk/delete`, `/bulk/pdf-zip`, `/bulk/csv`), activity logs |
 | `/api/public/health` | Unauthenticated container & cloud liveness health probe (`HealthController`) |
 | `/api/public/invoices` | Tokenized client payment portal (`/{token}`, `/{token}/pdf`) via opaque `shareToken` (`PublicInvoiceController`) |
@@ -208,7 +209,7 @@ mvn test
 
 ### Prerequisites
 - **Option A (Docker):** Docker Desktop / Engine
-- **Option B (Local Dev):** Java **21+** and Maven **3.9+** *(no local DB setup needed — defaults to H2 file DB)*
+- **Option B (Local Dev):** Java **21+**, Maven **3.9+**, and a PostgreSQL connection in `.env` (e.g. Neon; H2 is test-scoped for `mvn test`)
 
 ### Configure Environment
 Copy the template and fill in only the integrations you want active:
@@ -223,7 +224,7 @@ cp .env.example .env
 | Variable | Description | Default / Example |
 | :--- | :--- | :--- |
 | `PORT` | HTTP server port | `8080` |
-| `SPRING_PROFILES_ACTIVE` | Active profile (`default` H2 or `postgres`) | `postgres` |
+| `SPRING_PROFILES_ACTIVE` | Active database profile (`postgres`) | `postgres` |
 | `APP_BASE_URL` | Public URL used in emailed payment links & OAuth | `http://localhost:8080` |
 | `JWT_SECRET` | HMAC signing key (>= 32 characters) | *required* |
 | `SPRING_DATASOURCE_URL` | PostgreSQL JDBC URL (when `postgres` profile active) | `jdbc:postgresql://.../invoicemate?sslmode=require` |
@@ -243,7 +244,7 @@ docker build -t invoicemate:latest .
 docker run --rm -p 8080:8080 --env-file .env invoicemate:latest
 ```
 
-### Option B — Run Locally with Maven (Zero-Config H2 Database)
+### Option B — Run Locally with Maven (PostgreSQL / Neon via `.env`)
 
 ```bash
 cd backend
@@ -283,7 +284,7 @@ InvoiceMate/
 │       └── test/java/com/invoicemate/
 │           ├── config/              # DNS resolver & rate-limiter tests
 │           ├── security/            # 12 MockMvc Web Security, IDOR, migration, Google OAuth & DB logo fallback tests
-│           └── service/             # 20 domain service tests (AI, Auth OTP, Invoicing, Credit Notes, Email, Search, Reports)
+│           └── service/             # 21 domain service & Hibernate query-count benchmark tests (AI, Auth OTP, Invoicing, Credit Notes, Email, Search, Reports)
 ├── database/                        # SQL reference schema & DB documentation
 ├── frontend/                        # 23 HTML pages, modular css/ & ES6+ js/ modules (served directly by Spring Boot)
 ├── .env.example                     # Safe documented environment template

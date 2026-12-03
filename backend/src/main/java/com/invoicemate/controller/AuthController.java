@@ -31,6 +31,13 @@ public class AuthController {
         return authService.register(req);
     }
 
+    @PostMapping("/register/otp")
+    public Map<String, String> requestRegisterOtp(@RequestBody Map<String, String> payload) {
+        String email = payload.get("email");
+        authService.requestEmailOtp(email, "REGISTER");
+        return Map.of("message", "Verification code sent to " + email);
+    }
+
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest req) {
         return authService.login(req);

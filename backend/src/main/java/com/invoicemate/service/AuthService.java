@@ -111,6 +111,8 @@ public class AuthService {
         if (userRepository.existsByEmailIgnoreCase(normEmail)) {
             throw new BadRequestException("Email already taken");
         }
+        validateAndConsumeOtp(normEmail, req.getOtpCode(), "REGISTER");
+
         User user = new User();
         user.setFullName(req.getFullName().trim());
         user.setEmail(normEmail);
@@ -167,9 +169,18 @@ public class AuthService {
             throw new BadRequestException("Please enter a valid email address");
         }
 
-        String normPurpose = "RESET_PASSWORD".equalsIgnoreCase(purpose) ? "RESET_PASSWORD" : "LOGIN";
+        String normPurpose = "LOGIN";
+        if ("RESET_PASSWORD".equalsIgnoreCase(purpose)) {
+            normPurpose = "RESET_PASSWORD";
+        } else if ("REGISTER".equalsIgnoreCase(purpose)) {
+            normPurpose = "REGISTER";
+        }
+
         if ("RESET_PASSWORD".equals(normPurpose) && !userRepository.existsByEmailIgnoreCase(email)) {
             throw new BadRequestException("No account found with this email address");
+        }
+        if ("REGISTER".equals(normPurpose) && userRepository.existsByEmailIgnoreCase(email)) {
+            throw new BadRequestException("An account with this email already exists. Please sign in instead.");
         }
 
         Optional<EmailOtp> existing = emailOtpRepository
