@@ -30,6 +30,12 @@ public class User {
     @JsonIgnore
     @Column(name = "logo_data_b64", columnDefinition = "TEXT")
     private String logoDataBase64;
+
+    private String signaturePath;
+
+    @JsonIgnore
+    @Column(name = "signature_data_b64", columnDefinition = "TEXT")
+    private String signatureDataBase64;
     
     private String invoicePrefix = "INV";
     private int nextInvoiceNumber = 1;
@@ -107,6 +113,10 @@ public class User {
     public void setLogoPath(String logoPath) { this.logoPath = logoPath; }
     public String getLogoDataBase64() { return logoDataBase64; }
     public void setLogoDataBase64(String logoDataBase64) { this.logoDataBase64 = logoDataBase64; }
+    public String getSignaturePath() { return signaturePath; }
+    public void setSignaturePath(String signaturePath) { this.signaturePath = signaturePath; }
+    public String getSignatureDataBase64() { return signatureDataBase64; }
+    public void setSignatureDataBase64(String signatureDataBase64) { this.signatureDataBase64 = signatureDataBase64; }
     public String getInvoicePrefix() { return invoicePrefix; }
     public void setInvoicePrefix(String invoicePrefix) { this.invoicePrefix = invoicePrefix; }
     public int getNextInvoiceNumber() { return nextInvoiceNumber; }

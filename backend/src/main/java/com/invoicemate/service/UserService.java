@@ -101,60 +101,94 @@ public class UserService {
         if (req.getUpiId() != null) user.setUpiId(req.getUpiId());
         if (req.getTheme() != null) user.setTheme(req.getTheme());
         if (req.getLogoPath() != null) {
-            String sanitized = sanitizeLogoPath(req.getLogoPath());
+            String sanitized = sanitizeAssetPath(req.getLogoPath(), "logos");
             if (sanitized == null || !sanitized.equals(user.getLogoPath())) {
                 user.setLogoDataBase64(null);
             }
             user.setLogoPath(sanitized);
         }
+        if (req.getSignaturePath() != null) {
+            String sanitizedSig = sanitizeAssetPath(req.getSignaturePath(), "signatures");
+            if (sanitizedSig == null || !sanitizedSig.equals(user.getSignaturePath())) {
+                user.setSignatureDataBase64(null);
+            }
+            user.setSignaturePath(sanitizedSig);
+        }
         return userRepository.save(user);
     }
 
-    private String sanitizeLogoPath(String raw) {
+    private String sanitizeAssetPath(String raw, String subDir) {
         if (raw == null || raw.trim().isEmpty()) return null;
         String trimmed = raw.trim();
         String lower = trimmed.toLowerCase(Locale.ROOT);
-        if (lower.startsWith("/uploads/logos/") && !lower.contains("..")
-                && lower.matches("^/uploads/logos/[a-z0-9._-]+\\.(png|jpg|jpeg|webp)$")) {
+        String prefix = "/uploads/" + subDir + "/";
+        if (lower.startsWith(prefix) && !lower.contains("..")
+                && lower.matches("^/uploads/(logos|signatures)/[a-z0-9._-]+\\.(png|jpg|jpeg|webp)$")) {
             return trimmed;
         }
         if (lower.matches("^data:image/(png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=]+$")) {
             return trimmed;
         }
-        throw new BadRequestException("Invalid or unsupported logo path");
+        throw new BadRequestException("Invalid or unsupported image path");
     }
 
     @Transactional
     public void deleteLogo(Long userId) {
         User user = getUserById(userId);
-        deleteLogoFileIfLocal(user.getLogoPath());
+        deleteUploadedFileIfLocal(user.getLogoPath(), "logos");
         user.setLogoPath(null);
         user.setLogoDataBase64(null);
         userRepository.save(user);
     }
 
-    private void deleteLogoFileIfLocal(String logoPath) {
-        if (logoPath == null || !logoPath.startsWith("/uploads/logos/")) return;
+    @Transactional
+    public void deleteSignature(Long userId) {
+        User user = getUserById(userId);
+        deleteUploadedFileIfLocal(user.getSignaturePath(), "signatures");
+        user.setSignaturePath(null);
+        user.setSignatureDataBase64(null);
+        userRepository.save(user);
+    }
+
+    private void deleteUploadedFileIfLocal(String assetPath, String subDir) {
+        String prefix = "/uploads/" + subDir + "/";
+        if (assetPath == null || !assetPath.startsWith(prefix)) return;
         try {
-            String fileName = Paths.get(logoPath.substring("/uploads/logos/".length())).getFileName().toString();
-            Path logoRoot = Paths.get(uploadDir != null ? uploadDir : "uploads", "logos").toAbsolutePath().normalize();
-            Path filePath = logoRoot.resolve(fileName).normalize();
-            if (filePath.startsWith(logoRoot)) {
+            String fileName = Paths.get(assetPath.substring(prefix.length())).getFileName().toString();
+            Path assetRoot = Paths.get(uploadDir != null ? uploadDir : "uploads", subDir).toAbsolutePath().normalize();
+            Path filePath = assetRoot.resolve(fileName).normalize();
+            if (filePath.startsWith(assetRoot)) {
                 Files.deleteIfExists(filePath);
             }
         } catch (Exception ignored) {}
     }
 
     /**
-     * Validates image upload size, allowlisted extension, and actual magic bytes before storing under a random UUID.
+     * Validates and stores an uploaded business logo image.
      */
     @Transactional
     public String saveLogo(Long userId, MultipartFile file) {
+        return saveBrandImageAsset(userId, file, "logos", true);
+    }
+
+    /**
+     * Validates and stores an uploaded authorized signature image.
+     */
+    @Transactional
+    public String saveSignature(Long userId, MultipartFile file) {
+        return saveBrandImageAsset(userId, file, "signatures", false);
+    }
+
+    /**
+     * Validates image upload size, allowlisted extension, and magic bytes before storing under a random UUID.
+     */
+    private String saveBrandImageAsset(Long userId, MultipartFile file, String subDir, boolean isLogo) {
+        String assetLabel = isLogo ? "Logo" : "Signature";
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("Please select an image file to upload");
         }
         if (file.getSize() > MAX_LOGO_BYTES) {
-            throw new BadRequestException("Logo file size must not exceed 2 MB");
+            throw new BadRequestException(assetLabel + " file size must not exceed 2 MB");
         }
 
         String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename().trim() : "";
@@ -164,7 +198,7 @@ public class UserService {
             ext = originalName.substring(dot + 1).toLowerCase(Locale.ROOT);
         }
         if (!ALLOWED_LOGO_EXTS.contains(ext)) {
-            throw new BadRequestException("Only PNG, JPG, JPEG, and WEBP image files are allowed for logos");
+            throw new BadRequestException("Only PNG, JPG, JPEG, and WEBP image files are allowed for " + assetLabel.toLowerCase(Locale.ROOT) + "s");
         }
 
         byte[] content;
@@ -174,7 +208,7 @@ public class UserService {
             throw new BadRequestException("Unable to read uploaded file");
         }
         if (content.length == 0 || content.length > MAX_LOGO_BYTES) {
-            throw new BadRequestException("Logo file size must be between 1 byte and 2 MB");
+            throw new BadRequestException(assetLabel + " file size must be between 1 byte and 2 MB");
         }
 
         String verifiedExt = detectVerifiedImageExtension(content);
@@ -187,7 +221,7 @@ public class UserService {
         }
 
         try {
-            Path uploadPath = Paths.get(uploadDir != null ? uploadDir : "uploads", "logos").toAbsolutePath().normalize();
+            Path uploadPath = Paths.get(uploadDir != null ? uploadDir : "uploads", subDir).toAbsolutePath().normalize();
             if (!Files.exists(uploadPath)) {
                 Files.createDirectories(uploadPath);
             }
@@ -198,15 +232,22 @@ public class UserService {
             }
             Files.write(targetFile, content);
 
-            String webPath = "/uploads/logos/" + randomName;
+            String webPath = "/uploads/" + subDir + "/" + randomName;
             User user = getUserById(userId);
-            deleteLogoFileIfLocal(user.getLogoPath());
-            user.setLogoPath(webPath);
-            user.setLogoDataBase64(java.util.Base64.getEncoder().encodeToString(content));
+            String b64 = java.util.Base64.getEncoder().encodeToString(content);
+            if (isLogo) {
+                deleteUploadedFileIfLocal(user.getLogoPath(), "logos");
+                user.setLogoPath(webPath);
+                user.setLogoDataBase64(b64);
+            } else {
+                deleteUploadedFileIfLocal(user.getSignaturePath(), "signatures");
+                user.setSignaturePath(webPath);
+                user.setSignatureDataBase64(b64);
+            }
             userRepository.save(user);
             return webPath;
         } catch (IOException e) {
-            throw new RuntimeException("Failed to save logo: " + e.getMessage());
+            throw new RuntimeException("Failed to save " + assetLabel.toLowerCase(Locale.ROOT) + ": " + e.getMessage());
         }
     }
 
@@ -273,8 +314,9 @@ public class UserService {
             customerRepository.deleteAll(customers);
         }
 
-        // 7. Delete uploaded logo file if exists
-        deleteLogoFileIfLocal(user.getLogoPath());
+        // 7. Delete uploaded logo and signature files if they exist
+        deleteUploadedFileIfLocal(user.getLogoPath(), "logos");
+        deleteUploadedFileIfLocal(user.getSignaturePath(), "signatures");
 
         // 8. Delete user account from database
         userRepository.delete(user);

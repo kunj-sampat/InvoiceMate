@@ -38,9 +38,12 @@ public class PublicInvoiceController {
 
         byte[] pdf = pdfService.generatePdf(inv, user);
 
+        String prefix = inv.isEstimate() ? "Estimate_" : "Invoice_";
+        String safeNum = (inv.getInvoiceNumber() != null ? inv.getInvoiceNumber() : "document")
+                .replaceAll("[^a-zA-Z0-9._-]", "_");
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_PDF);
-        headers.setContentDispositionFormData("filename", "invoice_" + inv.getInvoiceNumber() + ".pdf");
+        headers.setContentDispositionFormData("filename", prefix + safeNum + ".pdf");
         return ResponseEntity.ok().headers(headers).body(pdf);
     }
 }

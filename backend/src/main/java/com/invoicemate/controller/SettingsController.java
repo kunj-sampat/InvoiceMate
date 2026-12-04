@@ -57,6 +57,17 @@ public class SettingsController {
         return java.util.Map.of("message", "Logo removed successfully");
     }
 
+    @PostMapping("/signature")
+    public String uploadSignature(@RequestParam("file") MultipartFile file) {
+        return userService.saveSignature(getUserId(), file);
+    }
+
+    @DeleteMapping("/signature")
+    public java.util.Map<String, String> deleteSignature() {
+        userService.deleteSignature(getUserId());
+        return java.util.Map.of("message", "Signature removed successfully");
+    }
+
     @DeleteMapping("/account")
     public java.util.Map<String, String> deleteAccount() {
         userService.deleteAccount(getUserId());

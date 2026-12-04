@@ -14,7 +14,8 @@ function _sanitizeLogoUrl(raw) {
   if (!raw || typeof raw !== 'string') return '';
   const trimmed = raw.trim();
   const lower = trimmed.toLowerCase();
-  if (lower.startsWith('/uploads/logos/') && !lower.includes('..') && /\.(png|jpg|jpeg|webp)$/i.test(lower)) {
+  if ((lower.startsWith('/uploads/logos/') || lower.startsWith('/uploads/signatures/'))
+      && !lower.includes('..') && /\.(png|jpg|jpeg|webp)$/i.test(lower)) {
     return trimmed;
   }
   if (/^assets\/[a-z0-9._-]+\.(png|jpg|jpeg|webp|svg)$/i.test(lower)) {
@@ -29,6 +30,7 @@ function _sanitizeLogoUrl(raw) {
 if (typeof window !== 'undefined') {
   if (typeof window.escapeHtml !== 'function') window.escapeHtml = _safeEscapeHtml;
   window.sanitizeLogoUrl = _sanitizeLogoUrl;
+  window.sanitizeSignatureUrl = _sanitizeLogoUrl;
 
   // Reset any legacy theme/accent/tier overrides so InvoiceMate's core palette and features stay open
   try {
@@ -341,7 +343,7 @@ function checkAuth() {
 
 function clearAuthSessionStorage() {
   const sessionKeys = [
-    'token', 'userName', 'userEmail', 'businessName', 'userLogo',
+    'token', 'userName', 'userEmail', 'businessName', 'userLogo', 'userSignature',
     'invoza_user_tier', 'invoza_tier_owner', 'invoza_pro_expiry',
     'invoza_theme', 'invoza_accent'
   ];
@@ -578,11 +580,16 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
   previewEl.className = `invoice-preview template-${tpl}`;
 
   const esc = _safeEscapeHtml;
-  const docTitle = esc(doc.docTitle || 'INVOICE');
+  const isEstimateDoc = Boolean(
+    doc.isEstimate ||
+    doc.estimate ||
+    String(doc.docTitle || '').toUpperCase().includes('ESTIMATE')
+  );
+  const docTitle = esc(doc.docTitle || (isEstimateDoc ? 'ESTIMATE' : 'INVOICE'));
   const docNum = esc(doc.docNumber || 'INV-0001');
   const docDate = esc(doc.docDate || '-');
   const dueDate = esc(doc.dueDate || '-');
-  const dueLabel = esc(doc.dueLabel || 'Due Date');
+  const dueLabel = esc(doc.dueLabel || (isEstimateDoc ? 'Valid Until' : 'Due Date'));
 
   // Prioritize Company / Business Name over user personal name
   const rawBizName = doc.businessName || doc.bizName || localStorage.getItem('businessName') || 'My Business';
@@ -596,7 +603,13 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
   const custEmail = esc(doc.customerEmail || '');
   const custPhone = esc(doc.customerPhone || '');
   const custAddress = esc(doc.customerAddress || '');
-  const notes = esc(doc.notes || 'Thank you for your business. Please remit payment by the due date.').replace(/\r?\n/g, '<br>');
+  const rawNotes = String(doc.notes || '').trim();
+  const defaultNotesText = isEstimateDoc
+    ? 'Thank you for your business.'
+    : 'Thank you for your business. Please remit payment by the due date.';
+  const notes = esc(rawNotes || defaultNotesText).replace(/\r?\n/g, '<br>');
+  const notesHeading = isEstimateDoc ? 'Notes &amp; Terms' : 'Payment Instructions &amp; Notes';
+  const summaryTotalLabel = isEstimateDoc ? 'Estimated Total:' : 'Total Due:';
 
   const items = Array.isArray(doc.items) && doc.items.length > 0
     ? doc.items
@@ -606,7 +619,7 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
   const discountAmount = Number(doc.discountAmount || 0);
   const gstAmount = Number(doc.gstAmount || 0);
   const grandTotal = Number(doc.grandTotal || 0);
-  const amountPaid = Number(doc.amountPaid !== undefined ? doc.amountPaid : (doc.advancePaid || 0));
+  const amountPaid = isEstimateDoc ? 0 : Number(doc.amountPaid !== undefined ? doc.amountPaid : (doc.advancePaid || 0));
   const balanceDue = Math.max(0, grandTotal - amountPaid);
 
   const subtotalText = esc(doc.subtotalText || formatCurrency(subtotal));
@@ -615,13 +628,22 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
   const grandText = esc(doc.grandText || formatCurrency(grandTotal));
   const advanceText = esc(formatCurrency(amountPaid));
   const balanceText = esc(formatCurrency(balanceDue));
-  const logoUrl = _sanitizeLogoUrl(doc.logoUrl || localStorage.getItem('userLogo') || '');
+  const logoUrl = _sanitizeLogoUrl(doc.logoUrl !== undefined ? doc.logoUrl : (localStorage.getItem('userLogo') || ''));
+  const signatureUrl = _sanitizeLogoUrl(doc.signatureUrl !== undefined ? doc.signatureUrl : (localStorage.getItem('userSignature') || ''));
   const watermarkHtml = '';
+  const signatureBoxHtml = `
+    <div class="inv-signature-block">
+      <div class="inv-signature-box${signatureUrl ? ' has-signature' : ''}">
+        ${signatureUrl ? `<img src="${esc(signatureUrl)}" alt="Authorized Signature" class="inv-signature-img">` : ''}
+      </div>
+      <div class="inv-signature-for">For ${bizName}</div>
+    </div>
+  `;
 
-  // Dynamic UPI QR Code Scan-to-Pay (automatically requests balanceDue when advance paid)
+  // Dynamic UPI QR Code Scan-to-Pay (only for Invoices — never shown on Estimates)
   let upiWidgetHtml = '';
-  const upiId = doc.upiId || localStorage.getItem('userUpiId') || '';
-  if (upiId && typeof InvoiceMateUPI !== 'undefined') {
+  const upiId = isEstimateDoc ? '' : (doc.upiId || localStorage.getItem('userUpiId') || '');
+  if (!isEstimateDoc && upiId && typeof InvoiceMateUPI !== 'undefined') {
     const payableAmount = amountPaid > 0 ? balanceDue : grandTotal;
     upiWidgetHtml = InvoiceMateUPI.renderWidgetHTML({
       upiId: upiId,
@@ -711,30 +733,33 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
 
         <div class="biz-summary-split">
           <div class="biz-terms-card">
-            <h4>Payment Instructions &amp; Notes:</h4>
+            <h4>${notesHeading}:</h4>
             <p>${notes}</p>
             ${upiWidgetHtml}
           </div>
-          <div class="biz-totals-card">
-            <div class="biz-tot-row"><span>Subtotal:</span><strong>${subtotalText}</strong></div>
-            ${discountAmount > 0 ? `<div class="biz-tot-row"><span>Discount:</span><strong>${discountText}</strong></div>` : ''}
-            ${gstAmount > 0 ? `<div class="biz-tot-row"><span>GST / Tax:</span><strong>${gstText}</strong></div>` : ''}
-            <div class="biz-tot-row" style="font-weight:700;"><span>Grand Total:</span><strong>${grandText}</strong></div>
-            ${amountPaid > 0 ? `
-              <div class="biz-tot-row" style="color:#059669;background:rgba(16,185,129,0.08);font-weight:700;">
-                <span>Less: Advance Paid:</span>
-                <span>-${advanceText}</span>
-              </div>
-              <div class="biz-tot-row grand">
-                <span>Balance Due:</span>
-                <span>${balanceText}</span>
-              </div>
-            ` : `
-              <div class="biz-tot-row grand">
-                <span>Total Due:</span>
-                <span>${grandText}</span>
-              </div>
-            `}
+          <div class="inv-summary-right">
+            <div class="biz-totals-card">
+              <div class="biz-tot-row"><span>Subtotal:</span><strong>${subtotalText}</strong></div>
+              ${discountAmount > 0 ? `<div class="biz-tot-row"><span>Discount:</span><strong>${discountText}</strong></div>` : ''}
+              ${gstAmount > 0 ? `<div class="biz-tot-row"><span>GST / Tax:</span><strong>${gstText}</strong></div>` : ''}
+              <div class="biz-tot-row" style="font-weight:700;"><span>Grand Total:</span><strong>${grandText}</strong></div>
+              ${amountPaid > 0 ? `
+                <div class="biz-tot-row" style="color:#059669;background:rgba(16,185,129,0.08);font-weight:700;">
+                  <span>Less: Advance Paid:</span>
+                  <span>-${advanceText}</span>
+                </div>
+                <div class="biz-tot-row grand">
+                  <span>Balance Due:</span>
+                  <span>${balanceText}</span>
+                </div>
+              ` : `
+                <div class="biz-tot-row grand">
+                  <span>${summaryTotalLabel}</span>
+                  <span>${grandText}</span>
+                </div>
+              `}
+            </div>
+            ${signatureBoxHtml}
           </div>
         </div>
       </div>
@@ -821,35 +846,38 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
 
       <div class="mod-bottom-grid">
         <div class="mod-notes-card">
-          <h4>Payment Instructions &amp; Notes:</h4>
+          <h4>${notesHeading}:</h4>
           <p>${notes}</p>
           ${upiWidgetHtml}
         </div>
-        <div class="mod-totals-wrap">
-          <div class="mod-tot-line"><span>Subtotal:</span><strong>${subtotalText}</strong></div>
-          ${discountAmount > 0 ? `<div class="mod-tot-line"><span>Discount:</span><strong>${discountText}</strong></div>` : ''}
-          ${gstAmount > 0 ? `<div class="mod-tot-line"><span>GST Amount:</span><strong>${gstText}</strong></div>` : ''}
-          <div class="mod-tot-line" style="font-weight:700;"><span>Grand Total:</span><strong>${grandText}</strong></div>
-          ${amountPaid > 0 ? `
-            <div class="mod-tot-line" style="color:#059669;background:rgba(16,185,129,0.08);font-weight:700;">
-              <span>Less: Advance Paid:</span>
-              <span>-${advanceText}</span>
-            </div>
-            <div class="mod-tot-line grand">
-              <span>Balance Due:</span>
-              <span>${balanceText}</span>
-            </div>
-          ` : `
-            <div class="mod-tot-line grand">
-              <span>Total Due:</span>
-              <span>${grandText}</span>
-            </div>
-          `}
+        <div class="inv-summary-right">
+          <div class="mod-totals-wrap">
+            <div class="mod-tot-line"><span>Subtotal:</span><strong>${subtotalText}</strong></div>
+            ${discountAmount > 0 ? `<div class="mod-tot-line"><span>Discount:</span><strong>${discountText}</strong></div>` : ''}
+            ${gstAmount > 0 ? `<div class="mod-tot-line"><span>GST Amount:</span><strong>${gstText}</strong></div>` : ''}
+            <div class="mod-tot-line" style="font-weight:700;"><span>Grand Total:</span><strong>${grandText}</strong></div>
+            ${amountPaid > 0 ? `
+              <div class="mod-tot-line" style="color:#059669;background:rgba(16,185,129,0.08);font-weight:700;">
+                <span>Less: Advance Paid:</span>
+                <span>-${advanceText}</span>
+              </div>
+              <div class="mod-tot-line grand">
+                <span>Balance Due:</span>
+                <span>${balanceText}</span>
+              </div>
+            ` : `
+              <div class="mod-tot-line grand">
+                <span>${summaryTotalLabel}</span>
+                <span>${grandText}</span>
+              </div>
+            `}
+          </div>
+          ${signatureBoxHtml}
         </div>
       </div>
 
       <div class="mod-footer">
-        Thank you for your business! Please remit payment by the due date.
+        ${isEstimateDoc ? 'Thank you for your business!' : 'Thank you for your business! Please remit payment by the due date.'}
       </div>
       ${watermarkHtml}
     `;
@@ -925,30 +953,33 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
 
       <div class="min-totals-split">
         <div class="min-notes">
-          <strong style="display:block;color:#111;text-transform:uppercase;letter-spacing:1px;font-size:11px;margin-bottom:6px;">Payment Instructions &amp; Notes</strong>
+          <strong style="display:block;color:#111;text-transform:uppercase;letter-spacing:1px;font-size:11px;margin-bottom:6px;">${notesHeading}</strong>
           ${notes}
           ${upiWidgetHtml}
         </div>
-        <div class="min-totals-table">
-          <div class="min-tot-row"><span>Subtotal:</span><span>${subtotalText}</span></div>
-          ${discountAmount > 0 ? `<div class="min-tot-row"><span>Discount:</span><span>${discountText}</span></div>` : ''}
-          ${gstAmount > 0 ? `<div class="min-tot-row"><span>GST:</span><span>${gstText}</span></div>` : ''}
-          <div class="min-tot-row" style="font-weight:600;"><span>Grand Total:</span><span>${grandText}</span></div>
-          ${amountPaid > 0 ? `
-            <div class="min-tot-row" style="color:#059669;font-weight:700;">
-              <span>Less: Advance Paid:</span>
-              <span>-${advanceText}</span>
-            </div>
-            <div class="min-tot-row grand">
-              <span>Balance Due:</span>
-              <span>${balanceText}</span>
-            </div>
-          ` : `
-            <div class="min-tot-row grand">
-              <span>Total:</span>
-              <span>${grandText}</span>
-            </div>
-          `}
+        <div class="inv-summary-right inv-summary-right-minimal">
+          <div class="min-totals-table">
+            <div class="min-tot-row"><span>Subtotal:</span><span>${subtotalText}</span></div>
+            ${discountAmount > 0 ? `<div class="min-tot-row"><span>Discount:</span><span>${discountText}</span></div>` : ''}
+            ${gstAmount > 0 ? `<div class="min-tot-row"><span>GST:</span><span>${gstText}</span></div>` : ''}
+            <div class="min-tot-row" style="font-weight:600;"><span>Grand Total:</span><span>${grandText}</span></div>
+            ${amountPaid > 0 ? `
+              <div class="min-tot-row" style="color:#059669;font-weight:700;">
+                <span>Less: Advance Paid:</span>
+                <span>-${advanceText}</span>
+              </div>
+              <div class="min-tot-row grand">
+                <span>Balance Due:</span>
+                <span>${balanceText}</span>
+              </div>
+            ` : `
+              <div class="min-tot-row grand">
+                <span>Total:</span>
+                <span>${grandText}</span>
+              </div>
+            `}
+          </div>
+          ${signatureBoxHtml}
         </div>
       </div>
       ${watermarkHtml}
@@ -1019,29 +1050,32 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
 
     <div class="cls-bottom-split">
       <div class="cls-notes-box">
-        <strong>Payment Instructions &amp; Notes:</strong> ${notes}
+        <strong>${notesHeading}:</strong> ${notes}
         ${upiWidgetHtml}
       </div>
-      <div class="cls-totals-box">
-        <div class="cls-tot-line"><span>Subtotal:</span><span>${subtotalText}</span></div>
-        ${discountAmount > 0 ? `<div class="cls-tot-line"><span>Discount:</span><span>${discountText}</span></div>` : ''}
-        ${gstAmount > 0 ? `<div class="cls-tot-line"><span>GST:</span><span>${gstText}</span></div>` : ''}
-        <div class="cls-tot-line" style="font-weight:700;"><span>Grand Total:</span><span>${grandText}</span></div>
-        ${amountPaid > 0 ? `
-          <div class="cls-tot-line" style="color:#059669;background:rgba(16,185,129,0.08);font-weight:700;">
-            <span>Less: Advance Paid:</span>
-            <span>-${advanceText}</span>
-          </div>
-          <div class="cls-tot-line grand">
-            <span>Balance Due:</span>
-            <span>${balanceText}</span>
-          </div>
-        ` : `
-          <div class="cls-tot-line grand">
-            <span>Grand Total:</span>
-            <span>${grandText}</span>
-          </div>
-        `}
+      <div class="inv-summary-right">
+        <div class="cls-totals-box">
+          <div class="cls-tot-line"><span>Subtotal:</span><span>${subtotalText}</span></div>
+          ${discountAmount > 0 ? `<div class="cls-tot-line"><span>Discount:</span><span>${discountText}</span></div>` : ''}
+          ${gstAmount > 0 ? `<div class="cls-tot-line"><span>GST:</span><span>${gstText}</span></div>` : ''}
+          <div class="cls-tot-line" style="font-weight:700;"><span>Grand Total:</span><span>${grandText}</span></div>
+          ${amountPaid > 0 ? `
+            <div class="cls-tot-line" style="color:#059669;background:rgba(16,185,129,0.08);font-weight:700;">
+              <span>Less: Advance Paid:</span>
+              <span>-${advanceText}</span>
+            </div>
+            <div class="cls-tot-line grand">
+              <span>Balance Due:</span>
+              <span>${balanceText}</span>
+            </div>
+          ` : `
+            <div class="cls-tot-line grand">
+              <span>Grand Total:</span>
+              <span>${grandText}</span>
+            </div>
+          `}
+        </div>
+        ${signatureBoxHtml}
       </div>
     </div>
     ${watermarkHtml}

@@ -90,4 +90,5 @@ replay_pid*
 *.bak
 *.swp
 *.swo
+*.mp4
 backend/data/*.mv.db

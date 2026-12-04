@@ -58,10 +58,15 @@ public class SettingsRequest {
     @Size(max = 512, message = "Logo path must not exceed 512 characters")
     private String logoPath;
 
+    @Size(max = 512, message = "Signature path must not exceed 512 characters")
+    private String signaturePath;
+
     public SettingsRequest() {}
 
     public String getLogoPath() { return logoPath; }
     public void setLogoPath(String logoPath) { this.logoPath = logoPath; }
+    public String getSignaturePath() { return signaturePath; }
+    public void setSignaturePath(String signaturePath) { this.signaturePath = signaturePath; }
 
     public String getBusinessName() { return businessName; }
     public void setBusinessName(String businessName) { this.businessName = businessName; }

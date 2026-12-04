@@ -30,7 +30,8 @@ async function loadPublicInvoice(token) {
     currentInvoice = data;
 
     // Set page title
-    document.title = `Invoice #${data.invoiceNumber} - ${data.businessName || 'InvoiceMate'}`;
+    const docWord = data.estimate ? 'Estimate' : 'Invoice';
+    document.title = `${docWord} #${data.invoiceNumber} - ${data.businessName || 'InvoiceMate'}`;
 
     // Update Header Brand
     const bizNameEl = document.getElementById('portal-biz-name');
@@ -47,7 +48,7 @@ async function loadPublicInvoice(token) {
     const pdfBtn = document.getElementById('btn-download-pdf');
     if (pdfBtn) {
       pdfBtn.href = `/api/public/invoices/${encodeURIComponent(token)}/pdf`;
-      pdfBtn.setAttribute('download', `invoice_${data.invoiceNumber || 'bill'}.pdf`);
+      pdfBtn.setAttribute('download', `${docWord}_${data.invoiceNumber || 'document'}.pdf`);
     }
 
     // Render Paper Invoice Template
@@ -78,6 +79,7 @@ function renderInvoicePaper(data) {
   const amountPaid = data.amountPaid || 0;
 
   renderInvoiceTemplate(preview, data.template || 'modern', {
+    isEstimate: Boolean(data.estimate),
     docTitle: data.estimate ? 'ESTIMATE' : 'INVOICE',
     docNumber: data.invoiceNumber || 'INV-0001',
     docDate: formatDate(data.invoiceDate),
@@ -89,7 +91,8 @@ function renderInvoicePaper(data) {
     businessPhone: data.businessPhone || '',
     businessEmail: data.businessEmail || '',
     logoUrl: data.logoUrl || '',
-    upiId: data.upiId || '',
+    signatureUrl: data.signatureUrl || '',
+    upiId: data.estimate ? '' : (data.upiId || ''),
     customerName: data.customerName || 'Valued Client',
     customerEmail: data.customerEmail || '',
     customerPhone: data.customerPhone || '',
@@ -123,17 +126,28 @@ function renderSettlementSidebar(data) {
   const amountLabel = document.getElementById('settlement-amount-label');
   const dueDateEl = document.getElementById('settlement-due-date');
 
+  const upiBlock = document.getElementById('settlement-upi-block');
+  const paidBlock = document.getElementById('settlement-paid-block');
+  const notifyBtn = document.getElementById('btn-paid-confirm');
+
+  if (data.estimate) {
+    if (amountLabel) amountLabel.textContent = 'Estimated Total';
+    if (amountEl) amountEl.textContent = formatCurrency(grandTotal);
+    if (dueDateEl) dueDateEl.textContent = `Valid Until: ${formatDate(data.dueDate)}`;
+    if (upiBlock) upiBlock.style.display = 'none';
+    if (paidBlock) paidBlock.style.display = 'none';
+    if (notifyBtn) notifyBtn.style.display = 'none';
+    return;
+  }
+
   if (status === 'PAID') {
     if (amountLabel) amountLabel.textContent = 'Total Settled';
     if (amountEl) {
       amountEl.textContent = formatCurrency(grandTotal);
       amountEl.style.color = '#10b981';
     }
-    const upiBlock = document.getElementById('settlement-upi-block');
     if (upiBlock) upiBlock.style.display = 'none';
-    const paidBlock = document.getElementById('settlement-paid-block');
     if (paidBlock) paidBlock.style.display = 'block';
-    const notifyBtn = document.getElementById('btn-paid-confirm');
     if (notifyBtn) notifyBtn.style.display = 'none';
   } else {
     if (amountLabel) amountLabel.textContent = amountPaid > 0 ? 'Remaining Balance' : 'Amount Payable';
@@ -146,30 +160,44 @@ function renderSettlementSidebar(data) {
 }
 
 function setupUpiQr(data, payableAmount) {
-  const upiId = data.upiId || '';
+  if (data && data.estimate) return;
+
+  const rawUpiId = String(data.upiId || '').trim().replace(/[^a-zA-Z0-9._@-]/g, '');
+  const hasValidUpi = Boolean(rawUpiId && rawUpiId.includes('@'));
   const upiPill = document.getElementById('upi-display-id');
   if (upiPill) {
-    upiPill.textContent = upiId ? upiId : 'Contact merchant for UPI';
+    upiPill.textContent = hasValidUpi ? rawUpiId : 'Contact merchant for UPI';
   }
 
   const qrContainer = document.getElementById('upi-qr-box');
   if (!qrContainer) return;
   qrContainer.innerHTML = '';
 
-  if (!upiId) {
+  if (!hasValidUpi) {
     qrContainer.innerHTML = '<p style="color:#64748b;font-size:0.8rem;padding:20px;">UPI ID not set by merchant.</p>';
     return;
   }
 
-  const payeeName = encodeURIComponent(data.businessName || 'InvoiceMate Merchant');
-  const note = encodeURIComponent(`Invoice ${data.invoiceNumber}`);
-  const formattedAmount = Number(payableAmount).toFixed(2);
+  // Dynamic NPCI UPI QR Scheme (strictly sanitized — generated 100% locally offline)
+  const upiUri = (typeof InvoiceMateUPI !== 'undefined')
+    ? InvoiceMateUPI.buildUpiUri({
+        upiId: rawUpiId,
+        payeeName: data.businessName || 'InvoiceMate Merchant',
+        amount: payableAmount,
+        invoiceNumber: data.invoiceNumber
+      })
+    : `upi://pay?pa=${rawUpiId}&pn=${encodeURIComponent(data.businessName || 'InvoiceMate Merchant')}&cu=INR${Number(payableAmount) > 0 ? '&am=' + Number(payableAmount).toFixed(2) : ''}&tn=${encodeURIComponent('Invoice ' + (data.invoiceNumber || ''))}`;
 
-  // Dynamic NPCI UPI QR Scheme
-  const upiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${payeeName}&am=${formattedAmount}&cu=INR&tn=${note}`;
-
-  try {
-    if (typeof QRCode !== 'undefined') {
+  let renderedOffline = false;
+  if (upiUri && typeof InvoiceMateUPI !== 'undefined') {
+    const svgHtml = InvoiceMateUPI.generateQRCodeSVG(upiUri, 170);
+    if (svgHtml && svgHtml.includes('<svg')) {
+      qrContainer.innerHTML = svgHtml;
+      renderedOffline = true;
+    }
+  }
+  if (!renderedOffline && upiUri && typeof QRCode !== 'undefined') {
+    try {
       new QRCode(qrContainer, {
         text: upiUri,
         width: 170,
@@ -178,15 +206,18 @@ function setupUpiQr(data, payableAmount) {
         colorLight: '#ffffff',
         correctLevel: QRCode.CorrectLevel ? QRCode.CorrectLevel.M : 0
       });
+      renderedOffline = true;
+    } catch (err) {
+      console.warn('Offline QRCode canvas fallback failed:', err);
     }
-  } catch (err) {
-    console.warn('QR code generation error:', err);
-    qrContainer.innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=170x170&data=${encodeURIComponent(upiUri)}" alt="UPI QR" style="width:170px;height:170px;">`;
+  }
+  if (!renderedOffline) {
+    qrContainer.innerHTML = '<p style="color:#64748b;font-size:0.8rem;padding:20px;">QR preview unavailable. Copy the UPI ID below to pay.</p>';
   }
 
-  // Set Mobile Intent Link
+  // Set Mobile Intent Link only when strictly valid upi://pay URI
   const intentBtn = document.getElementById('btn-upi-intent');
-  if (intentBtn) {
+  if (intentBtn && upiUri.startsWith('upi://pay?')) {
     intentBtn.href = upiUri;
   }
 }

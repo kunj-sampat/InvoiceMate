@@ -43,13 +43,22 @@ public class LogoController {
 
     @GetMapping("/uploads/logos/{filename:.+}")
     public ResponseEntity<byte[]> getLogo(@PathVariable String filename) {
+        return serveUploadedAsset("logos", filename, true);
+    }
+
+    @GetMapping("/uploads/signatures/{filename:.+}")
+    public ResponseEntity<byte[]> getSignature(@PathVariable String filename) {
+        return serveUploadedAsset("signatures", filename, false);
+    }
+
+    private ResponseEntity<byte[]> serveUploadedAsset(String subDir, String filename, boolean isLogo) {
         if (filename == null || filename.contains("..") || !SAFE_LOGO_NAME.matcher(filename).matches()) {
             return ResponseEntity.notFound().build();
         }
 
-        Path logoRoot = Paths.get(uploadDir != null ? uploadDir : "uploads", "logos").toAbsolutePath().normalize();
-        Path resolved = logoRoot.resolve(filename).normalize();
-        if (!resolved.startsWith(logoRoot)) {
+        Path assetRoot = Paths.get(uploadDir != null ? uploadDir : "uploads", subDir).toAbsolutePath().normalize();
+        Path resolved = assetRoot.resolve(filename).normalize();
+        if (!resolved.startsWith(assetRoot)) {
             return ResponseEntity.notFound().build();
         }
 
@@ -66,11 +75,15 @@ public class LogoController {
             if (Files.isRegularFile(resolved)) {
                 bytes = Files.readAllBytes(resolved);
             } else if (userRepository != null) {
-                User owner = userRepository.findFirstByLogoPath("/uploads/logos/" + filename).orElse(null);
-                if (owner != null && owner.getLogoDataBase64() != null && !owner.getLogoDataBase64().isBlank()) {
-                    bytes = Base64.getDecoder().decode(owner.getLogoDataBase64());
+                String dbPath = "/uploads/" + subDir + "/" + filename;
+                User owner = isLogo
+                        ? userRepository.findFirstByLogoPath(dbPath).orElse(null)
+                        : userRepository.findFirstBySignaturePath(dbPath).orElse(null);
+                String b64 = owner == null ? null : (isLogo ? owner.getLogoDataBase64() : owner.getSignatureDataBase64());
+                if (b64 != null && !b64.isBlank()) {
+                    bytes = Base64.getDecoder().decode(b64);
                     try {
-                        Files.createDirectories(logoRoot);
+                        Files.createDirectories(assetRoot);
                         Files.write(resolved, bytes);
                     } catch (IOException ignored) {}
                 }

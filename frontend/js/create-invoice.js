@@ -272,6 +272,11 @@ async function loadUserSettings() {
       if (settings.logoPath) {
         localStorage.setItem('userLogo', settings.logoPath);
       }
+      if (settings.signaturePath) {
+        localStorage.setItem('userSignature', settings.signaturePath);
+      } else {
+        localStorage.removeItem('userSignature');
+      }
       if (settings.businessName) {
         localStorage.setItem('businessName', settings.businessName);
       }
@@ -662,17 +667,18 @@ function updatePreview() {
   const upiId = document.getElementById('inv-upi-id')?.value?.trim() || bizSettings.upiId || localStorage.getItem('userUpiId') || '';
 
   renderInvoiceTemplate(preview, tplName, {
-    docTitle: 'INVOICE',
+    isEstimate: editingIsEstimate, docTitle: editingIsEstimate ? 'ESTIMATE' : 'INVOICE',
     docNumber: invNum,
     docDate: invDate,
     dueDate: dueDate,
-    dueLabel: 'Due Date',
+    dueLabel: editingIsEstimate ? 'Valid Until' : 'Due Date',
     bizName: activeBizName,
     bizAddress: bizSettings.businessAddress || 'India',
     bizPhone: bizSettings.businessPhone || '+91 98765 43210',
     bizEmail: bizSettings.businessEmail || localStorage.getItem('userEmail') || '',
     logoUrl: bizSettings.logoPath || localStorage.getItem('userLogo') || '',
-    upiId: upiId,
+    signatureUrl: bizSettings.signaturePath || localStorage.getItem('userSignature') || '',
+    upiId: editingIsEstimate ? '' : upiId,
     customerName: custName,
     customerEmail: custEmail,
     customerPhone: custPhone,
@@ -749,7 +755,7 @@ async function saveInvoice(isDraft, isAutoSave = false) {
     }
     
     if (!isAutoSave) {
-      if(typeof showToast === 'function') showToast(isDraft ? 'Draft saved' : 'Invoice created', 'success');
+      if(typeof showToast === 'function') showToast(isDraft ? 'Draft saved' : (editingIsEstimate ? 'Estimate updated' : 'Invoice created'), 'success');
       if (!isDraft && resp && resp.id) {
         window.location.href = `invoice-detail.html?id=${resp.id}`;
       }

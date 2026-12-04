@@ -120,9 +120,12 @@ public class InvoiceController {
         InvoiceResponse inv = invoiceService.getInvoice(userId, id);
         byte[] pdf = pdfService.generatePdf(inv, userService.getUserById(userId));
         
+        String prefix = inv.isEstimate() ? "Estimate_" : "Invoice_";
+        String safeNum = (inv.getInvoiceNumber() != null ? inv.getInvoiceNumber() : String.valueOf(id))
+                .replaceAll("[^a-zA-Z0-9._-]", "_");
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_PDF);
-        headers.setContentDispositionFormData("filename", "invoice_" + inv.getInvoiceNumber() + ".pdf");
+        headers.setContentDispositionFormData("filename", prefix + safeNum + ".pdf");
         return ResponseEntity.ok().headers(headers).body(pdf);
     }
 
@@ -151,7 +154,8 @@ public class InvoiceController {
                 byte[] pdf = pdfService.generatePdf(inv, user);
                 String safeNum = (inv.getInvoiceNumber() != null ? inv.getInvoiceNumber() : String.valueOf(inv.getId()))
                         .replaceAll("[^a-zA-Z0-9._-]", "_");
-                String entryName = "invoice_" + safeNum + ".pdf";
+                String prefix = inv.isEstimate() ? "Estimate_" : "Invoice_";
+                String entryName = prefix + safeNum + ".pdf";
                 if (!usedNames.add(entryName)) {
                     entryName = "invoice_" + safeNum + "_" + inv.getId() + ".pdf";
                     usedNames.add(entryName);

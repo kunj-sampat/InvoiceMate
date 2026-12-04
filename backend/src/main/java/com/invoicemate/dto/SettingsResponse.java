@@ -11,6 +11,7 @@ public class SettingsResponse {
     private String businessPhone;
     private String businessEmail;
     private String logoPath;
+    private String signaturePath;
     private String invoicePrefix;
     private int nextInvoiceNumber;
     private int nextEstimateNumber;
@@ -36,6 +37,7 @@ public class SettingsResponse {
         r.businessPhone = u.getBusinessPhone();
         r.businessEmail = u.getBusinessEmail();
         r.logoPath = u.getLogoPath();
+        r.signaturePath = u.getSignaturePath();
         r.invoicePrefix = u.getInvoicePrefix();
         r.nextInvoiceNumber = u.getNextInvoiceNumber();
         r.nextEstimateNumber = u.getNextEstimateNumber();
@@ -62,6 +64,7 @@ public class SettingsResponse {
     public String getBusinessPhone() { return businessPhone; }
     public String getBusinessEmail() { return businessEmail; }
     public String getLogoPath() { return logoPath; }
+    public String getSignaturePath() { return signaturePath; }
     public String getInvoicePrefix() { return invoicePrefix; }
     public int getNextInvoiceNumber() { return nextInvoiceNumber; }
     public int getNextEstimateNumber() { return nextEstimateNumber; }

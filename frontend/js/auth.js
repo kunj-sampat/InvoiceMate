@@ -24,6 +24,11 @@ document.addEventListener('DOMContentLoaded', () => {
           } else {
             localStorage.removeItem('userLogo');
           }
+          if (data.signaturePath) {
+            localStorage.setItem('userSignature', data.signaturePath);
+          } else {
+            localStorage.removeItem('userSignature');
+          }
           window.location.href = 'dashboard.html';
         }
       } catch (error) {
@@ -67,6 +72,11 @@ document.addEventListener('DOMContentLoaded', () => {
             localStorage.setItem('userLogo', data.logoPath);
           } else {
             localStorage.removeItem('userLogo');
+          }
+          if (data.signaturePath) {
+            localStorage.setItem('userSignature', data.signaturePath);
+          } else {
+            localStorage.removeItem('userSignature');
           }
           window.location.href = 'dashboard.html';
         }

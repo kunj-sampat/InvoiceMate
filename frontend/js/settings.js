@@ -69,6 +69,14 @@ async function loadSettings() {
       localStorage.removeItem('userLogo');
     }
 
+    // Authorized Signature
+    updateSignaturePreview(data.signaturePath, data.businessName || data.fullName);
+    if (data.signaturePath) {
+      localStorage.setItem('userSignature', data.signaturePath);
+    } else {
+      localStorage.removeItem('userSignature');
+    }
+
   } catch (error) {
     console.error('Settings load error:', error);
     if (typeof showToast === 'function') showToast('Failed to load settings — please check you are logged in', 'error');
@@ -79,6 +87,31 @@ function updateLogoPreview(path) {
   const img = document.getElementById('logo-preview-img');
   const placeholder = document.getElementById('logo-placeholder');
   const removeBtn = document.getElementById('remove-logo-btn');
+  if (!img) return;
+
+  const safePath = typeof window.sanitizeLogoUrl === 'function' ? window.sanitizeLogoUrl(path) : (path || '');
+  if (safePath) {
+    img.src = safePath;
+    img.style.display = 'block';
+    if (placeholder) placeholder.style.display = 'none';
+    if (removeBtn) removeBtn.style.display = 'inline-block';
+  } else {
+    img.src = '';
+    img.style.display = 'none';
+    if (placeholder) placeholder.style.display = 'block';
+    if (removeBtn) removeBtn.style.display = 'none';
+  }
+}
+
+function updateSignaturePreview(path, companyName) {
+  const img = document.getElementById('sig-preview-img');
+  const placeholder = document.getElementById('sig-placeholder');
+  const removeBtn = document.getElementById('remove-signature-btn');
+  const forEl = document.getElementById('sig-preview-for');
+  if (forEl) {
+    const bizLabel = (companyName || document.getElementById('set-biz-name')?.value || localStorage.getItem('businessName') || 'Your Company').trim();
+    forEl.textContent = `For ${bizLabel || 'Your Company'}`;
+  }
   if (!img) return;
 
   const safePath = typeof window.sanitizeLogoUrl === 'function' ? window.sanitizeLogoUrl(path) : (path || '');
@@ -174,10 +207,23 @@ function updateSettingsUpiPreview() {
       amount: 1000,
       invoiceNumber: 'TEST-001'
     });
-    qrContainer.innerHTML = InvoiceMateUPI.generateQRCodeSVG(uri, 130);
-    if (statusEl) {
-      statusEl.textContent = `Active: ${upiId} • Test ₹1,000.00`;
-      statusEl.style.color = '#059669';
+    if (uri) {
+      qrContainer.innerHTML = InvoiceMateUPI.generateQRCodeSVG(uri, 130);
+      if (statusEl) {
+        statusEl.textContent = `Active: ${upiId} • Test ₹1,000.00`;
+        statusEl.style.color = '#059669';
+      }
+    } else {
+      qrContainer.innerHTML = `
+        <div style="width:130px; height:130px; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#94a3b8; font-size:11px; text-align:center; padding:10px;">
+          <span style="font-size:26px; margin-bottom:6px;">⚡</span>
+          Enter valid VPA (name@bank)
+        </div>
+      `;
+      if (statusEl) {
+        statusEl.textContent = 'Enter a valid UPI ID (e.g. name@bank)';
+        statusEl.style.color = '#d97706';
+      }
     }
   } else {
     qrContainer.innerHTML = `
@@ -249,6 +295,46 @@ async function removeLogo() {
   }
 }
 
+async function uploadSignature() {
+  const fileInput = document.getElementById('signature-upload');
+  if (!fileInput || !fileInput.files || !fileInput.files[0]) {
+    if (typeof showToast === 'function') showToast('Please select a signature image file first', 'warning');
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append('file', fileInput.files[0]);
+
+  try {
+    const res = await apiRequest('POST', '/api/settings/signature', formData);
+    if (typeof showToast === 'function') showToast('Authorized signature uploaded successfully!', 'success');
+    if (res) {
+      const path = typeof res === 'string' ? res : (res.signaturePath || res.path);
+      if (path) {
+        localStorage.setItem('userSignature', path);
+        updateSignaturePreview(path);
+      }
+    }
+    loadSettings();
+  } catch (error) {
+    if (typeof showToast === 'function') showToast(error.message || 'Signature upload failed', 'error');
+  }
+}
+
+async function removeSignature() {
+  try {
+    await apiRequest('DELETE', '/api/settings/signature');
+    localStorage.removeItem('userSignature');
+    const fileInput = document.getElementById('signature-upload');
+    if (fileInput) fileInput.value = '';
+    updateSignaturePreview('');
+    if (typeof showToast === 'function') showToast('Authorized signature removed successfully', 'info');
+  } catch (e) {
+    console.error('Remove signature error:', e);
+    if (typeof showToast === 'function') showToast(e.message || 'Failed to remove signature', 'error');
+  }
+}
+
 async function deleteAccount() {
   const confirmed = await showConfirmDialog({
     title: 'Delete InvoiceMate Account?',
@@ -296,6 +382,8 @@ async function deleteAccount() {
 document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('upload-logo-btn')?.addEventListener('click', uploadLogo);
   document.getElementById('remove-logo-btn')?.addEventListener('click', removeLogo);
+  document.getElementById('upload-signature-btn')?.addEventListener('click', uploadSignature);
+  document.getElementById('remove-signature-btn')?.addEventListener('click', removeSignature);
   document.getElementById('save-invoice-settings-btn')?.addEventListener('click', saveInvoiceSettings);
   document.getElementById('save-appearance-btn')?.addEventListener('click', saveAppearanceSettings);
   document.getElementById('save-upi-settings-btn')?.addEventListener('click', saveUpiSettings);
@@ -310,8 +398,11 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('set-upi-id')?.addEventListener('input', updateSettingsUpiPreview);
   document.getElementById('set-biz-name')?.addEventListener('input', () => {
+    const bizVal = document.getElementById('set-biz-name')?.value || 'Merchant';
     const payeeEl = document.getElementById('upi-display-payee');
-    if (payeeEl) payeeEl.value = document.getElementById('set-biz-name')?.value || 'Merchant';
+    if (payeeEl) payeeEl.value = bizVal;
+    const sigForEl = document.getElementById('sig-preview-for');
+    if (sigForEl) sigForEl.textContent = `For ${bizVal.trim() || 'Your Company'}`;
     updateSettingsUpiPreview();
   });
 });
@@ -324,6 +415,8 @@ window.updateSettingsUpiPreview = updateSettingsUpiPreview;
 window.saveAppearanceSettings = saveAppearanceSettings;
 window.uploadLogo = uploadLogo;
 window.removeLogo = removeLogo;
+window.uploadSignature = uploadSignature;
+window.removeSignature = removeSignature;
 window.deleteAccount = deleteAccount;
 window.updatePassword = updatePassword;
 

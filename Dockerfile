@@ -19,13 +19,13 @@ FROM eclipse-temurin:21-jre-jammy
 WORKDIR /app/backend
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl ca-certificates \
+    && apt-get install -y --no-install-recommends curl ca-certificates fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /build/backend/target/*.jar /app/backend/app.jar
 COPY frontend /app/frontend
 
-RUN mkdir -p /app/backend/uploads/logos
+RUN mkdir -p /app/backend/uploads/logos /app/backend/uploads/signatures
 
 ENV PORT=8080
 ENV SPRING_PROFILES_ACTIVE=postgres

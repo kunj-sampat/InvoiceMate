@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
     loadInvoice(id);
     setupEventListeners(id);
   } else {
-    if(typeof showToast === 'function') showToast('No invoice ID provided', 'error');
+    if (typeof showToast === 'function') showToast('No invoice ID provided', 'error');
   }
 });
 
@@ -104,7 +104,7 @@ async function loadInvoice(id) {
     initReminderStageForInvoice(data);
 
   } catch (error) {
-    if(typeof showToast === 'function') showToast('Failed to load invoice details', 'error');
+    if (typeof showToast === 'function') showToast('Failed to load invoice details', 'error');
   }
 }
 
@@ -115,7 +115,7 @@ function renderInvoice(data) {
   let bizSettings = {};
   try {
     bizSettings = JSON.parse(localStorage.getItem('bizSettings') || '{}');
-  } catch(e){}
+  } catch (e) { }
 
   const subtotal = data.subtotal || 0;
   const discountPercent = data.discountPercent || 0;
@@ -125,6 +125,7 @@ function renderInvoice(data) {
   const grandTotal = data.grandTotal || 0;
 
   renderInvoiceTemplate(preview, data.template || 'modern', {
+    isEstimate: Boolean(data.estimate),
     docTitle: data.estimate ? 'ESTIMATE' : 'INVOICE',
     docNumber: data.invoiceNumber || 'INV-0001',
     docDate: formatDate(data.invoiceDate),
@@ -136,7 +137,8 @@ function renderInvoice(data) {
     businessPhone: data.businessPhone || bizSettings.businessPhone || '',
     businessEmail: data.businessEmail || bizSettings.businessEmail || localStorage.getItem('userEmail') || '',
     logoUrl: data.logoUrl || bizSettings.logoPath || localStorage.getItem('userLogo') || '',
-    upiId: data.upiId || bizSettings.upiId || localStorage.getItem('userUpiId') || '',
+    signatureUrl: data.signatureUrl || bizSettings.signaturePath || localStorage.getItem('userSignature') || '',
+    upiId: data.estimate ? '' : (data.upiId || bizSettings.upiId || localStorage.getItem('userUpiId') || ''),
     customerName: data.customerName || 'Client',
     customerEmail: data.customerEmail || '',
     customerPhone: data.customerPhone || '',
@@ -157,20 +159,20 @@ async function loadPayments(invoiceId) {
     const data = await apiRequest('GET', `/api/payments?invoiceId=${invoiceId}`);
     const list = document.getElementById('payments-list');
     if (!list) return;
-    
+
     list.innerHTML = '';
     if (!data || data.length === 0) {
       list.innerHTML = '<p>No payments recorded.</p>';
       return;
     }
-    
+
     data.forEach(p => {
       const div = document.createElement('div');
       div.className = 'payment-item';
       div.innerHTML = `<strong>${formatCurrency(p.amount)}</strong> on ${formatDate(p.paymentDate)} via ${(window.escapeHtml || ((s) => String(s ?? '')))(p.paymentMethod)}`;
       list.appendChild(div);
     });
-  } catch(e) {}
+  } catch (e) { }
 }
 
 async function loadCreditNotes(invoiceId) {
@@ -223,20 +225,20 @@ async function loadActivities(invoiceId) {
     const data = await apiRequest('GET', `/api/invoices/${invoiceId}/activities`);
     const list = document.getElementById('activity-list');
     if (!list) return;
-    
+
     list.innerHTML = '';
     if (!data || data.length === 0) {
       list.innerHTML = '<p>No activity recorded.</p>';
       return;
     }
-    
+
     data.forEach(a => {
       const div = document.createElement('div');
       div.className = 'activity-item';
       div.innerHTML = `<em>${formatDate(a.createdAt)}</em> - ${(window.escapeHtml || ((s) => String(s ?? '')))(a.description)}`;
       list.appendChild(div);
     });
-  } catch(e) {}
+  } catch (e) { }
 }
 
 function setupEventListeners(id) {
@@ -465,14 +467,13 @@ function setupEventListeners(id) {
   const printBtn = document.getElementById('print-btn') || document.getElementById('print-invoice-btn');
   if (printBtn) printBtn.addEventListener('click', () => window.print());
 
-  // Styled PDF download: uses html2pdf to preserve 100% same-to-same template styling
+  // Styled vector PDF download: uses server PdfService (identical to Email, Client Portal & Bulk ZIP)
   const downloadBtn = document.getElementById('download-pdf-btn');
   if (downloadBtn) {
     downloadBtn.addEventListener('click', async () => {
-      const previewEl = document.getElementById('invoice-preview');
-      if (!previewEl) return;
-
-      const invNum = currentInvoice?.invoiceNumber || id;
+      const isEst = Boolean(currentInvoice?.estimate);
+      const invNum = String(currentInvoice?.invoiceNumber || id).replace(/[^a-zA-Z0-9._-]/g, '_');
+      const pdfFilename = `${isEst ? 'Estimate' : 'Invoice'}_${invNum}.pdf`;
       const origHtml = downloadBtn.innerHTML;
       downloadBtn.disabled = true;
       downloadBtn.innerHTML = `
@@ -486,34 +487,29 @@ function setupEventListeners(id) {
       `;
 
       try {
-        if (window.html2pdf) {
-          const opt = {
-            margin: [8, 8, 8, 8],
-            filename: `Invoice_${invNum}.pdf`,
-            image: { type: 'jpeg', quality: 0.98 },
-            html2canvas: { scale: 2, useCORS: true, logging: false },
-            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-          };
-          await window.html2pdf().set(opt).from(previewEl).save();
-          if (typeof showToast === 'function') showToast('PDF downloaded successfully!', 'success');
-        } else {
-          // Fallback to API download if html2pdf isn't loaded
-          const token = localStorage.getItem('token');
-          const resp = await fetch(`/api/invoices/${id}/pdf`, {
-            headers: { 'Authorization': `Bearer ${token}` }
-          });
-          if (!resp.ok) throw new Error('Download failed');
-          const blob = await resp.blob();
-          const url = window.URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `Invoice_${invNum}.pdf`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
+        const token = localStorage.getItem('token');
+        const base = typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : '';
+        const resp = await fetch(`${base}/api/invoices/${encodeURIComponent(id)}/pdf`, {
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        });
+        if (resp.status === 401 || resp.status === 403) {
+          window.location.href = 'login.html';
+          return;
         }
+        if (!resp.ok) throw new Error('Download failed');
+        const blob = await resp.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = pdfFilename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+        if (typeof showToast === 'function') showToast('PDF downloaded successfully!', 'success');
       } catch (error) {
         console.error('PDF error:', error);
+        if (typeof showToast === 'function') showToast('PDF download failed — opening print view', 'warning');
         window.print();
       } finally {
         downloadBtn.disabled = false;

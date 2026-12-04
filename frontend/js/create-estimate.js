@@ -53,6 +53,14 @@ async function loadSettings() {
     const nextNum = settings.nextEstimateNumber || 1;
     document.getElementById('estimate-number').value = 'EST-' + String(nextNum).padStart(3, '0');
     
+    // Populate brand assets from server settings
+    localStorage.setItem('bizSettings', JSON.stringify(settings));
+    if (settings.logoPath) localStorage.setItem('userLogo', settings.logoPath);
+    else localStorage.removeItem('userLogo');
+    if (settings.signaturePath) localStorage.setItem('userSignature', settings.signaturePath);
+    else localStorage.removeItem('userSignature');
+    if (settings.businessName) localStorage.setItem('businessName', settings.businessName);
+
     // Populate sender company name
     const bizEl = document.getElementById('est-biz-name');
     if (bizEl && !bizEl.value) {
@@ -171,6 +179,7 @@ function updatePreview() {
   const biz       = customBiz || localStorage.getItem('businessName') || localStorage.getItem('userName') || 'InvoiceMate Studio';
 
   renderInvoiceTemplate(preview, template, {
+    isEstimate: true,
     docTitle: 'ESTIMATE',
     docNumber: estNum,
     docDate: estDate,
@@ -178,7 +187,8 @@ function updatePreview() {
     dueLabel: 'Valid Until',
     bizName: biz,
     logoUrl: localStorage.getItem('userLogo') || '',
-    upiId: localStorage.getItem('userUpiId') || '',
+    signatureUrl: localStorage.getItem('userSignature') || '',
+    upiId: '',
     customerName: customerName,
     notes: notes,
     items: estimateItems.map(i => ({

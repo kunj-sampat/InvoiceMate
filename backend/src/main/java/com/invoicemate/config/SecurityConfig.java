@@ -28,7 +28,7 @@ public class SecurityConfig {
             "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com https://cdn.jsdelivr.net blob:; " +
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://accounts.google.com; " +
             "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; " +
-            "img-src 'self' data: blob: https://api.qrserver.com https://lh3.googleusercontent.com; " +
+            "img-src 'self' data: blob: https://lh3.googleusercontent.com; " +
             "connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com data: blob:; " +
             "frame-src 'self' https://accounts.google.com; " +
             "worker-src 'self' blob:; " +
@@ -88,7 +88,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> {
                 auth.requestMatchers(sensitiveFileMatcher).denyAll()
                     .requestMatchers("/admin/**", "/api/admin/**").hasRole("ADMIN")
-                    .requestMatchers("/api/auth/**", "/api/public/**", "/uploads/logos/**", "/", "/*.html", "/css/**", "/js/**", "/assets/**").permitAll();
+                    .requestMatchers("/api/auth/**", "/api/public/**", "/uploads/logos/**", "/uploads/signatures/**", "/", "/*.html", "/css/**", "/js/**", "/assets/**").permitAll();
                 if (isH2ConsoleAllowed()) {
                     auth.requestMatchers("/h2-console/**").permitAll();
                 } else {

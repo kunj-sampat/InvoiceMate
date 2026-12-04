@@ -6,6 +6,7 @@ public class AuthResponse {
     private String email;
     private String businessName;
     private String logoPath;
+    private String signaturePath;
     private String subscriptionTier = "FREE";
     private java.time.LocalDateTime proExpiryDate;
 
@@ -26,11 +27,16 @@ public class AuthResponse {
     }
 
     public AuthResponse(String token, String name, String email, String businessName, String logoPath, String subscriptionTier, java.time.LocalDateTime proExpiryDate) {
+        this(token, name, email, businessName, logoPath, null, subscriptionTier, proExpiryDate);
+    }
+
+    public AuthResponse(String token, String name, String email, String businessName, String logoPath, String signaturePath, String subscriptionTier, java.time.LocalDateTime proExpiryDate) {
         this.token = token;
         this.name = name;
         this.email = email;
         this.businessName = businessName;
         this.logoPath = logoPath;
+        this.signaturePath = signaturePath;
         this.subscriptionTier = subscriptionTier != null ? subscriptionTier : "FREE";
         this.proExpiryDate = proExpiryDate;
     }
@@ -45,6 +51,8 @@ public class AuthResponse {
     public void setBusinessName(String businessName) { this.businessName = businessName; }
     public String getLogoPath() { return logoPath; }
     public void setLogoPath(String logoPath) { this.logoPath = logoPath; }
+    public String getSignaturePath() { return signaturePath; }
+    public void setSignaturePath(String signaturePath) { this.signaturePath = signaturePath; }
     public String getSubscriptionTier() { return subscriptionTier; }
     public void setSubscriptionTier(String subscriptionTier) { this.subscriptionTier = subscriptionTier; }
     public java.time.LocalDateTime getProExpiryDate() { return proExpiryDate; }

@@ -279,7 +279,7 @@
             if (typeof window.clearAuthSessionStorage === 'function') {
                 window.clearAuthSessionStorage();
             } else {
-                ['token', 'userName', 'userEmail', 'businessName', 'userLogo',
+                ['token', 'userName', 'userEmail', 'businessName', 'userLogo', 'userSignature',
                  'invoza_user_tier', 'invoza_tier_owner', 'invoza_pro_expiry'].forEach(k => localStorage.removeItem(k));
             }
             localStorage.setItem('token', res.token);
@@ -287,6 +287,7 @@
             if (email) localStorage.setItem('userEmail', email);
             if (res.businessName || fallbackBiz) localStorage.setItem('businessName', res.businessName || fallbackBiz);
             if (res.logoPath) localStorage.setItem('userLogo', res.logoPath);
+            if (res.signaturePath) localStorage.setItem('userSignature', res.signaturePath);
             document.getElementById('auth-beam')?.classList.add('active');
             document.querySelector('.auth-glass-container')?.classList.add('auth-exiting');
             setTimeout(() => { window.location.href = 'dashboard.html'; }, 380);

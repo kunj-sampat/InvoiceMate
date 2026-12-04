@@ -90,7 +90,7 @@ public class AuthService {
                 ? jwtUtil.generateToken(user.getEmail(), user.getId(), rememberMe)
                 : jwtUtil.generateToken(user.getEmail(), user.getId(), role, rememberMe);
         return new AuthResponse(token, user.getFullName(), user.getEmail(),
-                user.getBusinessName(), user.getLogoPath(),
+                user.getBusinessName(), user.getLogoPath(), user.getSignaturePath(),
                 user.getSubscriptionTier(), user.getProExpiryDate());
     }
 
@@ -442,7 +442,7 @@ public class AuthService {
             });
 
             String token = jwtUtil.generateToken(user.getEmail(), user.getId());
-            return new AuthResponse(token, user.getFullName(), user.getEmail(), user.getBusinessName(), user.getLogoPath(), user.getSubscriptionTier(), user.getProExpiryDate());
+            return new AuthResponse(token, user.getFullName(), user.getEmail(), user.getBusinessName(), user.getLogoPath(), user.getSignaturePath(), user.getSubscriptionTier(), user.getProExpiryDate());
 
         } catch (UnauthorizedException | BadRequestException e) {
             throw e;

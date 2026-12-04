@@ -135,6 +135,7 @@
                     localStorage.setItem('userEmail', res.email);
                     if (res.businessName) localStorage.setItem('businessName', res.businessName);
                     if (res.logoPath) localStorage.setItem('userLogo', res.logoPath);
+                    if (res.signaturePath) localStorage.setItem('userSignature', res.signaturePath);
 
                     title.textContent = 'Sign-In Successful!';
                     msg.textContent = 'Setting up your workspace...';

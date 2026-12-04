@@ -71,16 +71,24 @@
 
   .invoice-preview {
     width: 100% !important;
+    min-width: 0 !important;
     max-width: 100% !important;
+    min-height: auto !important;
     transform: none !important;
     box-shadow: none !important;
-    border: none !important;
+    border-radius: 0 !important;
     margin: 0 !important;
-    padding: 10mm !important;
+  }
+
+  .invoice-preview,
+  .invoice-preview * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
   }
 
   @page {
-    margin: 0;
+    margin: 8mm;
     size: A4 portrait;
   }
 }

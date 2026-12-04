@@ -43,6 +43,7 @@ public class InvoiceResponse {
     private String businessPhone;
     private String businessEmail;
     private String logoUrl;
+    private String signatureUrl;
     private String upiId;
     private String shareToken;
 
@@ -62,7 +63,8 @@ public class InvoiceResponse {
             res.setBusinessEmail((user.getBusinessEmail() != null && !user.getBusinessEmail().isBlank())
                     ? user.getBusinessEmail() : user.getEmail());
             res.setLogoUrl(user.getLogoPath());
-            res.setUpiId(user.getUpiId());
+            res.setSignatureUrl(user.getSignaturePath());
+            res.setUpiId(invoice.isEstimate() ? null : user.getUpiId());
         }
         return res;
     }
@@ -178,6 +180,8 @@ public class InvoiceResponse {
     public void setBusinessEmail(String businessEmail) { this.businessEmail = businessEmail; }
     public String getLogoUrl() { return logoUrl; }
     public void setLogoUrl(String logoUrl) { this.logoUrl = logoUrl; }
+    public String getSignatureUrl() { return signatureUrl; }
+    public void setSignatureUrl(String signatureUrl) { this.signatureUrl = signatureUrl; }
     public String getUpiId() { return upiId; }
     public void setUpiId(String upiId) { this.upiId = upiId; }
     public String getShareToken() { return shareToken; }
