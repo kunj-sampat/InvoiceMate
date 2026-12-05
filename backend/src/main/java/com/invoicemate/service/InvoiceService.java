@@ -1,5 +1,6 @@
 package com.invoicemate.service;
 
+import com.invoicemate.config.CurrencyUtil;
 import com.invoicemate.dto.InvoiceItemRequest;
 import com.invoicemate.dto.InvoiceRequest;
 import com.invoicemate.dto.InvoiceResponse;
@@ -9,6 +10,7 @@ import com.invoicemate.exception.ResourceNotFoundException;
 import com.invoicemate.exception.UnauthorizedException;
 import com.invoicemate.model.*;
 import com.invoicemate.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Page;
@@ -30,11 +32,22 @@ public class InvoiceService {
     private final InvoiceActivityRepository activityRepository;
     private final ProductRepository productRepository;
     private final StockMovementRepository stockMovementRepository;
+    private final ForexService forexService;
 
     public InvoiceService(InvoiceRepository invoiceRepository, InvoiceItemRepository itemRepository,
                           CustomerRepository customerRepository, UserRepository userRepository,
                           InvoiceActivityRepository activityRepository, ProductRepository productRepository,
                           StockMovementRepository stockMovementRepository) {
+        this(invoiceRepository, itemRepository, customerRepository, userRepository,
+                activityRepository, productRepository, stockMovementRepository, null);
+    }
+
+    @Autowired
+    public InvoiceService(InvoiceRepository invoiceRepository, InvoiceItemRepository itemRepository,
+                          CustomerRepository customerRepository, UserRepository userRepository,
+                          InvoiceActivityRepository activityRepository, ProductRepository productRepository,
+                          StockMovementRepository stockMovementRepository,
+                          @Autowired(required = false) ForexService forexService) {
         this.invoiceRepository = invoiceRepository;
         this.itemRepository = itemRepository;
         this.customerRepository = customerRepository;
@@ -42,6 +55,7 @@ public class InvoiceService {
         this.activityRepository = activityRepository;
         this.productRepository = productRepository;
         this.stockMovementRepository = stockMovementRepository;
+        this.forexService = forexService;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -151,7 +165,7 @@ public class InvoiceService {
             List<Invoice> allEst = invoiceRepository.findByUserIdAndIsEstimateOrderByCreatedAtDesc(userId, true);
             long accepted = allEst.stream().filter(e -> "ACCEPTED".equalsIgnoreCase(e.getStatus()) || "CONVERTED".equalsIgnoreCase(e.getStatus())).count();
             long pending = allEst.stream().filter(e -> !"ACCEPTED".equalsIgnoreCase(e.getStatus()) && !"DECLINED".equalsIgnoreCase(e.getStatus()) && !"CONVERTED".equalsIgnoreCase(e.getStatus())).count();
-            double totalVal = allEst.stream().mapToDouble(Invoice::getGrandTotal).sum();
+            double totalVal = allEst.stream().mapToDouble(e -> e.toInr(e.getGrandTotal())).sum();
             summary = new LinkedHashMap<>();
             summary.put("totalCount", allEst.size());
             summary.put("acceptedCount", accepted);
@@ -188,6 +202,11 @@ public class InvoiceService {
         inv.setGstAmount(est.getGstAmount());
         inv.setSubtotal(est.getSubtotal());
         inv.setGrandTotal(est.getGrandTotal());
+        inv.setCurrency(est.getCurrency());
+        inv.setExchangeRate(est.getExchangeRate());
+        inv.setExchangeRateDate(est.getExchangeRateDate());
+        inv.setExchangeRateSource(est.getExchangeRateSource());
+        inv.setInrGrandTotal(est.getInrGrandTotal());
         inv.setAmountPaid(0.0);
         inv.setCreditedAmount(0.0);
         inv.setTemplate(est.getTemplate() != null ? est.getTemplate() : "modern");
@@ -322,6 +341,7 @@ public class InvoiceService {
         }
 
         calculateTotals(inv, req.getItems());
+        applyExchangeRate(inv, req);
         inv.setStatus(computeStatus(inv));
 
         inv = invoiceRepository.save(inv);
@@ -364,6 +384,7 @@ public class InvoiceService {
         }
 
         calculateTotals(inv, req.getItems());
+        applyExchangeRate(inv, req);
         inv.setStatus(computeStatus(inv));
         
         itemRepository.deleteByInvoiceId(inv.getId());
@@ -437,6 +458,7 @@ public class InvoiceService {
         req.setDiscountPercent(original.getDiscountPercent());
         req.setGstPercent(original.getGstPercent());
         req.setTemplate(original.getTemplate());
+        req.setCurrency(original.getCurrency());
         req.setNotes(original.getNotes());
         req.setDraft(true);
         
@@ -508,6 +530,42 @@ public class InvoiceService {
         double gstAmount = Math.max(0.0, afterDiscount * gstPct / 100.0);
         inv.setGstAmount(gstAmount);
         inv.setGrandTotal(Math.max(0.0, afterDiscount + gstAmount));
+    }
+
+    private void applyExchangeRate(Invoice inv, InvoiceRequest req) {
+        String requestedCurr = (req != null && req.getCurrency() != null && !req.getCurrency().isBlank())
+                ? req.getCurrency()
+                : (inv.getCurrency() != null ? inv.getCurrency() : "INR");
+        String currency = CurrencyUtil.normalizeCurrency(requestedCurr);
+        inv.setCurrency(currency);
+
+        if ("INR".equals(currency)) {
+            inv.setExchangeRate(1.0);
+            inv.setExchangeRateDate(inv.getInvoiceDate() != null ? inv.getInvoiceDate() : LocalDate.now());
+            inv.setExchangeRateSource("Base Currency (INR)");
+            inv.setInrGrandTotal(CurrencyUtil.round2(inv.getGrandTotal()));
+            return;
+        }
+
+        if (req != null && req.getExchangeRate() != null && req.getExchangeRate() > 0
+                && !Double.isNaN(req.getExchangeRate()) && !Double.isInfinite(req.getExchangeRate())) {
+            inv.setExchangeRate(CurrencyUtil.roundRate(req.getExchangeRate()));
+            inv.setExchangeRateDate(req.getExchangeRateDate() != null
+                    ? req.getExchangeRateDate()
+                    : (inv.getInvoiceDate() != null ? inv.getInvoiceDate() : LocalDate.now()));
+            String src = (req.getExchangeRateSource() != null && !req.getExchangeRateSource().isBlank())
+                    ? req.getExchangeRateSource().trim() : "Locked Rate";
+            inv.setExchangeRateSource(src.length() > 60 ? src.substring(0, 60) : src);
+        } else if (forexService != null) {
+            ForexService.ForexQuote quote = forexService.fetchRateToInr(currency, inv.getInvoiceDate());
+            inv.setExchangeRate(quote.rate());
+            inv.setExchangeRateDate(quote.date());
+            inv.setExchangeRateSource(quote.source());
+        } else {
+            throw new BadRequestException("Exchange rate is required for currency " + currency);
+        }
+
+        inv.setInrGrandTotal(inv.toInr(inv.getGrandTotal()));
     }
 
     // Stock additions and reductions are strictly manual; creating or editing invoices must not mutate inventory.

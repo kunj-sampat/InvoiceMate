@@ -53,8 +53,8 @@ public class DashboardService {
         for (Invoice i : all) {
             if (!i.isEstimate() && !i.isDraft()) {
                 double netTotal = Math.max(0.0, i.getGrandTotal() - i.getCreditedAmount());
-                totalRevenue += netTotal;
-                totalPaid += i.getAmountPaid();
+                totalRevenue += i.toInr(netTotal);
+                totalPaid += i.toInr(i.getAmountPaid());
                 totalInvoices++;
 
                 String st = i.getStatus() != null ? i.getStatus().toUpperCase() : "";
@@ -92,14 +92,27 @@ public class DashboardService {
     }
 
     public List<RevenueDataPoint> getRevenueData(Long userId, String period) {
-        // Simplified dummy logic for now
+        List<Invoice> all = invoiceRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        double revenueInr = 0.0;
+        double paidInr = 0.0;
+        long count = 0;
+        for (Invoice i : all) {
+            if (!i.isEstimate()) {
+                count++;
+                if (!i.isDraft()) {
+                    double netTotal = Math.max(0.0, i.getGrandTotal() - i.getCreditedAmount());
+                    revenueInr += i.toInr(netTotal);
+                    paidInr += i.toInr(i.getAmountPaid());
+                }
+            }
+        }
         List<RevenueDataPoint> data = new ArrayList<>();
         RevenueDataPoint p = new RevenueDataPoint();
         p.setLabel("Current");
-        p.setRevenue(invoiceRepository.sumGrandTotalByUserId(userId));
-        p.setPaid(invoiceRepository.sumAmountPaidByUserId(userId));
+        p.setRevenue(Math.round(revenueInr * 100.0) / 100.0);
+        p.setPaid(Math.round(paidInr * 100.0) / 100.0);
         p.setOutstanding(Math.max(0.0, p.getRevenue() - p.getPaid()));
-        p.setInvoiceCount(invoiceRepository.countByUserIdAndIsEstimateFalse(userId));
+        p.setInvoiceCount(count);
         data.add(p);
         return data;
     }

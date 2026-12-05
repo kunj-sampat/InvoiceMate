@@ -2,12 +2,53 @@
 // Handles the Create / Edit Estimate page
 
 let estimateItems = [];
+let estFxController = null;
+
+function getActiveEstimateFxState() {
+  return estFxController ? estFxController.getState() : { currency: 'INR', exchangeRate: 1.0, exchangeRateDate: null, exchangeRateSource: 'BASE_INR' };
+}
+
+function getActiveEstimateCurrency() {
+  return estFxController ? estFxController.getCurrency() : 'INR';
+}
+
+function syncEstimateRowTotals() {
+  const curr = getActiveEstimateCurrency();
+  estimateItems.forEach(item => {
+    const el = document.getElementById('total-' + item.id);
+    if (el) el.textContent = formatCurrency((item.quantity || 0) * (item.price || 0), curr);
+  });
+}
 
 document.addEventListener('DOMContentLoaded', () => {
   setDefaultDates();
+
+  if (typeof initCurrencyFxController === 'function') {
+    estFxController = initCurrencyFxController({
+      currencySelectId: 'est-currency',
+      rateGroupId: 'fx-rate-group',
+      rateInputId: 'est-fx-rate',
+      fromCodeSpanId: 'fx-from-code',
+      refreshBtnId: 'fx-refresh-btn',
+      statusElId: 'fx-rate-status',
+      dateInputId: 'estimate-date',
+      inrRowId: 'inr-equiv-display-row',
+      inrLabelId: 'inr-equiv-label',
+      inrDisplayId: 'inr-equiv-display',
+      headerLabels: [
+        { id: 'est-rate-col-header', template: 'Rate ({sym})' }
+      ],
+      onChange: () => {
+        syncEstimateRowTotals();
+        recalculate();
+      }
+    });
+  }
+
   loadCustomers();
   loadSettings();
   addEstimateItem(); // Start with one empty row
+  syncEstimateRowTotals();
 
   // Recalculate on discount/gst change
   document.getElementById('discount-percent').addEventListener('input', recalculate);
@@ -132,7 +173,7 @@ function updateItem(id, field, value) {
 
   const total = item.quantity * item.price;
   const totalEl = document.getElementById('total-' + id);
-  if (totalEl) totalEl.textContent = '₹' + total.toFixed(2);
+  if (totalEl) totalEl.textContent = formatCurrency(total, getActiveEstimateCurrency());
   recalculate();
   updatePreview();
 }
@@ -146,6 +187,8 @@ function removeEstimateItem(id) {
 }
 
 function recalculate() {
+  const curr = getActiveEstimateCurrency();
+  const fx = getActiveEstimateFxState();
   const subtotal = estimateItems.reduce((sum, i) => sum + i.quantity * i.price, 0);
   const discountPct = parseFloat(document.getElementById('discount-percent').value) || 0;
   const gstPct = parseFloat(document.getElementById('gst-percent').value) || 0;
@@ -154,11 +197,14 @@ function recalculate() {
   const gstAmt = afterDiscount * gstPct / 100;
   const grand = afterDiscount + gstAmt;
 
-  const fmt = n => '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  document.getElementById('subtotal-display').textContent   = fmt(subtotal);
-  document.getElementById('discount-display').textContent   = fmt(discountAmt);
-  document.getElementById('gst-display').textContent        = fmt(gstAmt);
-  document.getElementById('grand-total-display').textContent = fmt(grand);
+  document.getElementById('subtotal-display').textContent   = formatCurrency(subtotal, curr);
+  document.getElementById('discount-display').textContent   = formatCurrency(discountAmt, curr);
+  document.getElementById('gst-display').textContent        = formatCurrency(gstAmt, curr);
+  document.getElementById('grand-total-display').textContent = formatCurrency(grand, curr);
+
+  if (estFxController) {
+    estFxController.updateInrDisplay(grand);
+  }
   updatePreview();
 }
 
@@ -177,6 +223,15 @@ function updatePreview() {
   const notes     = document.getElementById('estimate-notes').value || '';
   const customBiz = document.getElementById('est-biz-name')?.value;
   const biz       = customBiz || localStorage.getItem('businessName') || localStorage.getItem('userName') || 'InvoiceMate Studio';
+  const fx        = getActiveEstimateFxState();
+
+  const subtotal = estimateItems.reduce((sum, i) => sum + (i.quantity || 1) * (i.price || 0), 0);
+  const discountPct = parseFloat(document.getElementById('discount-percent').value) || 0;
+  const gstPct = parseFloat(document.getElementById('gst-percent').value) || 0;
+  const discountAmt = subtotal * discountPct / 100;
+  const afterDiscount = subtotal - discountAmt;
+  const gstAmt = afterDiscount * gstPct / 100;
+  const grand = afterDiscount + gstAmt;
 
   renderInvoiceTemplate(preview, template, {
     isEstimate: true,
@@ -191,17 +246,21 @@ function updatePreview() {
     upiId: '',
     customerName: customerName,
     notes: notes,
+    currency: fx.currency,
+    exchangeRate: fx.exchangeRate,
+    exchangeRateDate: fx.exchangeRateDate,
+    exchangeRateSource: fx.exchangeRateSource,
+    subtotal: subtotal,
+    discountAmount: discountAmt,
+    gstAmount: gstAmt,
+    grandTotal: grand,
     items: estimateItems.map(i => ({
       name: i.name || 'Item / Service',
       hsnSacCode: i.hsnSacCode || '',
       quantity: i.quantity || 1,
       price: i.price || 0,
       total: (i.quantity || 1) * (i.price || 0)
-    })),
-    subtotalText: document.getElementById('subtotal-display').textContent,
-    discountText: document.getElementById('discount-display').textContent,
-    gstText: document.getElementById('gst-display').textContent,
-    grandText: document.getElementById('grand-total-display').textContent
+    }))
   });
 }
 
@@ -217,12 +276,17 @@ async function saveEstimate(isDraft) {
     return;
   }
 
+  const fx = getActiveEstimateFxState();
   const payload = {
     customerId: parseInt(customerId),
     invoiceNumber: document.getElementById('estimate-number')?.value?.trim() || null,
     businessName: document.getElementById('est-biz-name')?.value || null,
     invoiceDate: document.getElementById('estimate-date').value,
     dueDate: document.getElementById('valid-until').value,
+    currency: fx.currency || 'INR',
+    exchangeRate: fx.currency === 'INR' ? 1.0 : (Number(fx.exchangeRate) > 0 ? Number(fx.exchangeRate) : null),
+    exchangeRateDate: fx.exchangeRateDate || null,
+    exchangeRateSource: fx.exchangeRateSource || null,
     items: activeItems.map(i => ({
       name: i.name,
       hsnSacCode: i.hsnSacCode || null,

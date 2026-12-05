@@ -90,6 +90,7 @@
 
       const amount = parseFloat(params.amount || 0);
       const amtStr = '₹' + amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const foreignNote = (params.foreignNote || '').trim();
       const invoiceNum = params.invoiceNumber || 'INV-0001';
       const payee = params.payeeName || 'Merchant';
 
@@ -146,8 +147,9 @@
               </div>
 
               <div class="upi-info-item">
-                <span class="label">Payable Amount:</span>
+                <span class="label">${foreignNote ? 'Payable Amount (INR):' : 'Payable Amount:'}</span>
                 <div class="upi-amount-pill">${escHtml(amtStr)}</div>
+                ${foreignNote ? `<div style="font-size:11px;color:#475569;margin-top:3px;font-weight:600;">${escHtml(foreignNote)}</div>` : ''}
               </div>
 
               <div class="upi-info-item">

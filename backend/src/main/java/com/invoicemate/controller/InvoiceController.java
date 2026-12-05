@@ -177,17 +177,20 @@ public class InvoiceController {
         Long userId = getUserId();
         List<InvoiceResponse> invoices = invoiceService.getInvoicesByIds(userId, req.getIds(), 100);
         StringBuilder sb = new StringBuilder();
-        sb.append("Invoice Number,Customer,Date,Due Date,Subtotal,Discount,GST,Grand Total,Amount Paid,Credited,Balance Due,Status\n");
+        sb.append("Invoice Number,Customer,Date,Due Date,Currency,Exchange Rate,Subtotal,Discount,GST,Grand Total,INR Equivalent,Amount Paid,Credited,Balance Due,Status\n");
         for (InvoiceResponse inv : invoices) {
             double balance = Math.max(0.0, inv.getGrandTotal() - inv.getCreditedAmount() - inv.getAmountPaid());
             sb.append(csvCell(inv.getInvoiceNumber())).append(',')
               .append(csvCell(inv.getCustomerName())).append(',')
               .append(inv.getInvoiceDate() != null ? inv.getInvoiceDate() : "").append(',')
               .append(inv.getDueDate() != null ? inv.getDueDate() : "").append(',')
+              .append(csvCell(inv.getCurrency())).append(',')
+              .append(String.format(Locale.US, "%.4f", inv.getExchangeRate())).append(',')
               .append(String.format(Locale.US, "%.2f", inv.getSubtotal())).append(',')
               .append(String.format(Locale.US, "%.2f", inv.getDiscountAmount())).append(',')
               .append(String.format(Locale.US, "%.2f", inv.getGstAmount())).append(',')
               .append(String.format(Locale.US, "%.2f", inv.getGrandTotal())).append(',')
+              .append(String.format(Locale.US, "%.2f", inv.getInrGrandTotal())).append(',')
               .append(String.format(Locale.US, "%.2f", inv.getAmountPaid())).append(',')
               .append(String.format(Locale.US, "%.2f", inv.getCreditedAmount())).append(',')
               .append(String.format(Locale.US, "%.2f", balance)).append(',')

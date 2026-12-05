@@ -1,5 +1,6 @@
 package com.invoicemate.service;
 
+import com.invoicemate.config.CurrencyUtil;
 import com.invoicemate.dto.CustomerRequest;
 import com.invoicemate.dto.CustomerResponse;
 import com.invoicemate.dto.PagedResponse;
@@ -69,8 +70,8 @@ public class CustomerService {
             for (Invoice i : invoices) {
                 if (!i.isEstimate() && !i.isDraft()) {
                     count++;
-                    billed += Math.max(0.0, i.getGrandTotal() - i.getCreditedAmount());
-                    paid += i.getAmountPaid();
+                    billed += i.toInr(Math.max(0.0, i.getGrandTotal() - i.getCreditedAmount()));
+                    paid += i.toInr(i.getAmountPaid());
                 }
             }
             res.setInvoiceCount(count);
@@ -93,8 +94,8 @@ public class CustomerService {
         double billed = 0, paid = 0;
         for (Invoice i : invoices) {
             if (!i.isDraft()) {
-                billed += i.getGrandTotal();
-                paid += i.getAmountPaid();
+                billed += i.toInr(i.getGrandTotal());
+                paid += i.toInr(i.getAmountPaid());
             }
         }
         res.setTotalBilled(billed);
@@ -160,14 +161,19 @@ public class CustomerService {
         double totalPaid = 0.0;
         
         for (com.invoicemate.model.Invoice inv : invoices) {
-            double invTotal = inv.getGrandTotal();
+            double invTotal = inv.toInr(inv.getGrandTotal());
+            boolean isForeign = !"INR".equalsIgnoreCase(inv.getCurrency());
+            String invDesc = isForeign
+                    ? ("Invoice to " + customer.getName() + " (" + CurrencyUtil.formatAmount(inv.getGrandTotal(), inv.getCurrency(), true)
+                        + " @ ₹" + inv.getExchangeRate() + ")")
+                    : ("Invoice to " + customer.getName());
             runningBalance += invTotal;
             totalInvoiced += invTotal;
             entries.add(new com.invoicemate.dto.StatementEntryDto(
                 inv.getInvoiceDate(),
                 "INVOICE",
                 inv.getInvoiceNumber(),
-                "Invoice to " + customer.getName(),
+                invDesc,
                 invTotal,
                 null,
                 runningBalance
@@ -179,14 +185,17 @@ public class CustomerService {
                 if (payment.getPaymentDate() != null &&
                     !payment.getPaymentDate().isBefore(from) &&
                     !payment.getPaymentDate().isAfter(to)) {
-                    double paidAmt = payment.getAmount();
+                    double paidAmt = inv.toInr(payment.getAmount());
+                    String payDesc = isForeign
+                            ? ("Payment for " + inv.getInvoiceNumber() + " (" + CurrencyUtil.formatAmount(payment.getAmount(), inv.getCurrency(), true) + ")")
+                            : ("Payment for " + inv.getInvoiceNumber());
                     runningBalance -= paidAmt;
                     totalPaid += paidAmt;
                     entries.add(new com.invoicemate.dto.StatementEntryDto(
                         payment.getPaymentDate(),
                         "PAYMENT",
                         payment.getPaymentMethod() != null ? payment.getPaymentMethod() : "Payment",
-                        "Payment for " + inv.getInvoiceNumber(),
+                        payDesc,
                         null,
                         paidAmt,
                         runningBalance

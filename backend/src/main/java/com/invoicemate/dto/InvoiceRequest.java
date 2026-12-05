@@ -6,7 +6,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -47,6 +49,17 @@ public class InvoiceRequest {
 
     private String invoiceNumber;
 
+    @Size(max = 8, message = "Currency code must not exceed 8 characters")
+    private String currency;
+
+    @Positive(message = "Exchange rate must be greater than zero")
+    private Double exchangeRate;
+
+    private LocalDate exchangeRateDate;
+
+    @Size(max = 60, message = "Exchange rate source must not exceed 60 characters")
+    private String exchangeRateSource;
+
     public InvoiceRequest() {}
 
     public Long getCustomerId() { return customerId; }
@@ -77,4 +90,12 @@ public class InvoiceRequest {
     public void setAmountPaid(double amountPaid) { this.amountPaid = amountPaid; }
     public String getInvoiceNumber() { return invoiceNumber; }
     public void setInvoiceNumber(String invoiceNumber) { this.invoiceNumber = invoiceNumber; }
+    public String getCurrency() { return currency; }
+    public void setCurrency(String currency) { this.currency = currency; }
+    public Double getExchangeRate() { return exchangeRate; }
+    public void setExchangeRate(Double exchangeRate) { this.exchangeRate = exchangeRate; }
+    public LocalDate getExchangeRateDate() { return exchangeRateDate; }
+    public void setExchangeRateDate(LocalDate exchangeRateDate) { this.exchangeRateDate = exchangeRateDate; }
+    public String getExchangeRateSource() { return exchangeRateSource; }
+    public void setExchangeRateSource(String exchangeRateSource) { this.exchangeRateSource = exchangeRateSource; }
 }

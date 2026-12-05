@@ -6,10 +6,42 @@ let editingIsEstimate = false;
 let autoSaveTimer = null;
 let customers = [];
 let products = [];
+let fxController = null;
+
+function activeCurrency() {
+  return fxController ? fxController.getCurrency() : 'INR';
+}
 
 document.addEventListener('DOMContentLoaded', async () => {
   const urlParams = new URLSearchParams(window.location.search);
   const id = urlParams.get('id');
+
+  if (typeof initCurrencyFxController === 'function') {
+    fxController = initCurrencyFxController({
+      currencySelectId: 'inv-currency',
+      rateGroupId: 'fx-rate-group',
+      rateInputId: 'inv-fx-rate',
+      fromCodeSpanId: 'fx-from-code',
+      refreshBtnId: 'fx-refresh-btn',
+      statusElId: 'fx-rate-status',
+      dateInputId: 'inv-date',
+      inrRowId: 'inr-equiv-display-row',
+      inrLabelId: 'inr-equiv-label',
+      inrDisplayId: 'inr-equiv-display',
+      headerLabels: [
+        { id: 'items-price-col-header', template: 'Price ({sym})' },
+        { id: 'builder-price-label', template: 'Unit Price ({sym}) *' },
+        { id: 'advance-paid-label', template: 'Advance Received ({sym})' }
+      ],
+      onChange: () => {
+        updateLiveItemSubtotal();
+        rebuildItemsTable();
+        calculateTotals();
+        updatePreview();
+        triggerAutoSave();
+      }
+    });
+  }
 
   await Promise.all([
     loadCustomers(),
@@ -25,6 +57,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   setupEventListeners();
+  calculateTotals();
   updatePreview();
 });
 
@@ -205,7 +238,7 @@ function updateLiveItemSubtotal() {
   const total = qty * price;
   const totalEl = document.getElementById('builder-live-item-total');
   if (totalEl) {
-    totalEl.textContent = '₹' + total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    totalEl.textContent = formatCurrency(total, activeCurrency());
   }
 }
 
@@ -563,8 +596,8 @@ function rebuildItemsTable() {
       </td>
       <td style="text-align: center; color: var(--color-text-tertiary); font-family: monospace; font-size: 12px; white-space: nowrap;">${escapeHtml(item.hsnSacCode) || '-'}</td>
       <td style="text-align: center; white-space: nowrap;">${item.quantity}</td>
-      <td style="text-align: right; white-space: nowrap;">${formatCurrency(item.price)}</td>
-      <td style="text-align: right; font-weight: 600; white-space: nowrap;">${formatCurrency(item.total)}</td>
+      <td style="text-align: right; white-space: nowrap;">${formatCurrency(item.price, activeCurrency())}</td>
+      <td style="text-align: right; font-weight: 600; white-space: nowrap;">${formatCurrency(item.total, activeCurrency())}</td>
       <td style="text-align: center; white-space: nowrap;">
         <button type="button" onclick="editItem(${index})" class="btn btn-sm" style="background: rgba(32, 86, 70, 0.1); color: #205646; border: 1px solid rgba(32, 86, 70, 0.25); padding: 3px 8px; font-size: 12px; margin-right: 4px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;" title="Edit this line item">
           ✏️ Edit
@@ -597,10 +630,11 @@ function calculateTotals() {
   const advancePaid = Number(document.getElementById('advance-paid')?.value) || 0;
   const balanceDue = Math.max(0, grandTotal - advancePaid);
 
-  if(document.getElementById('subtotal-display')) document.getElementById('subtotal-display').textContent = formatCurrency(subtotal);
-  if(document.getElementById('discount-display')) document.getElementById('discount-display').textContent = formatCurrency(discountAmount);
-  if(document.getElementById('gst-display')) document.getElementById('gst-display').textContent = formatCurrency(gstAmount);
-  if(document.getElementById('grand-total-display')) document.getElementById('grand-total-display').textContent = formatCurrency(grandTotal);
+  const curr = activeCurrency();
+  if(document.getElementById('subtotal-display')) document.getElementById('subtotal-display').textContent = formatCurrency(subtotal, curr);
+  if(document.getElementById('discount-display')) document.getElementById('discount-display').textContent = formatCurrency(discountAmount, curr);
+  if(document.getElementById('gst-display')) document.getElementById('gst-display').textContent = formatCurrency(gstAmount, curr);
+  if(document.getElementById('grand-total-display')) document.getElementById('grand-total-display').textContent = formatCurrency(grandTotal, curr);
 
   const advanceRow = document.getElementById('advance-display-row');
   const advanceDisplay = document.getElementById('advance-display');
@@ -609,13 +643,14 @@ function calculateTotals() {
   if (advanceRow && advanceDisplay && balanceDisplay) {
     if (advancePaid > 0) {
       advanceRow.style.display = 'flex';
-      advanceDisplay.textContent = '-' + formatCurrency(advancePaid);
-      balanceDisplay.textContent = formatCurrency(balanceDue);
+      advanceDisplay.textContent = '-' + formatCurrency(advancePaid, curr);
+      balanceDisplay.textContent = formatCurrency(balanceDue, curr);
     } else {
       advanceRow.style.display = 'none';
-      balanceDisplay.textContent = formatCurrency(grandTotal);
+      balanceDisplay.textContent = formatCurrency(grandTotal, curr);
     }
   }
+  fxController?.updateInrDisplay(advancePaid > 0 ? balanceDue : grandTotal);
 }
 
 function updatePreview() {
@@ -666,12 +701,18 @@ function updatePreview() {
   const activeBizName = customBizName || bizSettings.businessName || localStorage.getItem('businessName') || 'My Business';
   const upiId = document.getElementById('inv-upi-id')?.value?.trim() || bizSettings.upiId || localStorage.getItem('userUpiId') || '';
 
+  const fxState = fxController ? fxController.getState() : { currency: 'INR', exchangeRate: 1.0, exchangeRateDate: '', exchangeRateSource: 'BASE_INR' };
+
   renderInvoiceTemplate(preview, tplName, {
     isEstimate: editingIsEstimate, docTitle: editingIsEstimate ? 'ESTIMATE' : 'INVOICE',
     docNumber: invNum,
     docDate: invDate,
     dueDate: dueDate,
     dueLabel: editingIsEstimate ? 'Valid Until' : 'Due Date',
+    currency: fxState.currency,
+    exchangeRate: fxState.exchangeRate,
+    exchangeRateDate: fxState.exchangeRateDate,
+    exchangeRateSource: fxState.exchangeRateSource,
     bizName: activeBizName,
     bizAddress: bizSettings.businessAddress || 'India',
     bizPhone: bizSettings.businessPhone || '+91 98765 43210',
@@ -720,6 +761,7 @@ async function saveInvoice(isDraft, isAutoSave = false) {
     return;
   }
 
+  const fxState = fxController ? fxController.getState() : { currency: 'INR', exchangeRate: 1.0, exchangeRateDate: null, exchangeRateSource: 'BASE_INR' };
   const payload = {
     customerId: Number(customerId),
     invoiceNumber: (document.getElementById('inv-number') || document.getElementById('invoice-number'))?.value?.trim() || null,
@@ -727,6 +769,10 @@ async function saveInvoice(isDraft, isAutoSave = false) {
     upiId: document.getElementById('inv-upi-id')?.value?.trim() || null,
     invoiceDate: (document.getElementById('inv-date') || document.getElementById('invoice-date'))?.value,
     dueDate: document.getElementById('due-date')?.value,
+    currency: fxState.currency,
+    exchangeRate: (fxState.currency === 'INR' || Number(fxState.exchangeRate) > 0) ? fxState.exchangeRate : null,
+    exchangeRateDate: fxState.exchangeRateDate || null,
+    exchangeRateSource: fxState.exchangeRateSource,
     discountPercent: Number(document.getElementById('discount')?.value) || 0,
     gstPercent: Number(document.getElementById('gst-rate')?.value) || 0,
     amountPaid: Number(document.getElementById('advance-paid')?.value) || 0,
@@ -795,6 +841,9 @@ async function loadInvoiceForEditing(id) {
     if (document.getElementById('template-selector')) document.getElementById('template-selector').value = data.template || 'modern';
     const notesEl = document.getElementById('notes');
     if (notesEl) notesEl.value = data.notes || '';
+    if (fxController) {
+      fxController.setState(data);
+    }
     
     items = (data.items || []).map(i => ({
       name: i.name,

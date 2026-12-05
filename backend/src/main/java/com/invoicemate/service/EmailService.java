@@ -1,5 +1,6 @@
 package com.invoicemate.service;
 
+import com.invoicemate.config.CurrencyUtil;
 import com.invoicemate.dto.EmailDispatchRequest;
 import com.invoicemate.dto.InvoiceResponse;
 import com.invoicemate.exception.BadRequestException;
@@ -361,9 +362,26 @@ public class EmailService {
         String custName = (inv.getCustomerName() != null && !inv.getCustomerName().isBlank()) ? inv.getCustomerName() : "Valued Client";
 
         double balanceDue = Math.max(0.0, inv.getGrandTotal() - inv.getCreditedAmount() - inv.getAmountPaid());
-        NumberFormat nf = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("en-IN"));
-        String grandFormatted = nf.format(inv.getGrandTotal());
-        String balanceFormatted = nf.format(balanceDue > 0 ? balanceDue : inv.getGrandTotal());
+        String currency = CurrencyUtil.normalizeOrDefault(inv.getCurrency());
+        boolean foreignCurrency = !"INR".equalsIgnoreCase(currency);
+        double fxRate = inv.getExchangeRate() > 0 ? inv.getExchangeRate() : 1.0;
+        double payableNative = balanceDue > 0 ? balanceDue : inv.getGrandTotal();
+        String grandFormatted = CurrencyUtil.formatAmount(inv.getGrandTotal(), currency, true);
+        String balanceFormatted = CurrencyUtil.formatAmount(payableNative, currency, true);
+
+        String fxRateRowHtml = "";
+        String inrEquivRowHtml = "";
+        if (foreignCurrency) {
+            String rateFormatted = formatRateInr(fxRate);
+            String dateSuffix = inv.getExchangeRateDate() != null
+                    ? " (" + escapeHtml(inv.getExchangeRateDate().format(df)) + ")" : "";
+            fxRateRowHtml = "<tr><td style=\"color:#64748b;\">Billing Currency &amp; Locked FX</td><td align=\"right\" style=\"color:#334155;font-weight:600;\">"
+                    + escapeHtml(currency) + " &bull; 1 " + escapeHtml(currency) + " = " + escapeHtml(rateFormatted) + dateSuffix + "</td></tr>";
+            double inrEquiv = CurrencyUtil.round2((inv.isEstimate() ? inv.getGrandTotal() : payableNative) * fxRate);
+            String inrEquivFormatted = CurrencyUtil.formatAmount(inrEquiv, "INR", true);
+            inrEquivRowHtml = "<tr><td style=\"color:#64748b;font-size:12px;\">INR Equivalent (Locked Rate)</td>"
+                    + "<td align=\"right\" style=\"color:#475569;font-size:12.5px;font-weight:700;\">&approx; " + escapeHtml(inrEquivFormatted) + "</td></tr>";
+        }
 
         String defaultParagraph = switch (mode) {
             case "REMINDER_UPCOMING" -> "This is a friendly reminder that Invoice #" + docNum + " is coming due on " + dueDate + ". Please find the details and PDF attached for your convenience.";
@@ -405,8 +423,10 @@ public class EmailService {
                 + "<tr><td style=\"color:#64748b;\">Document Number</td><td align=\"right\" style=\"font-weight:700;color:#0f172a;\">#" + escapeHtml(docNum) + "</td></tr>"
                 + "<tr><td style=\"color:#64748b;\">Issue Date</td><td align=\"right\" style=\"color:#334155;\">" + escapeHtml(docDate) + "</td></tr>"
                 + "<tr><td style=\"color:#64748b;\">" + (inv.isEstimate() ? "Valid Until" : "Due Date") + "</td><td align=\"right\" style=\"color:#334155;\">" + escapeHtml(dueDate) + "</td></tr>"
+                + fxRateRowHtml
                 + "<tr><td style=\"color:#64748b;padding-top:10px;border-top:1px solid #e2e8f0;\"><strong>" + (inv.isEstimate() ? "Estimated Total" : "Amount Due") + "</strong></td>"
                 + "<td align=\"right\" style=\"padding-top:10px;border-top:1px solid #e2e8f0;font-size:16px;font-weight:800;color:" + accent + ";\">" + escapeHtml(inv.isEstimate() ? grandFormatted : balanceFormatted) + "</td></tr>"
+                + inrEquivRowHtml
                 + "</table></td></tr></table>"
                 + "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"margin-bottom:20px;\"><tr><td align=\"center\">"
                 + "<a href=\"" + escapeHtml(payUrl) + "\" style=\"display:inline-block;background:" + accent + ";color:#ffffff;text-decoration:none;font-weight:700;font-size:14.5px;padding:13px 28px;border-radius:10px;\">" + ctaLabel + "</a>"
@@ -418,6 +438,18 @@ public class EmailService {
                 + (ownerReplyEmail != null ? "Questions? Reply directly to <strong style=\"color:#34d399;\">" + escapeHtml(ownerReplyEmail) + "</strong> &bull; " : "")
                 + "Sent via InvoiceMate &bull; GST-Ready Billing</td></tr>"
                 + "</table></td></tr></table></body></html>";
+    }
+
+    private String formatRateInr(double rate) {
+        String raw = String.format(Locale.US, "%.4f", Math.max(0.0, rate))
+                .replaceAll("0+$", "")
+                .replaceAll("\\.$", "");
+        if (!raw.contains(".")) {
+            raw += ".00";
+        } else if (raw.length() - raw.indexOf('.') == 2) {
+            raw += "0";
+        }
+        return "\u20B9" + raw;
     }
 
     private String escapeHtml(String s) {

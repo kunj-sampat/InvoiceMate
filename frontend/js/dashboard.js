@@ -189,8 +189,9 @@ function renderCashFlowAndPipeline(invoices, totalRev, totalPaid) {
       if (!inv.isDraft && inv.invoiceDate) {
         const invD = new Date(inv.invoiceDate);
         if (invD.getFullYear() === y && invD.getMonth() === m) {
-          billed += (inv.grandTotal || 0);
-          collected += (inv.amountPaid || 0);
+          const fx = (inv.currency && inv.currency !== 'INR' && Number(inv.exchangeRate) > 0) ? Number(inv.exchangeRate) : 1.0;
+          billed += (inv.grandTotal || 0) * fx;
+          collected += (inv.amountPaid || 0) * fx;
         }
       }
     });
@@ -215,8 +216,9 @@ function renderCashFlowAndPipeline(invoices, totalRev, totalPaid) {
   let draftAmt = 0, draftCount = 0;
 
   regularInvoices.forEach(inv => {
-    const total = inv.grandTotal || 0;
-    const paid = inv.amountPaid || 0;
+    const fx = (inv.currency && inv.currency !== 'INR' && Number(inv.exchangeRate) > 0) ? Number(inv.exchangeRate) : 1.0;
+    const total = (inv.grandTotal || 0) * fx;
+    const paid = (inv.amountPaid || 0) * fx;
     const balance = Math.max(total - paid, 0);
 
     if (inv.isDraft || inv.status === 'DRAFT') {
@@ -327,7 +329,10 @@ function renderRecentInvoices(invoices) {
       </td>
       <td style="color: #64748b;">${dateFormatted}</td>
       <td style="color: #64748b;">${dueFormatted}</td>
-      <td style="text-align: right; font-weight: 700; color: #0f172a;">${formatCurrency(inv.grandTotal || 0)}</td>
+      <td style="text-align: right; font-weight: 700; color: #0f172a;">
+        <div>${formatCurrency(inv.grandTotal || 0, inv.currency || 'INR')}</div>
+        ${(inv.currency && inv.currency !== 'INR') ? `<div style="font-size:11px;font-weight:500;color:#64748b;">&approx; ${formatCurrency(inv.inrGrandTotal || ((inv.grandTotal || 0) * (inv.exchangeRate || 1)), 'INR')}</div>` : ''}
+      </td>
       <td style="text-align: center;">${badgeHtml}</td>
       <td style="text-align: center;">
         <div style="display: inline-flex; align-items: center; gap: 6px;">
@@ -362,15 +367,21 @@ function initExportCSV() {
       return;
     }
 
-    const headers = ['Invoice Number', 'Client Name', 'Date', 'Due Date', 'Grand Total (INR)', 'Status'];
-    const rows = dashboardInvoices.map(inv => [
-      `"${inv.invoiceNumber || inv.id}"`,
-      `"${(inv.customerName || 'N/A').replace(/"/g, '""')}"`,
-      `"${inv.invoiceDate || ''}"`,
-      `"${inv.dueDate || ''}"`,
-      inv.grandTotal || 0,
-      `"${inv.status || 'PENDING'}"`
-    ]);
+    const headers = ['Invoice Number', 'Client Name', 'Date', 'Due Date', 'Currency', 'Billed Amount', 'Grand Total (INR)', 'Status'];
+    const rows = dashboardInvoices.map(inv => {
+      const fx = (inv.currency && inv.currency !== 'INR' && Number(inv.exchangeRate) > 0) ? Number(inv.exchangeRate) : 1.0;
+      const inrVal = (inv.inrGrandTotal || ((inv.grandTotal || 0) * fx));
+      return [
+        `"${inv.invoiceNumber || inv.id}"`,
+        `"${(inv.customerName || 'N/A').replace(/"/g, '""')}"`,
+        `"${inv.invoiceDate || ''}"`,
+        `"${inv.dueDate || ''}"`,
+        `"${inv.currency || 'INR'}"`,
+        Number(inv.grandTotal || 0).toFixed(2),
+        Number(inrVal).toFixed(2),
+        `"${inv.status || 'PENDING'}"`
+      ];
+    });
 
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);

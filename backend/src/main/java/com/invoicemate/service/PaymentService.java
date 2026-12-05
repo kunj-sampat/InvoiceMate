@@ -1,5 +1,6 @@
 package com.invoicemate.service;
 
+import com.invoicemate.config.CurrencyUtil;
 import com.invoicemate.dto.PaymentRequest;
 import com.invoicemate.dto.PaymentResponse;
 import com.invoicemate.exception.BadRequestException;
@@ -76,6 +77,8 @@ public class PaymentService {
             Invoice i = invoiceMap.get(p.getInvoiceId());
             if (i != null) {
                 r.setInvoiceNumber(i.getInvoiceNumber());
+                r.setCurrency(i.getCurrency());
+                r.setExchangeRate(i.getExchangeRate());
                 String cName = i.getCustomerName();
                 if ((cName == null || cName.trim().isEmpty()) && i.getCustomerId() != null) {
                     Customer c = customerMap.get(i.getCustomerId());
@@ -113,13 +116,15 @@ public class PaymentService {
 
         InvoiceActivity act = new InvoiceActivity();
         act.setInvoiceId(inv.getId());
-        act.setDescription("Payment of ₹" + req.getAmount() + " recorded via " + req.getPaymentMethod());
+        act.setDescription("Payment of " + CurrencyUtil.formatAmount(req.getAmount(), inv.getCurrency(), true) + " recorded via " + req.getPaymentMethod());
         activityRepository.save(act);
 
         PaymentResponse r = new PaymentResponse();
         r.setId(p.getId());
         r.setInvoiceId(p.getInvoiceId());
         r.setInvoiceNumber(inv.getInvoiceNumber());
+        r.setCurrency(inv.getCurrency());
+        r.setExchangeRate(inv.getExchangeRate());
         String cName = inv.getCustomerName();
         if ((cName == null || cName.trim().isEmpty()) && inv.getCustomerId() != null) {
             cName = customerRepository.findById(inv.getCustomerId()).map(Customer::getName).orElse(null);
@@ -195,7 +200,7 @@ public class PaymentService {
 
             InvoiceActivity act = new InvoiceActivity();
             act.setInvoiceId(inv.getId());
-            act.setDescription("Bulk payment of ₹" + String.format(java.util.Locale.US, "%.2f", amount) + " recorded via " + method);
+            act.setDescription("Bulk payment of " + CurrencyUtil.formatAmount(amount, inv.getCurrency(), true) + " recorded via " + method);
             activityRepository.save(act);
 
             updatedCount++;

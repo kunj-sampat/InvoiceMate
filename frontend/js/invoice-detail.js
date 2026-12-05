@@ -26,12 +26,15 @@ async function loadInvoice(id) {
     if (pageTitleEl) pageTitleEl.textContent = `${data.estimate ? 'Estimate' : 'Invoice'} #${data.invoiceNumber}`;
     renderInvoice(data);
 
+    const invCurrency = normalizeCurrencyCode(data.currency || 'INR');
+    const fxRate = (Number(data.exchangeRate) > 0 && invCurrency !== 'INR') ? Number(data.exchangeRate) : 1.0;
+
     const totalEl = document.getElementById('summary-total');
-    if (totalEl) totalEl.textContent = formatCurrency(data.grandTotal);
+    if (totalEl) totalEl.textContent = formatCurrency(data.grandTotal, invCurrency);
 
     const paidAmount = data.amountPaid || 0;
     const paidEl = document.getElementById('summary-paid');
-    if (paidEl) paidEl.textContent = formatCurrency(paidAmount);
+    if (paidEl) paidEl.textContent = formatCurrency(paidAmount, invCurrency);
 
     const creditedAmount = data.creditedAmount || 0;
     const creditedRow = document.getElementById('summary-credited-row');
@@ -39,7 +42,7 @@ async function loadInvoice(id) {
     if (creditedRow && creditedEl) {
       if (creditedAmount > 0) {
         creditedRow.style.display = 'flex';
-        creditedEl.textContent = '-' + formatCurrency(creditedAmount);
+        creditedEl.textContent = '-' + formatCurrency(creditedAmount, invCurrency);
       } else {
         creditedRow.style.display = 'none';
       }
@@ -47,7 +50,26 @@ async function loadInvoice(id) {
 
     const remaining = Math.max(0, (data.grandTotal || 0) - paidAmount - creditedAmount);
     const remainingEl = document.getElementById('summary-remaining');
-    if (remainingEl) remainingEl.textContent = formatCurrency(remaining);
+    if (remainingEl) remainingEl.textContent = formatCurrency(remaining, invCurrency);
+
+    let fxMetaEl = document.getElementById('summary-fx-note');
+    if (!fxMetaEl && remainingEl && remainingEl.parentElement) {
+      fxMetaEl = document.createElement('div');
+      fxMetaEl.id = 'summary-fx-note';
+      fxMetaEl.style.cssText = 'font-size:12px;color:#0f766e;background:#f0fdfa;padding:6px 10px;border-radius:6px;margin-top:8px;font-weight:600;display:none;';
+      remainingEl.parentElement.insertAdjacentElement('afterend', fxMetaEl);
+    }
+    if (fxMetaEl) {
+      if (invCurrency !== 'INR') {
+        const refVal = remaining > 0 ? remaining : (data.grandTotal || 0);
+        const inrEquiv = Math.round(refVal * fxRate * 100) / 100;
+        const dtPart = data.exchangeRateDate ? ` • ${formatDate(data.exchangeRateDate)}` : '';
+        fxMetaEl.style.display = 'block';
+        fxMetaEl.textContent = `1 ${invCurrency} = ₹${formatFxRate(fxRate)}${dtPart} • INR Equiv: ${formatCurrency(inrEquiv, 'INR')}`;
+      } else {
+        fxMetaEl.style.display = 'none';
+      }
+    }
 
     const statusBadge = document.getElementById('summary-status');
     if (statusBadge) {
@@ -144,6 +166,10 @@ function renderInvoice(data) {
     customerPhone: data.customerPhone || '',
     customerAddress: data.customerAddress || '',
     notes: data.notes || '',
+    currency: data.currency || 'INR',
+    exchangeRate: data.exchangeRate || 1.0,
+    exchangeRateDate: data.exchangeRateDate || null,
+    exchangeRateSource: data.exchangeRateSource || null,
     items: data.items || [],
     subtotal: subtotal,
     discountAmount: discountAmount,
@@ -169,7 +195,7 @@ async function loadPayments(invoiceId) {
     data.forEach(p => {
       const div = document.createElement('div');
       div.className = 'payment-item';
-      div.innerHTML = `<strong>${formatCurrency(p.amount)}</strong> on ${formatDate(p.paymentDate)} via ${(window.escapeHtml || ((s) => String(s ?? '')))(p.paymentMethod)}`;
+      div.innerHTML = `<strong>${formatCurrency(p.amount, p.currency || currentInvoice?.currency || 'INR')}</strong> on ${formatDate(p.paymentDate)} via ${(window.escapeHtml || ((s) => String(s ?? '')))(p.paymentMethod)}`;
       list.appendChild(div);
     });
   } catch (e) { }
@@ -190,7 +216,7 @@ async function loadCreditNotes(invoiceId) {
     list.innerHTML = notes.map(cn => `
       <div style="padding:10px 0;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
         <div>
-          <div style="font-weight:700;font-size:13px;color:#7c3aed;">${esc(cn.creditNoteNumber)} &bull; -${formatCurrency(cn.amount)}</div>
+          <div style="font-weight:700;font-size:13px;color:#7c3aed;">${esc(cn.creditNoteNumber)} &bull; -${formatCurrency(cn.amount, cn.currency || currentInvoice?.currency || 'INR')}</div>
           <div style="font-size:12px;color:#64748b;margin-top:2px;">${esc(cn.reason)} (${esc(cn.refundMethod || 'Credit Balance')})</div>
           <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${formatDate(cn.issueDate)}${cn.restockItems ? ' &bull; Items Restocked' : ''}</div>
         </div>
@@ -322,7 +348,7 @@ function setupEventListeners(id) {
       amtInput.max = maxCredit.toFixed(2);
       amtInput.value = maxCredit > 0 ? maxCredit.toFixed(2) : '';
     }
-    if (hint) hint.textContent = `Maximum creditable amount: ${formatCurrency(maxCredit)}`;
+    if (hint) hint.textContent = `Maximum creditable amount: ${formatCurrency(maxCredit, currentInvoice?.currency || 'INR')}`;
     if (dateInput) dateInput.value = new Date().toISOString().split('T')[0];
     cnModal.style.display = 'flex';
     cnModal.classList.add('active');
@@ -756,7 +782,11 @@ function buildEmailPlainBody(inv, mode) {
   const bizName = inv.businessName || localStorage.getItem('businessName') || 'My Business';
   const dueDate = formatDate(inv.dueDate) || 'Due Date';
   const remaining = Math.max(0, (inv.grandTotal || 0) - (inv.amountPaid || 0) - (inv.creditedAmount || 0));
-  const amountText = formatCurrency(remaining > 0 ? remaining : (inv.grandTotal || 0));
+  const invCurr = normalizeCurrencyCode(inv.currency || 'INR');
+  const fxRate = Number(inv.exchangeRate) > 0 ? Number(inv.exchangeRate) : 1.0;
+  const nativeAmt = remaining > 0 ? remaining : (inv.grandTotal || 0);
+  const amountText = formatCurrency(nativeAmt, invCurr)
+    + (invCurr !== 'INR' ? ` (INR Equiv: ${formatCurrency(nativeAmt * fxRate, 'INR')})` : '');
 
   if (mode === 'REMINDER_UPCOMING') {
     return `This is a friendly reminder that Invoice #${num} for ${amountText} is coming due on ${dueDate}.\n\nPlease find the invoice PDF attached and use the button below to view or pay online at your convenience.`;
@@ -780,7 +810,11 @@ function generateReminderText(stage = activeReminderStage) {
   const custName = currentInvoice.customerName || 'Valued Client';
   const num = currentInvoice.invoiceNumber || 'INV';
   const dueDate = formatDate(currentInvoice.dueDate) || 'Due Date';
-  const amount = formatCurrency(remaining > 0 ? remaining : (currentInvoice.grandTotal || 0));
+  const invCurr = normalizeCurrencyCode(currentInvoice.currency || 'INR');
+  const fxRate = Number(currentInvoice.exchangeRate) > 0 ? Number(currentInvoice.exchangeRate) : 1.0;
+  const nativeAmt = remaining > 0 ? remaining : (currentInvoice.grandTotal || 0);
+  const amount = formatCurrency(nativeAmt, invCurr)
+    + (invCurr !== 'INR' ? ` (INR Equiv: ${formatCurrency(nativeAmt * fxRate, 'INR')})` : '');
   const token = currentInvoice.shareToken || '';
   const link = token ? `${window.location.origin}/pay.html?token=${encodeURIComponent(token)}` : '';
 

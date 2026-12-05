@@ -140,16 +140,22 @@ async function exportInvoicesToCSV() {
       if (typeof showToast === 'function') showToast('No invoices to export', 'warning');
       return;
     }
-    const headers = ['Invoice #', 'Customer', 'Date', 'Due Date', 'Amount (INR)', 'Credited (INR)', 'Status'];
-    const rows = list.map(inv => [
-      `"${inv.invoiceNumber || inv.id}"`,
-      `"${(inv.customerName || '').replace(/"/g, '""')}"`,
-      `"${inv.invoiceDate || ''}"`,
-      `"${inv.dueDate || ''}"`,
-      (inv.grandTotal || 0).toFixed(2),
-      (inv.creditedAmount || 0).toFixed(2),
-      `"${inv.status || 'PENDING'}"`
-    ]);
+    const headers = ['Invoice #', 'Customer', 'Date', 'Due Date', 'Currency', 'Billed Amount', 'INR Equivalent', 'Credited', 'Status'];
+    const rows = list.map(inv => {
+      const fx = (inv.currency && inv.currency !== 'INR' && Number(inv.exchangeRate) > 0) ? Number(inv.exchangeRate) : 1.0;
+      const inrEq = inv.inrGrandTotal || ((inv.grandTotal || 0) * fx);
+      return [
+        `"${inv.invoiceNumber || inv.id}"`,
+        `"${(inv.customerName || '').replace(/"/g, '""')}"`,
+        `"${inv.invoiceDate || ''}"`,
+        `"${inv.dueDate || ''}"`,
+        `"${inv.currency || 'INR'}"`,
+        (inv.grandTotal || 0).toFixed(2),
+        Number(inrEq).toFixed(2),
+        (inv.creditedAmount || 0).toFixed(2),
+        `"${inv.status || 'PENDING'}"`
+      ];
+    });
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
@@ -218,8 +224,13 @@ async function loadInvoices() {
       if (isSelected) tr.classList.add('bulk-row-selected');
 
       const esc = window.escapeHtml || ((s) => String(s ?? ''));
+      const invCurr = inv.currency || 'INR';
+      const isForeign = invCurr !== 'INR';
+      const fxNote = isForeign
+        ? `<div style="font-size:11px;color:#64748b;">&approx; ${formatCurrency(inv.inrGrandTotal || ((inv.grandTotal || 0) * (inv.exchangeRate || 1)), 'INR')}</div>`
+        : '';
       const creditedNote = inv.creditedAmount > 0
-        ? `<div style="font-size:11px;color:#7c3aed;font-weight:600;">Credited: -${formatCurrency(inv.creditedAmount)}</div>`
+        ? `<div style="font-size:11px;color:#7c3aed;font-weight:600;">Credited: -${formatCurrency(inv.creditedAmount, invCurr)}</div>`
         : '';
       tr.innerHTML = `
         <td style="text-align:center;">
@@ -230,7 +241,8 @@ async function loadInvoices() {
         <td>${formatDate(inv.invoiceDate)}</td>
         <td>${formatDate(inv.dueDate)}</td>
         <td style="text-align:right">
-          <div>${formatCurrency(inv.grandTotal)}</div>
+          <div>${formatCurrency(inv.grandTotal, invCurr)}</div>
+          ${fxNote}
           ${creditedNote}
         </td>
         <td style="text-align:center"><span class="badge ${getStatusBadgeClass(inv.status)}">${esc(inv.status)}</span></td>
@@ -305,7 +317,8 @@ function updateBulkBarUI() {
 
   let totalSum = 0;
   selectedInvoices.forEach(inv => {
-    totalSum += Number(inv.grandTotal || 0);
+    const fx = (inv.currency && inv.currency !== 'INR' && Number(inv.exchangeRate) > 0) ? Number(inv.exchangeRate) : 1.0;
+    totalSum += Number(inv.inrGrandTotal || (Number(inv.grandTotal || 0) * fx));
   });
 
   if (countEl) countEl.textContent = String(count);
@@ -530,7 +543,7 @@ async function loadCreditNotes() {
           <div style="font-weight:600;color:#0f172a;">${esc(cn.reason)}</div>
           <div style="font-size:11.5px;color:#64748b;">${esc(cn.refundMethod || 'Credit Balance')}${cn.restockItems ? ' &bull; Restocked' : ''}</div>
         </td>
-        <td style="text-align:right;font-weight:700;color:#7c3aed;">-${formatCurrency(cn.amount)}</td>
+        <td style="text-align:right;font-weight:700;color:#7c3aed;">-${formatCurrency(cn.amount, cn.currency || 'INR')}</td>
         <td style="text-align:center;">
           <a href="invoice-detail.html?id=${Number(cn.invoiceId)}" class="btn btn-sm btn-secondary">View Invoice</a>
           <button onclick="voidCreditNote(${Number(cn.id)})" class="btn btn-sm btn-danger">Void</button>

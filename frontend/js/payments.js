@@ -55,7 +55,7 @@ function renderPayments(payments) {
         ${paidBadge}
       </td>
       <td>${esc(p.customerName || 'N/A')}</td>
-      <td style="text-align:right;">${formatCurrency(p.amount)}</td>
+      <td style="text-align:right;">${formatCurrency(p.amount, p.currency || 'INR')}</td>
       <td>${esc(formatMethod(p.paymentMethod))}</td>
       <td>${p.notes ? esc(p.notes) : '<span style="color:#94a3b8;">—</span>'}</td>
     `;
@@ -179,11 +179,15 @@ function onInvoiceSelected() {
   const grandTotal  = Number(inv.grandTotal  || 0);
   const amountPaid  = Number(inv.amountPaid  || 0);
   const balanceDue  = grandTotal - amountPaid;
+  const invCurr     = inv.currency || 'INR';
+  const isForeign   = invCurr !== 'INR';
+  const fxRate      = (isForeign && Number(inv.exchangeRate) > 0) ? Number(inv.exchangeRate) : 1.0;
 
   // Show summary panel
-  document.getElementById('pm-grand-total').textContent = formatCurrency(grandTotal);
-  document.getElementById('pm-amount-paid').textContent = formatCurrency(amountPaid);
-  document.getElementById('pm-balance-due').textContent = formatCurrency(Math.max(balanceDue, 0));
+  document.getElementById('pm-grand-total').textContent = formatCurrency(grandTotal, invCurr);
+  document.getElementById('pm-amount-paid').textContent = formatCurrency(amountPaid, invCurr);
+  document.getElementById('pm-balance-due').textContent = formatCurrency(Math.max(balanceDue, 0), invCurr)
+    + (isForeign ? ` (≈ ${formatCurrency(Math.max(balanceDue, 0) * fxRate, 'INR')})` : '');
   document.getElementById('pm-invoice-summary').style.display = 'block';
 
   if (amountPaid >= grandTotal && grandTotal > 0) {

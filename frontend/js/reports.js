@@ -224,6 +224,11 @@ async function loadGstReport() {
             ? `<span style="font-family: monospace; font-size: 12px; background: #f8fafc; padding: 2px 6px; border-radius: 4px; border: 1px solid #e2e8f0;">${esc(inv.customerGstin)}</span>`
             : '<span style="color: #94a3b8; font-size: 12px;">N/A</span>';
 
+          const isForeignGst = inv.currency && inv.currency !== 'INR' && Number(inv.foreignGrandTotal) > 0;
+          const foreignGstSub = isForeignGst
+            ? `<div style="font-size:11px;font-weight:500;color:#64748b;">Billed: ${formatCurrency(inv.foreignGrandTotal, inv.currency)}</div>`
+            : '';
+
           tr.innerHTML = `
             <td><a href="invoice-detail.html?id=${Number(inv.id)}" style="font-weight:700; color:#205646; text-decoration: none;">${esc(inv.invoiceNumber)}</a></td>
             <td style="color: #64748b;">${formatDate(inv.invoiceDate)}</td>
@@ -234,7 +239,7 @@ async function loadGstReport() {
             <td style="text-align: right; color: #64748b;">${formatCurrency(inv.cgstAmount)}</td>
             <td style="text-align: right; color: #64748b;">${formatCurrency(inv.sgstAmount)}</td>
             <td style="text-align: right; color: #64748b;">${formatCurrency(inv.igstAmount || 0)}</td>
-            <td style="text-align: right; font-weight: 700; color: #0f172a;">${formatCurrency(inv.grandTotal)}</td>
+            <td style="text-align: right; font-weight: 700; color: #0f172a;"><div>${formatCurrency(inv.grandTotal)}</div>${foreignGstSub}</td>
             <td style="text-align: center;"><span class="badge ${getStatusBadgeClass(inv.status)}">${esc(inv.status)}</span></td>
           `;
           invBody.appendChild(tr);
@@ -274,6 +279,8 @@ function exportGstCsv() {
       'IGST (INR)',
       'Total GST (INR)',
       'Grand Total (INR)',
+      'Currency',
+      'Foreign Total',
       'Filing Status'
     ]
   ];
@@ -291,6 +298,8 @@ function exportGstCsv() {
       (i.igstAmount || 0).toFixed(2),
       (i.totalGst || 0).toFixed(2),
       (i.grandTotal || 0).toFixed(2),
+      `"${i.currency || 'INR'}"`,
+      (i.foreignGrandTotal || i.grandTotal || 0).toFixed(2),
       `"${i.status}"`
     ]);
   });
@@ -360,12 +369,16 @@ async function loadSalesReport() {
         const esc = window.escapeHtml || ((s) => String(s ?? ''));
         summary.invoices.forEach(inv => {
           const tr = document.createElement('tr');
+          const invCurr = inv.currency || 'INR';
+          const foreignSalesSub = (invCurr !== 'INR')
+            ? `<div style="font-size:11px;font-weight:500;color:#64748b;">&approx; ${formatCurrency(inv.inrGrandTotal || ((inv.grandTotal || 0) * (inv.exchangeRate || 1)), 'INR')}</div>`
+            : '';
           tr.innerHTML = `
             <td><a href="invoice-detail.html?id=${Number(inv.id)}" style="font-weight:700; color:#205646; text-decoration:none;">${esc(inv.invoiceNumber)}</a></td>
             <td style="color:#64748b;">${formatDate(inv.invoiceDate)}</td>
             <td><strong>${esc(inv.customerName || 'N/A')}</strong></td>
             <td><span class="badge ${getStatusBadgeClass(inv.status)}">${esc(inv.status)}</span></td>
-            <td style="text-align: right; font-weight:700; color:#0f172a;">${formatCurrency(inv.grandTotal)}</td>
+            <td style="text-align: right; font-weight:700; color:#0f172a;"><div>${formatCurrency(inv.grandTotal, invCurr)}</div>${foreignSalesSub}</td>
           `;
           invTbody.appendChild(tr);
         });
@@ -478,7 +491,10 @@ async function loadArAging(forceRefresh = false) {
         <td style="text-align:center;">
           <span style="background:${bc.bg};color:${bc.color};padding:3px 10px;border-radius:12px;font-size:11.5px;font-weight:600;">${bc.label}</span>
         </td>
-        <td style="text-align:right;font-weight:700;color:#1e293b;">${fmt(inv.outstanding)}</td>
+        <td style="text-align:right;font-weight:700;color:#1e293b;">
+          <div>${fmt(inv.outstanding)}</div>
+          ${(inv.currency && inv.currency !== 'INR' && Number(inv.foreignOutstanding) > 0) ? `<div style="font-size:11px;font-weight:500;color:#64748b;">Billed: ${formatCurrency(inv.foreignOutstanding, inv.currency)}</div>` : ''}
+        </td>
       </tr>`;
     }).join('');
 

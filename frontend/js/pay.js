@@ -98,6 +98,10 @@ function renderInvoicePaper(data) {
     customerPhone: data.customerPhone || '',
     customerAddress: data.customerAddress || '',
     notes: data.notes || '',
+    currency: data.currency || 'INR',
+    exchangeRate: data.exchangeRate || 1.0,
+    exchangeRateDate: data.exchangeRateDate || null,
+    exchangeRateSource: data.exchangeRateSource || null,
     items: data.items || [],
     subtotal: subtotal,
     discountAmount: discountAmount,
@@ -111,8 +115,13 @@ function renderInvoicePaper(data) {
 function renderSettlementSidebar(data) {
   const grandTotal = data.grandTotal || 0;
   const amountPaid = data.amountPaid || 0;
-  const balanceDue = Math.max(0, grandTotal - amountPaid);
+  const creditedAmount = data.creditedAmount || 0;
+  const balanceDue = Math.max(0, grandTotal - amountPaid - creditedAmount);
   const status = (data.status || 'PENDING').toUpperCase();
+  const invCurrency = typeof normalizeCurrencyCode === 'function' ? normalizeCurrencyCode(data.currency || 'INR') : (data.currency || 'INR');
+  const fxRate = (Number(data.exchangeRate) > 0 && invCurrency !== 'INR') ? Number(data.exchangeRate) : 1.0;
+  const isForeign = invCurrency !== 'INR';
+  const payableInr = isForeign ? Math.round(balanceDue * fxRate * 100) / 100 : balanceDue;
 
   // Status Badge
   const badge = document.getElementById('settlement-badge');
@@ -125,6 +134,18 @@ function renderSettlementSidebar(data) {
   const amountEl = document.getElementById('settlement-amount');
   const amountLabel = document.getElementById('settlement-amount-label');
   const dueDateEl = document.getElementById('settlement-due-date');
+  const fxNoteEl = document.getElementById('settlement-fx-note');
+
+  if (fxNoteEl) {
+    if (isForeign) {
+      const refVal = (status === 'PAID' || data.estimate) ? grandTotal : balanceDue;
+      const refInr = Math.round(refVal * fxRate * 100) / 100;
+      fxNoteEl.style.display = 'block';
+      fxNoteEl.textContent = `1 ${invCurrency} = ₹${typeof formatFxRate === 'function' ? formatFxRate(fxRate) : fxRate} • ${data.estimate ? 'INR Equiv' : 'UPI Pay'}: ${formatCurrency(refInr, 'INR')}`;
+    } else {
+      fxNoteEl.style.display = 'none';
+    }
+  }
 
   const upiBlock = document.getElementById('settlement-upi-block');
   const paidBlock = document.getElementById('settlement-paid-block');
@@ -132,7 +153,7 @@ function renderSettlementSidebar(data) {
 
   if (data.estimate) {
     if (amountLabel) amountLabel.textContent = 'Estimated Total';
-    if (amountEl) amountEl.textContent = formatCurrency(grandTotal);
+    if (amountEl) amountEl.textContent = formatCurrency(grandTotal, invCurrency);
     if (dueDateEl) dueDateEl.textContent = `Valid Until: ${formatDate(data.dueDate)}`;
     if (upiBlock) upiBlock.style.display = 'none';
     if (paidBlock) paidBlock.style.display = 'none';
@@ -143,7 +164,7 @@ function renderSettlementSidebar(data) {
   if (status === 'PAID') {
     if (amountLabel) amountLabel.textContent = 'Total Settled';
     if (amountEl) {
-      amountEl.textContent = formatCurrency(grandTotal);
+      amountEl.textContent = formatCurrency(grandTotal, invCurrency);
       amountEl.style.color = '#10b981';
     }
     if (upiBlock) upiBlock.style.display = 'none';
@@ -151,11 +172,11 @@ function renderSettlementSidebar(data) {
     if (notifyBtn) notifyBtn.style.display = 'none';
   } else {
     if (amountLabel) amountLabel.textContent = amountPaid > 0 ? 'Remaining Balance' : 'Amount Payable';
-    if (amountEl) amountEl.textContent = formatCurrency(balanceDue);
+    if (amountEl) amountEl.textContent = formatCurrency(balanceDue, invCurrency);
     if (dueDateEl) dueDateEl.textContent = `Due Date: ${formatDate(data.dueDate)}`;
 
-    // Generate Dynamic Scan-to-Pay UPI QR Code
-    setupUpiQr(data, balanceDue);
+    // Generate Dynamic Scan-to-Pay UPI QR Code (always INR-converted)
+    setupUpiQr(data, payableInr);
   }
 }
 

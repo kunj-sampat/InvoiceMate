@@ -161,6 +161,22 @@
                                     <input type="date" id="due-date">
                                 </div>
                             </div>
+                            <div class="form-row">
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label for="inv-currency">Billing Currency</label>
+                                    <select id="inv-currency">
+                                        <option value="INR" selected>INR (&#8377;) — Indian Rupee</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" id="fx-rate-group" style="display: none; margin-bottom: 0;">
+                                    <label for="inv-fx-rate" style="display: flex; justify-content: space-between; align-items: center;">
+                                        <span>FX Rate (1 <span id="fx-from-code">USD</span> = &#8377;)</span>
+                                        <button type="button" id="fx-refresh-btn" style="background:none;border:none;color:#2563eb;font-size:11.5px;font-weight:600;cursor:pointer;padding:0;" title="Fetch live ECB reference rate via Frankfurter">&#8635; Live ECB</button>
+                                    </label>
+                                    <input type="number" id="inv-fx-rate" step="0.0001" min="0.0001" value="1.0000" placeholder="e.g. 92.9800">
+                                    <small id="fx-rate-status" style="display:block;font-size:11px;color:#64748b;margin-top:4px;"></small>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Customer Details Card -->
@@ -212,7 +228,7 @@
                                             <th>Item &amp; Description</th>
                                             <th style="width: 78px; text-align: center; white-space: nowrap;">HSN / SAC</th>
                                             <th style="width: 44px; text-align: center; white-space: nowrap;">Qty</th>
-                                            <th style="width: 80px; text-align: right; white-space: nowrap;">Price (&#8377;)</th>
+                                            <th id="items-price-col-header" style="width: 80px; text-align: right; white-space: nowrap;">Price (&#8377;)</th>
                                             <th style="width: 82px; text-align: right; white-space: nowrap;">Total</th>
                                             <th style="width: 86px; text-align: center; white-space: nowrap;">Actions</th>
                                         </tr>
@@ -298,7 +314,7 @@
                                         <input type="number" id="item-qty" value="1" min="1" step="1">
                                     </div>
                                     <div class="form-group field-price" style="margin-bottom: 0;">
-                                        <label for="item-price">Unit Price (&#8377;) *</label>
+                                        <label for="item-price" id="builder-price-label">Unit Price (&#8377;) *</label>
                                         <input type="number" id="item-price" min="0" step="0.01" placeholder="0.00">
                                     </div>
                                     <div class="builder-actions-row">
@@ -339,7 +355,7 @@
                                     </select>
                                 </div>
                                 <div class="form-group">
-                                    <label for="advance-paid">Advance Received (&#8377;)</label>
+                                    <label for="advance-paid" id="advance-paid-label">Advance Received (&#8377;)</label>
                                     <input type="number" id="advance-paid" value="0" min="0" step="0.01" placeholder="0.00">
                                 </div>
                             </div>
@@ -368,6 +384,10 @@
                                 <div class="total-row grand-total" id="balance-display-row">
                                     <span>Balance Due</span>
                                     <span id="balance-due-display">&#8377;0.00</span>
+                                </div>
+                                <div class="total-row" id="inr-equiv-display-row" style="display: none; font-size: 12.5px; color: #0f766e; background: #f0fdfa; padding: 7px 10px; border-radius: 6px; margin-top: 6px; font-weight: 600;">
+                                    <span id="inr-equiv-label">INR Equivalent (Locked FX)</span>
+                                    <span id="inr-equiv-display">&#8377;0.00</span>
                                 </div>
                             </div>
                         </div>

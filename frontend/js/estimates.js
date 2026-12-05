@@ -78,7 +78,10 @@ async function loadEstimates() {
         <td>${esc(est.customerName || 'N/A')}</td>
         <td>${formatDate(est.invoiceDate)}</td>
         <td>${formatDate(est.dueDate)}</td>
-        <td style="text-align:right;font-weight:600;">${formatCurrency(est.grandTotal)}</td>
+        <td style="text-align:right;font-weight:600;">
+          <div>${formatCurrency(est.grandTotal, est.currency || 'INR')}</div>
+          ${(est.currency && est.currency !== 'INR') ? `<div style="font-size:11px;font-weight:500;color:#64748b;">&approx; ${formatCurrency(est.inrGrandTotal || ((est.grandTotal || 0) * (est.exchangeRate || 1)), 'INR')}</div>` : ''}
+        </td>
         <td style="text-align:center;"><span class="badge ${getEstimateBadgeClass(est.status)}">${esc(est.status || 'DRAFT')}</span></td>
         <td>
           <div class="action-links" style="justify-content:center;">
@@ -124,7 +127,10 @@ function updateSummary(estimates) {
   const total = estimates.length;
   const accepted = estimates.filter(e => ['ACCEPTED', 'CONVERTED'].includes((e.status || '').toUpperCase())).length;
   const pending = estimates.filter(e => !['ACCEPTED', 'DECLINED', 'CONVERTED'].includes((e.status || '').toUpperCase())).length;
-  const totalValue = estimates.reduce((sum, e) => sum + (e.grandTotal || 0), 0);
+  const totalValue = estimates.reduce((sum, e) => {
+    const fx = (e.currency && e.currency !== 'INR' && Number(e.exchangeRate) > 0) ? Number(e.exchangeRate) : 1.0;
+    return sum + (e.inrGrandTotal || ((e.grandTotal || 0) * fx));
+  }, 0);
   updateSummaryFromServer({ totalCount: total, acceptedCount: accepted, pendingCount: pending, totalValue });
 }
 

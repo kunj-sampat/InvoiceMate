@@ -67,6 +67,9 @@ public class ArAgingResponse {
         private String invoiceNumber;
         private String customerName;
         private double outstanding;
+        private String currency = "INR";
+        private double exchangeRate = 1.0;
+        private double foreignOutstanding;
         private String dueDate;
         private int    daysOverdue;
         private String bucket; // "CURRENT", "0-30", "31-60", "61-90", "90+"
@@ -79,6 +82,12 @@ public class ArAgingResponse {
         public void   setCustomerName(String v)  { this.customerName = v; }
         public double getOutstanding()           { return outstanding; }
         public void   setOutstanding(double v)   { this.outstanding = v; }
+        public String getCurrency()              { return currency != null ? currency : "INR"; }
+        public void   setCurrency(String v)      { this.currency = v; }
+        public double getExchangeRate()          { return exchangeRate > 0 ? exchangeRate : 1.0; }
+        public void   setExchangeRate(double v)  { this.exchangeRate = v; }
+        public double getForeignOutstanding()    { return foreignOutstanding; }
+        public void   setForeignOutstanding(double v) { this.foreignOutstanding = v; }
         public String getDueDate()               { return dueDate; }
         public void   setDueDate(String v)       { this.dueDate = v; }
         public int    getDaysOverdue()           { return daysOverdue; }

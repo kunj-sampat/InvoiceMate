@@ -15,6 +15,9 @@ public class GstInvoiceRecordDto {
     private double igstAmount;
     private double totalGst;
     private double grandTotal;
+    private String currency = "INR";
+    private double exchangeRate = 1.0;
+    private double foreignGrandTotal;
     private String status;
 
     public GstInvoiceRecordDto() {}
@@ -43,6 +46,12 @@ public class GstInvoiceRecordDto {
     public void setTotalGst(double totalGst) { this.totalGst = totalGst; }
     public double getGrandTotal() { return grandTotal; }
     public void setGrandTotal(double grandTotal) { this.grandTotal = grandTotal; }
+    public String getCurrency() { return currency != null ? currency : "INR"; }
+    public void setCurrency(String currency) { this.currency = currency; }
+    public double getExchangeRate() { return exchangeRate > 0 ? exchangeRate : 1.0; }
+    public void setExchangeRate(double exchangeRate) { this.exchangeRate = exchangeRate; }
+    public double getForeignGrandTotal() { return foreignGrandTotal; }
+    public void setForeignGrandTotal(double foreignGrandTotal) { this.foreignGrandTotal = foreignGrandTotal; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
 }

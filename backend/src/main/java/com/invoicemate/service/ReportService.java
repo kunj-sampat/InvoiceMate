@@ -47,8 +47,8 @@ public class ReportService {
 
         ReportResponse res = new ReportResponse();
         res.setTotalInvoices(invoices.size());
-        res.setTotalRevenue(invoices.stream().mapToDouble(i -> Math.max(0.0, i.getGrandTotal() - i.getCreditedAmount())).sum());
-        res.setTotalPaid(invoices.stream().mapToDouble(Invoice::getAmountPaid).sum());
+        res.setTotalRevenue(invoices.stream().mapToDouble(i -> i.toInr(Math.max(0.0, i.getGrandTotal() - i.getCreditedAmount()))).sum());
+        res.setTotalPaid(invoices.stream().mapToDouble(i -> i.toInr(i.getAmountPaid())).sum());
         res.setOutstanding(Math.max(0.0, res.getTotalRevenue() - res.getTotalPaid()));
         res.setOverdueCount(invoices.stream().filter(i -> "OVERDUE".equals(i.getStatus())).count());
         
@@ -141,9 +141,9 @@ public class ReportService {
         List<GstInvoiceRecordDto> records = new ArrayList<>();
 
         for (Invoice inv : taxInvoices) {
-            double sub = inv.getSubtotal() - inv.getDiscountAmount();
-            double gst = inv.getGstAmount();
-            double grand = inv.getGrandTotal();
+            double sub = inv.toInr(inv.getSubtotal() - inv.getDiscountAmount());
+            double gst = inv.toInr(inv.getGstAmount());
+            double grand = inv.toInr(inv.getGrandTotal());
             double rate = inv.getGstPercent();
 
             totalTaxable += sub;
@@ -171,6 +171,9 @@ public class ReportService {
             rec.setIgstAmount(0.0);
             rec.setTotalGst(gst);
             rec.setGrandTotal(grand);
+            rec.setCurrency(inv.getCurrency());
+            rec.setExchangeRate(inv.getExchangeRate());
+            rec.setForeignGrandTotal(inv.getGrandTotal());
             rec.setStatus(inv.getStatus());
 
             Customer c = inv.getCustomerId() != null ? customerCache.get(inv.getCustomerId()) : null;
@@ -227,14 +230,18 @@ public class ReportService {
 
         for (Invoice inv : all) {
             if (inv.isEstimate() || inv.isDraft()) continue;
-            double outstanding = Math.max(0.0, inv.getGrandTotal() - inv.getCreditedAmount()) - inv.getAmountPaid();
-            if (outstanding <= 0.01) continue; // fully paid or credited
+            double foreignOutstanding = Math.max(0.0, inv.getGrandTotal() - inv.getCreditedAmount()) - inv.getAmountPaid();
+            if (foreignOutstanding <= 0.01) continue; // fully paid or credited
+            double outstanding = inv.toInr(foreignOutstanding);
 
             com.invoicemate.dto.ArAgingResponse.ArInvoiceEntry entry =
                 new com.invoicemate.dto.ArAgingResponse.ArInvoiceEntry();
             entry.setId(inv.getId());
             entry.setInvoiceNumber(inv.getInvoiceNumber());
             entry.setOutstanding(outstanding);
+            entry.setCurrency(inv.getCurrency());
+            entry.setExchangeRate(inv.getExchangeRate());
+            entry.setForeignOutstanding(foreignOutstanding);
             entry.setDueDate(inv.getDueDate().toString());
 
             Customer c = customerCache.get(inv.getCustomerId());

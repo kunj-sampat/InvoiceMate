@@ -463,10 +463,228 @@ function getUserId() {
   }
 }
 
-function formatCurrency(amount) {
-  if (amount === null || amount === undefined) return '';
-  return '₹' + Number(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const INVOICEMATE_CURRENCIES = {
+  INR: { code: 'INR', symbol: '₹', name: 'Indian Rupee', locale: 'en-IN' },
+  USD: { code: 'USD', symbol: '$', name: 'US Dollar', locale: 'en-US' },
+  EUR: { code: 'EUR', symbol: '€', name: 'Euro', locale: 'en-US' },
+  GBP: { code: 'GBP', symbol: '£', name: 'British Pound', locale: 'en-GB' },
+  SGD: { code: 'SGD', symbol: 'S$', name: 'Singapore Dollar', locale: 'en-US' },
+  AUD: { code: 'AUD', symbol: 'A$', name: 'Australian Dollar', locale: 'en-US' },
+  CAD: { code: 'CAD', symbol: 'C$', name: 'Canadian Dollar', locale: 'en-US' },
+  JPY: { code: 'JPY', symbol: '¥', name: 'Japanese Yen', locale: 'en-US' },
+  CHF: { code: 'CHF', symbol: 'CHF ', name: 'Swiss Franc', locale: 'en-US' }
+};
+
+function normalizeCurrencyCode(code) {
+  const c = String(code || 'INR').trim().toUpperCase();
+  return INVOICEMATE_CURRENCIES[c] ? c : 'INR';
 }
+
+function getCurrencyMeta(code) {
+  return INVOICEMATE_CURRENCIES[normalizeCurrencyCode(code)];
+}
+
+function formatFxRate(rate) {
+  const n = Number(rate || 1);
+  if (!Number.isFinite(n) || n <= 0) return '1.00';
+  const raw = n.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
+  const parts = raw.split('.');
+  if (parts.length === 1) return raw + '.00';
+  if (parts[1].length === 1) return raw + '0';
+  return raw;
+}
+
+async function fetchLiveForexRate(currency, dateStr) {
+  const code = normalizeCurrencyCode(currency);
+  if (code === 'INR') {
+    return {
+      currency: 'INR',
+      targetCurrency: 'INR',
+      rate: 1.0,
+      date: dateStr || new Date().toISOString().split('T')[0],
+      source: 'BASE_INR',
+      live: true
+    };
+  }
+  const params = new URLSearchParams({ from: code });
+  if (dateStr) params.set('date', dateStr);
+  return apiRequest('GET', `/api/forex/rate?${params.toString()}`);
+}
+
+function populateCurrencySelect(selectEl, selectedCode = 'INR') {
+  if (!selectEl) return;
+  const active = normalizeCurrencyCode(selectedCode);
+  selectEl.innerHTML = Object.values(INVOICEMATE_CURRENCIES)
+    .map(c => `<option value="${c.code}"${c.code === active ? ' selected' : ''}>${c.code} (${c.symbol.trim()}) \u2014 ${c.name}</option>`)
+    .join('');
+}
+
+function formatCurrency(amount, currency = 'INR') {
+  if (amount === null || amount === undefined) return '';
+  const meta = getCurrencyMeta(currency);
+  const num = Number(amount);
+  const safeNum = Number.isFinite(num) ? num : 0;
+  const absFormatted = Math.abs(safeNum).toLocaleString(meta.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (safeNum < 0 ? '-' : '') + meta.symbol + absFormatted;
+}
+
+function initCurrencyFxController(cfg) {
+  const state = {
+    currency: 'INR',
+    exchangeRate: 1.0,
+    exchangeRateDate: new Date().toISOString().split('T')[0],
+    exchangeRateSource: 'BASE_INR',
+    manualOverride: false
+  };
+  let requestSeq = 0;
+
+  const currSelect = document.getElementById(cfg.currencySelectId);
+  const rateGroup = document.getElementById(cfg.rateGroupId);
+  const rateInput = document.getElementById(cfg.rateInputId);
+  const fromCodeSpan = document.getElementById(cfg.fromCodeSpanId);
+  const refreshBtn = document.getElementById(cfg.refreshBtnId);
+  const statusEl = document.getElementById(cfg.statusElId);
+  const dateInput = document.getElementById(cfg.dateInputId);
+  const inrRow = document.getElementById(cfg.inrRowId);
+  const inrLabel = document.getElementById(cfg.inrLabelId);
+  const inrDisplay = document.getElementById(cfg.inrDisplayId);
+
+  if (currSelect) populateCurrencySelect(currSelect, state.currency);
+
+  function syncLabels() {
+    const meta = getCurrencyMeta(state.currency);
+    const sym = meta.symbol.trim();
+    if (fromCodeSpan) fromCodeSpan.textContent = meta.code;
+    (cfg.headerLabels || []).forEach(h => {
+      const el = document.getElementById(h.id);
+      if (el) el.innerHTML = h.template.replace('{sym}', sym).replace('{code}', meta.code);
+    });
+    const isForeign = state.currency !== 'INR';
+    if (rateGroup) rateGroup.style.display = isForeign ? '' : 'none';
+    if (inrRow && !isForeign) inrRow.style.display = 'none';
+  }
+
+  function updateStatusText(msg, isError = false) {
+    if (!statusEl) return;
+    statusEl.textContent = msg || '';
+    statusEl.style.color = isError ? '#dc2626' : '#64748b';
+  }
+
+  async function refreshLive(force = false) {
+    if (state.currency === 'INR') {
+      state.exchangeRate = 1.0;
+      state.exchangeRateSource = 'BASE_INR';
+      state.exchangeRateDate = dateInput?.value || new Date().toISOString().split('T')[0];
+      if (rateInput) rateInput.value = '1.0000';
+      updateStatusText('');
+      if (typeof cfg.onChange === 'function') cfg.onChange(state);
+      return;
+    }
+    const seq = ++requestSeq;
+    const reqCurr = state.currency;
+    const dateVal = dateInput?.value || '';
+    if (refreshBtn) refreshBtn.disabled = true;
+    updateStatusText('Fetching ECB reference rate...');
+    try {
+      const quote = await fetchLiveForexRate(reqCurr, dateVal);
+      if (seq !== requestSeq || state.currency !== reqCurr) return;
+      if (quote && Number(quote.rate) > 0) {
+        state.exchangeRate = Number(quote.rate);
+        state.exchangeRateDate = quote.date || dateVal || state.exchangeRateDate;
+        state.exchangeRateSource = quote.source || 'FRANKFURTER_ECB';
+        if (force) state.manualOverride = false;
+        if (rateInput) rateInput.value = Number(quote.rate).toFixed(4);
+        const dtText = quote.date ? formatDate(quote.date) : 'latest';
+        const modeTag = quote.live === false ? 'Cached ECB rate' : 'Live ECB rate';
+        updateStatusText(`${modeTag} (${dtText}) • 1 ${reqCurr} = ₹${formatFxRate(quote.rate)}`);
+      }
+    } catch (err) {
+      if (seq !== requestSeq) return;
+      updateStatusText('Could not reach ECB API — enter FX rate manually.', true);
+    } finally {
+      if (refreshBtn) refreshBtn.disabled = false;
+      if (typeof cfg.onChange === 'function') cfg.onChange(state);
+    }
+  }
+
+  currSelect?.addEventListener('change', () => {
+    state.currency = normalizeCurrencyCode(currSelect.value);
+    state.manualOverride = false;
+    if (state.currency !== 'INR') {
+      state.exchangeRate = 0;
+      state.exchangeRateSource = '';
+    }
+    syncLabels();
+    refreshLive(true);
+  });
+
+  rateInput?.addEventListener('input', () => {
+    const val = parseFloat(rateInput.value);
+    if (Number.isFinite(val) && val > 0) {
+      state.exchangeRate = val;
+      state.exchangeRateSource = 'MANUAL';
+      state.manualOverride = true;
+      updateStatusText(`Custom locked rate: 1 ${state.currency} = ₹${formatFxRate(val)}`);
+      if (typeof cfg.onChange === 'function') cfg.onChange(state);
+    }
+  });
+
+  refreshBtn?.addEventListener('click', () => {
+    state.manualOverride = false;
+    refreshLive(true);
+  });
+
+  dateInput?.addEventListener('change', () => {
+    if (state.currency !== 'INR' && !state.manualOverride) {
+      refreshLive(false);
+    }
+  });
+
+  syncLabels();
+
+  return {
+    getState: () => ({ ...state }),
+    getCurrency: () => state.currency,
+    getRate: () => state.exchangeRate,
+    setState(doc = {}) {
+      state.currency = normalizeCurrencyCode(doc.currency || 'INR');
+      state.exchangeRate = Number(doc.exchangeRate) > 0 ? Number(doc.exchangeRate) : 1.0;
+      state.exchangeRateDate = doc.exchangeRateDate ? String(doc.exchangeRateDate).substring(0, 10) : (dateInput?.value || '');
+      state.exchangeRateSource = doc.exchangeRateSource || (state.currency === 'INR' ? 'BASE_INR' : 'LOCKED');
+      state.manualOverride = state.exchangeRateSource === 'MANUAL';
+      if (currSelect) populateCurrencySelect(currSelect, state.currency);
+      if (rateInput) rateInput.value = Number(state.exchangeRate).toFixed(4);
+      syncLabels();
+      if (state.currency !== 'INR') {
+        const dt = state.exchangeRateDate ? ` (${formatDate(state.exchangeRateDate)})` : '';
+        updateStatusText(`Locked rate${dt} • 1 ${state.currency} = ₹${formatFxRate(state.exchangeRate)}`);
+      } else {
+        updateStatusText('');
+      }
+      if (typeof cfg.onChange === 'function') cfg.onChange(state);
+    },
+    updateInrDisplay(nativePayableAmount) {
+      if (!inrRow || !inrDisplay) return;
+      if (state.currency === 'INR') {
+        inrRow.style.display = 'none';
+        return;
+      }
+      inrRow.style.display = 'flex';
+      if (inrLabel) inrLabel.textContent = `INR Equivalent (1 ${state.currency} = ₹${formatFxRate(state.exchangeRate)})`;
+      const inrVal = Math.round(Math.max(0, Number(nativePayableAmount || 0)) * state.exchangeRate * 100) / 100;
+      inrDisplay.textContent = formatCurrency(inrVal, 'INR');
+    }
+  };
+}
+
+window.INVOICEMATE_CURRENCIES = INVOICEMATE_CURRENCIES;
+window.normalizeCurrencyCode = normalizeCurrencyCode;
+window.getCurrencyMeta = getCurrencyMeta;
+window.formatFxRate = formatFxRate;
+window.fetchLiveForexRate = fetchLiveForexRate;
+window.populateCurrencySelect = populateCurrencySelect;
+window.formatCurrency = formatCurrency;
+window.initCurrencyFxController = initCurrencyFxController;
 
 function formatDate(dateStr) {
   if (!dateStr) return '';
@@ -615,19 +833,40 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
     ? doc.items
     : [{ name: 'Sample Service / Product', hsnSacCode: '9983', quantity: 1, price: 0, total: 0 }];
 
+  const docCurrency = normalizeCurrencyCode(doc.currency);
+  const fxRate = Number(doc.exchangeRate) > 0 ? Number(doc.exchangeRate) : 1.0;
+  const isForeignCurrency = docCurrency !== 'INR';
+  const currMeta = getCurrencyMeta(docCurrency);
+  const fxDateText = doc.exchangeRateDate ? formatDate(doc.exchangeRateDate) : '';
+
   const subtotal = Number(doc.subtotal || 0);
   const discountAmount = Number(doc.discountAmount || 0);
   const gstAmount = Number(doc.gstAmount || 0);
   const grandTotal = Number(doc.grandTotal || 0);
   const amountPaid = isEstimateDoc ? 0 : Number(doc.amountPaid !== undefined ? doc.amountPaid : (doc.advancePaid || 0));
   const balanceDue = Math.max(0, grandTotal - amountPaid);
+  const finalNativeAmount = amountPaid > 0 ? balanceDue : grandTotal;
+  const inrFinalEquiv = Math.round(finalNativeAmount * fxRate * 100) / 100;
 
-  const subtotalText = esc(doc.subtotalText || formatCurrency(subtotal));
-  const discountText = esc(doc.discountText || formatCurrency(discountAmount));
-  const gstText = esc(doc.gstText || formatCurrency(gstAmount));
-  const grandText = esc(doc.grandText || formatCurrency(grandTotal));
-  const advanceText = esc(formatCurrency(amountPaid));
-  const balanceText = esc(formatCurrency(balanceDue));
+  const fxSummaryHtml = isForeignCurrency ? `
+    <div class="inv-fx-summary" style="margin-top:8px;padding:7px 10px;border-radius:6px;background:rgba(37,99,235,0.06);border:1px solid rgba(37,99,235,0.18);font-size:11.5px;color:#334155;">
+      <div style="display:flex;justify-content:space-between;gap:8px;">
+        <span>Locked FX (ECB):</span>
+        <strong>1 ${esc(docCurrency)} = &#8377;${esc(formatFxRate(fxRate))}</strong>
+      </div>
+      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:3px;color:#1e3a8a;font-weight:700;">
+        <span>INR Equivalent${fxDateText ? ` (${esc(fxDateText)})` : ''}:</span>
+        <span>${esc(formatCurrency(inrFinalEquiv, 'INR'))}</span>
+      </div>
+    </div>
+  ` : '';
+
+  const subtotalText = esc(doc.subtotalText || formatCurrency(subtotal, docCurrency));
+  const discountText = esc(doc.discountText || formatCurrency(discountAmount, docCurrency));
+  const gstText = esc(doc.gstText || formatCurrency(gstAmount, docCurrency));
+  const grandText = esc(doc.grandText || formatCurrency(grandTotal, docCurrency));
+  const advanceText = esc(formatCurrency(amountPaid, docCurrency));
+  const balanceText = esc(formatCurrency(balanceDue, docCurrency));
   const logoUrl = _sanitizeLogoUrl(doc.logoUrl !== undefined ? doc.logoUrl : (localStorage.getItem('userLogo') || ''));
   const signatureUrl = _sanitizeLogoUrl(doc.signatureUrl !== undefined ? doc.signatureUrl : (localStorage.getItem('userSignature') || ''));
   const watermarkHtml = '';
@@ -640,15 +879,20 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
     </div>
   `;
 
-  // Dynamic UPI QR Code Scan-to-Pay (only for Invoices — never shown on Estimates)
+  // Dynamic UPI QR Code Scan-to-Pay (only for Invoices — never shown on Estimates; INR-converted when foreign)
   let upiWidgetHtml = '';
   const upiId = isEstimateDoc ? '' : (doc.upiId || localStorage.getItem('userUpiId') || '');
   if (!isEstimateDoc && upiId && typeof InvoiceMateUPI !== 'undefined') {
-    const payableAmount = amountPaid > 0 ? balanceDue : grandTotal;
+    const payableNative = amountPaid > 0 ? balanceDue : grandTotal;
+    const payableInr = isForeignCurrency ? Math.round(payableNative * fxRate * 100) / 100 : payableNative;
+    const foreignNote = isForeignCurrency
+      ? `${formatCurrency(payableNative, docCurrency)} (${docCurrency} @ ₹${formatFxRate(fxRate)})`
+      : '';
     upiWidgetHtml = InvoiceMateUPI.renderWidgetHTML({
       upiId: upiId,
       payeeName: rawBizName,
-      amount: payableAmount,
+      amount: payableInr,
+      foreignNote: foreignNote,
       invoiceNumber: doc.docNumber || 'INV-0001'
     });
   }
@@ -666,9 +910,9 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
             ${it.description ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">${esc(it.description)}</div>` : ''}
           </td>
           <td class="col-hsn">${hsn}</td>
-          <td class="col-rate">${formatCurrency(it.price || 0)}</td>
+          <td class="col-rate">${formatCurrency(it.price || 0, docCurrency)}</td>
           <td class="col-qty">${Number(it.quantity || 1)}</td>
-          <td class="col-total">${formatCurrency(lineTotal || 0)}</td>
+          <td class="col-total">${formatCurrency(lineTotal || 0, docCurrency)}</td>
         </tr>
       `;
     }).join('');
@@ -759,6 +1003,7 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
                 </div>
               `}
             </div>
+            ${fxSummaryHtml}
             ${signatureBoxHtml}
           </div>
         </div>
@@ -786,9 +1031,9 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
             ${it.description ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">${esc(it.description)}</div>` : ''}
           </td>
           <td class="col-hsn">${hsn}</td>
-          <td class="col-rate">${formatCurrency(it.price || 0)}</td>
+          <td class="col-rate">${formatCurrency(it.price || 0, docCurrency)}</td>
           <td class="col-qty">${Number(it.quantity || 1)}</td>
-          <td class="col-total">${formatCurrency(lineTotal || 0)}</td>
+          <td class="col-total">${formatCurrency(lineTotal || 0, docCurrency)}</td>
         </tr>
       `;
     }).join('');
@@ -823,7 +1068,7 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
         <div class="mod-meta-cell" style="text-align:right;">
           <h4>Invoice Summary:</h4>
           <p>Payment Terms: Standard</p>
-          <p>Currency: INR (&#8377;)</p>
+          <p>Currency: ${esc(docCurrency)} (${esc(currMeta.symbol.trim())})${isForeignCurrency ? ` &bull; 1 ${esc(docCurrency)} = &#8377;${esc(formatFxRate(fxRate))}` : ''}</p>
           <p>Total Balance: <strong style="color:#2563eb;font-size:15px;">${amountPaid > 0 ? balanceText : grandText}</strong></p>
         </div>
       </div>
@@ -872,6 +1117,7 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
               </div>
             `}
           </div>
+          ${fxSummaryHtml}
           ${signatureBoxHtml}
         </div>
       </div>
@@ -894,9 +1140,9 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
           <td class="col-num">${String(idx + 1).padStart(2, '0')}</td>
           <td class="col-desc"><strong>${esc(it.name || 'Item')}</strong></td>
           <td class="col-hsn">${hsn}</td>
-          <td class="col-rate">${formatCurrency(it.price || 0)}</td>
+          <td class="col-rate">${formatCurrency(it.price || 0, docCurrency)}</td>
           <td class="col-qty">${Number(it.quantity || 1)}</td>
-          <td class="col-total">${formatCurrency(lineTotal || 0)}</td>
+          <td class="col-total">${formatCurrency(lineTotal || 0, docCurrency)}</td>
         </tr>
       `;
     }).join('');
@@ -979,6 +1225,7 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
               </div>
             `}
           </div>
+          ${fxSummaryHtml}
           ${signatureBoxHtml}
         </div>
       </div>
@@ -996,9 +1243,9 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
         <td class="col-num">${idx + 1}</td>
         <td class="col-desc"><strong>${esc(it.name || 'Item')}</strong></td>
         <td class="col-hsn">${hsn}</td>
-        <td class="col-rate">${formatCurrency(it.price || 0)}</td>
+        <td class="col-rate">${formatCurrency(it.price || 0, docCurrency)}</td>
         <td class="col-qty">${Number(it.quantity || 1)}</td>
-        <td class="col-total">${formatCurrency(lineTotal || 0)}</td>
+        <td class="col-total">${formatCurrency(lineTotal || 0, docCurrency)}</td>
       </tr>
     `;
   }).join('');
@@ -1075,6 +1322,7 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
             </div>
           `}
         </div>
+        ${fxSummaryHtml}
         ${signatureBoxHtml}
       </div>
     </div>
@@ -1112,7 +1360,14 @@ function buildShareMessage(doc, type = 'invoice') {
   const num = doc.invoiceNumber || doc.reference || 'INV';
   const date = formatDate(doc.invoiceDate || doc.date || new Date().toISOString().split('T')[0]);
   const dueDate = formatDate(doc.dueDate || doc.validUntil || '');
-  const amount = formatCurrency(doc.grandTotal !== undefined ? doc.grandTotal : (doc.balanceDue !== undefined ? doc.balanceDue : (doc.total || 0)));
+  const docCurrency = normalizeCurrencyCode(doc.currency);
+  const fxRate = Number(doc.exchangeRate) > 0 ? Number(doc.exchangeRate) : 1.0;
+  const isForeign = docCurrency !== 'INR';
+  const rawAmt = Number(doc.grandTotal !== undefined ? doc.grandTotal : (doc.balanceDue !== undefined ? doc.balanceDue : (doc.total || 0)));
+  const amount = formatCurrency(rawAmt, docCurrency);
+  const inrLine = isForeign
+    ? `- *INR Equivalent (1 ${docCurrency} = ₹${formatFxRate(fxRate)}):* ${formatCurrency(rawAmt * fxRate, 'INR')}\n`
+    : '';
 
   const publicLink = doc.shareToken ? `${window.location.origin}/pay.html?token=${encodeURIComponent(doc.shareToken)}` : '';
 
@@ -1123,7 +1378,8 @@ function buildShareMessage(doc, type = 'invoice') {
       `- *Invoice Number:* #${num}\n` +
       (date ? `- *Invoice Date:* ${date}\n` : '') +
       (dueDate ? `- *Due Date:* ${dueDate}\n` : '') +
-      `- *Outstanding Balance:* ${amount}\n\n` +
+      `- *Outstanding Balance:* ${amount}\n` +
+      inrLine + `\n` +
       (publicLink ? `View or Pay Invoice Online:\n${publicLink}\n\n` : '') +
       `Kindly arrange for payment at your earliest convenience. If this payment has already been settled, please disregard this notice.\n\n` +
       `Thank you for your prompt attention.\n\n` +
@@ -1135,7 +1391,8 @@ function buildShareMessage(doc, type = 'invoice') {
       `- *Estimate Number:* #${num}\n` +
       `- *Date:* ${date}\n` +
       (dueDate ? `- *Valid Until:* ${dueDate}\n` : '') +
-      `- *Estimated Amount:* ${amount}\n\n` +
+      `- *Estimated Amount:* ${amount}\n` +
+      inrLine + `\n` +
       (publicLink ? `Review Proposal Online:\n${publicLink}\n\n` : '') +
       `Please review the proposal and let us know if you approve to proceed or have any questions.\n\n` +
       `Sincerely,\n*${bizName}*`;
@@ -1149,7 +1406,7 @@ function buildShareMessage(doc, type = 'invoice') {
       periodText +
       `- *Total Invoiced:* ${formatCurrency(doc.totalInvoiced || 0)}\n` +
       `- *Total Paid:* ${formatCurrency(doc.totalPaid || 0)}\n` +
-      `- *Current Balance Due:* ${amount}\n\n` +
+      `- *Current Balance Due:* ${formatCurrency(rawAmt, 'INR')}\n\n` +
       `If you have any questions or require a detailed statement of accounts, please feel free to reach out.\n\n` +
       `Thank you for your business.\n\n` +
       `Sincerely,\n*${bizName}*`;
@@ -1161,7 +1418,8 @@ function buildShareMessage(doc, type = 'invoice') {
       `- *Invoice Number:* #${num}\n` +
       `- *Invoice Date:* ${date}\n` +
       (dueDate ? `- *Due Date:* ${dueDate}\n` : '') +
-      `- *Total Amount Due:* ${amount}\n\n` +
+      `- *Total Amount Due:* ${amount}\n` +
+      inrLine + `\n` +
       (publicLink ? `View or Pay Invoice Online:\n${publicLink}\n\n` : '') +
       `Please let us know once payment has been initiated. If you have any questions or require an additional copy, please feel free to contact us.\n\n` +
       `Sincerely,\n*${bizName}*`;

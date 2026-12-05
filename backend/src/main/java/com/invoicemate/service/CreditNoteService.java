@@ -61,7 +61,7 @@ public class CreditNoteService {
                 .filter(c -> c.getUserId() == null || c.getUserId().equals(userId))
                 .map(Customer::getName).orElse("Client");
         return creditNoteRepository.findByInvoiceIdOrderByCreatedAtDesc(invoiceId).stream()
-                .map(cn -> CreditNoteResponse.from(cn, inv.getInvoiceNumber(), custName))
+                .map(cn -> CreditNoteResponse.from(cn, inv.getInvoiceNumber(), custName, inv.getCurrency(), inv.getExchangeRate()))
                 .collect(Collectors.toList());
     }
 
@@ -75,16 +75,19 @@ public class CreditNoteService {
         Page<CreditNote> paged = creditNoteRepository.searchCreditNotes(
                 userId, q, fromDate, toDate, PageRequest.of(safePage, safeSize));
 
-        Map<Long, String> invNums = invoiceRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
-                .collect(Collectors.toMap(Invoice::getId, Invoice::getInvoiceNumber, (a, b) -> a));
+        Map<Long, Invoice> invMap = invoiceRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
+                .collect(Collectors.toMap(Invoice::getId, i -> i, (a, b) -> a));
         Map<Long, String> custNames = customerRepository.findByUserId(userId).stream()
                 .collect(Collectors.toMap(Customer::getId, Customer::getName, (a, b) -> a));
 
         List<CreditNoteResponse> mapped = paged.getContent().stream()
-                .map(cn -> CreditNoteResponse.from(
-                        cn,
-                        invNums.getOrDefault(cn.getInvoiceId(), "#" + cn.getInvoiceId()),
-                        custNames.getOrDefault(cn.getCustomerId(), "Client")))
+                .map(cn -> {
+                    Invoice inv = invMap.get(cn.getInvoiceId());
+                    String invNum = inv != null ? inv.getInvoiceNumber() : ("#" + cn.getInvoiceId());
+                    String curr = inv != null ? inv.getCurrency() : "INR";
+                    double rate = inv != null ? inv.getExchangeRate() : 1.0;
+                    return CreditNoteResponse.from(cn, invNum, custNames.getOrDefault(cn.getCustomerId(), "Client"), curr, rate);
+                })
                 .collect(Collectors.toList());
 
         return PagedResponse.of(paged, mapped);

@@ -12,6 +12,8 @@ public class PaymentResponse {
     private LocalDate paymentDate;
     private String paymentMethod;
     private String notes;
+    private String currency = "INR";
+    private double exchangeRate = 1.0;
     private LocalDateTime createdAt;
 
     public PaymentResponse() {}
@@ -32,6 +34,10 @@ public class PaymentResponse {
     public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
+    public String getCurrency() { return currency != null ? currency : "INR"; }
+    public void setCurrency(String currency) { this.currency = currency; }
+    public double getExchangeRate() { return exchangeRate > 0 ? exchangeRate : 1.0; }
+    public void setExchangeRate(double exchangeRate) { this.exchangeRate = exchangeRate; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

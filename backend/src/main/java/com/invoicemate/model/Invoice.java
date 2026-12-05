@@ -59,6 +59,21 @@ public class Invoice {
 
     @Column(name = "share_token", unique = true)
     private String shareToken;
+
+    @Column(length = 8)
+    private String currency = "INR";
+
+    @Column(name = "exchange_rate")
+    private Double exchangeRate = 1.0;
+
+    @Column(name = "exchange_rate_date")
+    private LocalDate exchangeRateDate;
+
+    @Column(name = "exchange_rate_source", length = 60)
+    private String exchangeRateSource;
+
+    @Column(name = "inr_grand_total")
+    private Double inrGrandTotal;
     
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -75,11 +90,21 @@ public class Invoice {
         if (shareToken == null || shareToken.trim().isEmpty()) {
             shareToken = java.util.UUID.randomUUID().toString().replace("-", "");
         }
+        normalizeFxFields();
     }
 
     @PreUpdate
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
+        normalizeFxFields();
+    }
+
+    private void normalizeFxFields() {
+        String c = getCurrency();
+        this.currency = c;
+        double rate = getExchangeRate();
+        this.exchangeRate = rate;
+        this.inrGrandTotal = toInr(this.grandTotal);
     }
 
     // Getters and setters
@@ -134,6 +159,35 @@ public class Invoice {
 
     public String getShareToken() { return shareToken; }
     public void setShareToken(String shareToken) { this.shareToken = shareToken; }
+
+    public String getCurrency() {
+        return (currency == null || currency.isBlank()) ? "INR" : currency.trim().toUpperCase(java.util.Locale.ROOT);
+    }
+    public void setCurrency(String currency) {
+        this.currency = (currency == null || currency.isBlank()) ? "INR" : currency.trim().toUpperCase(java.util.Locale.ROOT);
+    }
+
+    public double getExchangeRate() {
+        if ("INR".equals(getCurrency())) return 1.0;
+        return (exchangeRate != null && exchangeRate > 0 && !Double.isNaN(exchangeRate) && !Double.isInfinite(exchangeRate))
+                ? exchangeRate : 1.0;
+    }
+    public void setExchangeRate(Double exchangeRate) { this.exchangeRate = exchangeRate; }
+
+    public LocalDate getExchangeRateDate() { return exchangeRateDate; }
+    public void setExchangeRateDate(LocalDate exchangeRateDate) { this.exchangeRateDate = exchangeRateDate; }
+
+    public String getExchangeRateSource() { return exchangeRateSource; }
+    public void setExchangeRateSource(String exchangeRateSource) { this.exchangeRateSource = exchangeRateSource; }
+
+    public double getInrGrandTotal() {
+        return inrGrandTotal != null ? inrGrandTotal : toInr(this.grandTotal);
+    }
+    public void setInrGrandTotal(Double inrGrandTotal) { this.inrGrandTotal = inrGrandTotal; }
+
+    public double toInr(double amount) {
+        return Math.round(amount * getExchangeRate() * 100.0) / 100.0;
+    }
 
     @com.fasterxml.jackson.annotation.JsonIgnore
     @OneToMany(fetch = FetchType.LAZY)

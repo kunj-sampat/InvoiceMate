@@ -53,7 +53,7 @@ public class ExportService {
         customerRepository.findByUserId(userId).forEach(c -> customerMap.put(c.getId(), c.getName()));
 
         StringBuilder sb = new StringBuilder();
-        sb.append("Invoice Number,Date,Due Date,Customer Name,Type,Status,Subtotal,Discount %,Discount Amount,GST %,GST Amount,Grand Total,Amount Paid,Balance Due,Notes\n");
+        sb.append("Invoice Number,Date,Due Date,Customer Name,Type,Currency,Exchange Rate,Status,Subtotal,Discount %,Discount Amount,GST %,GST Amount,Grand Total,INR Equivalent,Amount Paid,Balance Due,Notes\n");
 
         for (Invoice inv : invoices) {
             String custName = customerMap.getOrDefault(inv.getCustomerId(), "Unknown");
@@ -63,6 +63,8 @@ public class ExportService {
               .append(inv.getDueDate() != null ? inv.getDueDate().toString() : "").append(",")
               .append(escapeCsv(custName)).append(",")
               .append(inv.isEstimate() ? "ESTIMATE" : "INVOICE").append(",")
+              .append(escapeCsv(inv.getCurrency())).append(",")
+              .append(String.format(Locale.US, "%.4f", inv.getExchangeRate())).append(",")
               .append(escapeCsv(inv.getStatus())).append(",")
               .append(String.format(Locale.US, "%.2f", inv.getSubtotal())).append(",")
               .append(String.format(Locale.US, "%.2f", inv.getDiscountPercent())).append(",")
@@ -70,6 +72,7 @@ public class ExportService {
               .append(String.format(Locale.US, "%.2f", inv.getGstPercent())).append(",")
               .append(String.format(Locale.US, "%.2f", inv.getGstAmount())).append(",")
               .append(String.format(Locale.US, "%.2f", inv.getGrandTotal())).append(",")
+              .append(String.format(Locale.US, "%.2f", inv.getInrGrandTotal())).append(",")
               .append(String.format(Locale.US, "%.2f", inv.getAmountPaid())).append(",")
               .append(String.format(Locale.US, "%.2f", balance)).append(",")
               .append(escapeCsv(inv.getNotes() != null ? inv.getNotes() : "")).append("\n");

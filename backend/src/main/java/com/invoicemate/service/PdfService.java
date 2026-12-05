@@ -5,15 +5,13 @@ import com.google.zxing.EncodeHintType;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
+import com.invoicemate.config.CurrencyUtil;
 import com.invoicemate.dto.InvoiceResponse;
 import com.invoicemate.model.InvoiceItem;
 import com.invoicemate.model.User;
-import com.lowagie.text.*;
-import com.lowagie.text.pdf.*;
 import com.lowagie.text.Document;
 import com.lowagie.text.Element;
 import com.lowagie.text.Font;
-import com.lowagie.text.FontFactory;
 import com.lowagie.text.Image;
 import com.lowagie.text.PageSize;
 import com.lowagie.text.Paragraph;
@@ -36,7 +34,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
@@ -47,13 +44,15 @@ import java.util.Map;
 
 /**
  * Generates template-faithful A4 PDF documents matching InvoiceMate's 4 HTML templates
- * ('business', 'modern', 'minimal', 'classic'), complete with Unicode ₹ currency,
- * embedded company logo, authorized signature box, and offline NPCI UPI QR code on invoices.
+ * ('business', 'modern', 'minimal', 'classic'), complete with multi-currency symbols,
+ * locked ECB FX conversion summaries, embedded company logo, authorized signature box,
+ * and offline NPCI UPI QR code on invoices (auto-converted to INR when billed abroad).
  */
 @Service
 public class PdfService {
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy");
+    private static final DateTimeFormatter SHORT_DATE_FMT = DateTimeFormatter.ofPattern("dd MMM");
 
     @Value("${app.upload-dir:uploads}")
     private String uploadDir = "uploads";
@@ -267,6 +266,10 @@ public class PdfService {
             return null;
         }
 
+        boolean supportsChar(char ch) {
+            return regularBase != null && regularBase.charExists(ch);
+        }
+
         Font regular(float size, Color color) { return new Font(regularBase, size, Font.NORMAL, color); }
         Font bold(float size, Color color) { return new Font(boldBase, size, Font.NORMAL, color); }
         Font italic(float size, Color color) { return new Font(italicBase, size, Font.NORMAL, color); }
@@ -301,9 +304,9 @@ public class PdfService {
         TemplateKind kind = TemplateKind.from(invoice != null ? invoice.getTemplate() : "modern");
         ThemePalette theme = ThemePalette.of(kind);
         FontBundle fonts = FontBundle.load(kind == TemplateKind.CLASSIC);
-        NumberFormat indianNumFmt = NumberFormat.getNumberInstance(Locale.forLanguageTag("en-IN"));
-        indianNumFmt.setMinimumFractionDigits(2);
-        indianNumFmt.setMaximumFractionDigits(2);
+
+        String currencyCode = CurrencyUtil.normalizeOrDefault(invoice != null ? invoice.getCurrency() : null);
+        double fxRate = (invoice != null && invoice.getExchangeRate() > 0) ? invoice.getExchangeRate() : 1.0;
 
         String bizName = resolveBusinessName(invoice, user);
         String bizEmail = resolveBusinessEmail(invoice, user);
@@ -332,8 +335,6 @@ public class PdfService {
         );
 
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Document document = new Document(PageSize.A4, 36, 36, 40, 40);
-            PdfWriter.getInstance(document, out);
             float sideMargin = kind == TemplateKind.BUSINESS ? 26f : 30f;
             float topBottomMargin = kind == TemplateKind.CLASSIC ? 28f : 24f;
             Document document = new Document(PageSize.A4, sideMargin, sideMargin, topBottomMargin, topBottomMargin);
@@ -341,45 +342,25 @@ public class PdfService {
             writer.setPageEvent(new PageThemeDecorator(theme));
             document.open();
 
-            Font titleFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 22, new Color(15, 23, 42));
-            Font subTitleFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12, new Color(5, 150, 105));
-            Font boldFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, new Color(15, 23, 42));
-            Font headerFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, Color.WHITE);
-            Font normalFont = FontFactory.getFont(FontFactory.HELVETICA, 10, new Color(51, 65, 85));
-            Font smallFont = FontFactory.getFont(FontFactory.HELVETICA, 9, new Color(100, 116, 139));
             // 1. Header Section (unique per template)
             addHeaderSection(document, theme, fonts, bizName, bizAddress, bizPhone, bizEmail,
                     docTitle, docNum, docDateText, dueLabel, dueDateText, logoImg);
 
-            NumberFormat currencyFmt = NumberFormat.getCurrencyInstance(new Locale("en", "IN"));
             addVerticalSpacer(document, kind == TemplateKind.MINIMAL ? 12f : 14f);
 
-            // 1. Top Header Banner
-            PdfPTable headerTable = new PdfPTable(2);
-            headerTable.setWidthPercentage(100);
-            headerTable.setWidths(new float[]{3, 2});
             // 2. Meta / Party Cards Section
-            addMetaSection(document, writer, invoice, theme, fonts, indianNumFmt, bizName, bizAddress, bizPhone, bizEmail,
-                    docTitle, docNum, docDateText, dueLabel, dueDateText, isEstimate);
+            addMetaSection(document, invoice, theme, fonts, currencyCode, fxRate,
+                    bizName, bizAddress, bizPhone, bizEmail, docTitle, docNum, docDateText, dueLabel, dueDateText, isEstimate);
 
-            // Company info (Left)
-            PdfPCell leftCell = new PdfPCell();
-            leftCell.setBorder(Rectangle.NO_BORDER);
-            String bizName = user.getBusinessName() != null && !user.getBusinessName().isBlank()
-                    ? user.getBusinessName() : (user.getFullName() != null ? user.getFullName() : "InvoiceMate");
-            leftCell.addElement(new Paragraph(bizName, titleFont));
-            if (user.getEmail() != null) leftCell.addElement(new Paragraph("Email: " + user.getEmail(), smallFont));
-            if (user.getBusinessPhone() != null && !user.getBusinessPhone().isBlank()) {
-                leftCell.addElement(new Paragraph("Phone: " + user.getBusinessPhone(), smallFont));
             addVerticalSpacer(document, 14f);
 
             // 3. Line Items Table (6 columns matching HTML templates)
-            addItemsTable(document, invoice, theme, fonts, indianNumFmt);
+            addItemsTable(document, invoice, theme, fonts, currencyCode);
 
             addVerticalSpacer(document, 14f);
 
             // 4. Bottom Split: Left = Notes + UPI QR Card (invoices only), Right = Totals Table + Signature Box
-            addBottomSummarySection(document, writer, invoice, user, theme, fonts, indianNumFmt,
+            addBottomSummarySection(document, writer, invoice, user, theme, fonts, currencyCode, fxRate,
                     bizName, docNum, isEstimate, signatureImg);
 
             // 5. Footer Section
@@ -462,19 +443,8 @@ public class PdfService {
                 initBox.addCell(iCell);
                 badgeCell.addElement(initBox);
             }
-            if (user.getBusinessAddress() != null && !user.getBusinessAddress().isBlank()) {
-                leftCell.addElement(new Paragraph("Address: " + user.getBusinessAddress(), smallFont));
-            }
-            headerTable.addCell(leftCell);
             brandRow.addCell(badgeCell);
 
-            // Invoice details (Right)
-            PdfPCell rightCell = new PdfPCell();
-            rightCell.setBorder(Rectangle.NO_BORDER);
-            rightCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
-            Paragraph invTitle = new Paragraph(invoice.isEstimate() ? "TAX ESTIMATE" : "TAX INVOICE", subTitleFont);
-            invTitle.setAlignment(Element.ALIGN_RIGHT);
-            rightCell.addElement(invTitle);
             PdfPCell titleCell = new PdfPCell();
             titleCell.setBackgroundColor(theme.tableHeaderBg);
             titleCell.setBorder(Rectangle.NO_BORDER);
@@ -488,9 +458,6 @@ public class PdfService {
             left.addElement(brandRow);
             header.addCell(left);
 
-            Paragraph invNum = new Paragraph("#" + invoice.getInvoiceNumber(), boldFont);
-            invNum.setAlignment(Element.ALIGN_RIGHT);
-            rightCell.addElement(invNum);
             PdfPCell right = new PdfPCell();
             right.setBackgroundColor(theme.tableHeaderBg);
             right.setBorder(Rectangle.NO_BORDER);
@@ -498,47 +465,27 @@ public class PdfService {
             right.setHorizontalAlignment(Element.ALIGN_RIGHT);
             right.setVerticalAlignment(Element.ALIGN_MIDDLE);
 
-            Paragraph invDate = new Paragraph("Date: " + invoice.getInvoiceDate(), smallFont);
-            invDate.setAlignment(Element.ALIGN_RIGHT);
-            rightCell.addElement(invDate);
             Paragraph pTitle = new Paragraph(docTitle, fonts.bold(19f, theme.accent));
             pTitle.setAlignment(Element.ALIGN_RIGHT);
             pTitle.setSpacingAfter(4f);
             right.addElement(pTitle);
 
-            Paragraph dueDate = new Paragraph((invoice.isEstimate() ? "Valid Until: " : "Due Date: ") + invoice.getDueDate(), smallFont);
-            dueDate.setAlignment(Element.ALIGN_RIGHT);
-            rightCell.addElement(dueDate);
             addRightMetaLine(right, docTitle + " No: ", "#" + docNum, fonts, new Color(203, 213, 225), Color.WHITE, 8.5f);
             addRightMetaLine(right, "Date: ", docDateText, fonts, new Color(203, 213, 225), Color.WHITE, 8.5f);
             addRightMetaLine(right, dueLabel + ": ", dueDateText, fonts, new Color(203, 213, 225), Color.WHITE, 8.5f);
             header.addCell(right);
 
-            headerTable.addCell(rightCell);
-            document.add(headerTable);
             wrapCell.addElement(header);
             headerWrap.addCell(wrapCell);
             document.add(headerWrap);
             return;
         }
 
-            document.add(new Paragraph(" "));
         if (theme.kind == TemplateKind.MINIMAL) {
             PdfPTable header = new PdfPTable(2);
             header.setWidthPercentage(100);
             header.setWidths(new float[]{48f, 52f});
 
-            // 2. Bill To Box
-            PdfPTable billToTable = new PdfPTable(1);
-            billToTable.setWidthPercentage(100);
-            PdfPCell billToCell = new PdfPCell();
-            billToCell.setBackgroundColor(new Color(248, 250, 252));
-            billToCell.setBorderColor(new Color(226, 232, 240));
-            billToCell.setPadding(10);
-            billToCell.addElement(new Paragraph("BILL TO:", boldFont));
-            billToCell.addElement(new Paragraph(invoice.getCustomerName() != null ? invoice.getCustomerName() : "Valued Client", boldFont));
-            if (invoice.getCustomerEmail() != null && !invoice.getCustomerEmail().isBlank()) {
-                billToCell.addElement(new Paragraph(invoice.getCustomerEmail(), smallFont));
             PdfPCell left = createDividerCell(theme.accent, 2f);
             left.setVerticalAlignment(Element.ALIGN_BOTTOM);
             left.setPaddingBottom(14f);
@@ -553,8 +500,6 @@ public class PdfService {
                 logoImg.setSpacingAfter(4f);
                 right.addElement(logoImg);
             }
-            if (invoice.getCustomerPhone() != null && !invoice.getCustomerPhone().isBlank()) {
-                billToCell.addElement(new Paragraph(invoice.getCustomerPhone(), smallFont));
             Paragraph rBiz = new Paragraph(bizName, fonts.bold(13f, theme.accent));
             rBiz.setAlignment(Element.ALIGN_RIGHT);
             rBiz.setSpacingAfter(2f);
@@ -564,40 +509,22 @@ public class PdfService {
                 rMail.setAlignment(Element.ALIGN_RIGHT);
                 right.addElement(rMail);
             }
-            if (invoice.getCustomerAddress() != null && !invoice.getCustomerAddress().isBlank()) {
-                billToCell.addElement(new Paragraph(invoice.getCustomerAddress(), smallFont));
             if (!bizPhone.isBlank()) {
                 Paragraph rPhone = new Paragraph(bizPhone, fonts.regular(8.5f, theme.mutedText));
                 rPhone.setAlignment(Element.ALIGN_RIGHT);
                 right.addElement(rPhone);
             }
-            billToTable.addCell(billToCell);
-            document.add(billToTable);
             header.addCell(left);
             header.addCell(right);
             document.add(header);
             return;
         }
 
-            document.add(new Paragraph(" "));
         if (theme.kind == TemplateKind.CLASSIC) {
             PdfPTable header = new PdfPTable(2);
             header.setWidthPercentage(100);
             header.setWidths(new float[]{68f, 32f});
 
-            // 3. Line Items Table
-            PdfPTable itemTable = new PdfPTable(5);
-            itemTable.setWidthPercentage(100);
-            itemTable.setWidths(new float[]{4, 1.5f, 1.5f, 1.5f, 2});
-
-            // Table Header
-            String[] headers = {"Item Description", "HSN/SAC", "Qty", "Rate", "Amount"};
-            for (String h : headers) {
-                PdfPCell cell = new PdfPCell(new Phrase(h, headerFont));
-                cell.setBackgroundColor(new Color(17, 24, 39));
-                cell.setPadding(7);
-                cell.setHorizontalAlignment(h.equals("Item Description") ? Element.ALIGN_LEFT : Element.ALIGN_RIGHT);
-                itemTable.addCell(cell);
             PdfPCell left = createDividerCell(theme.accent, 1.8f);
             left.setPaddingBottom(12f);
             if (logoImg != null) {
@@ -612,21 +539,11 @@ public class PdfService {
                 left.addElement(new Paragraph(contactLine, fonts.regular(8.5f, theme.mutedText)));
             }
 
-            // Table Rows
-            boolean alternate = false;
-            if (invoice.getItems() != null) {
-                for (InvoiceItem item : invoice.getItems()) {
-                    Color rowBg = alternate ? new Color(248, 250, 252) : Color.WHITE;
-                    alternate = !alternate;
             PdfPCell right = createDividerCell(theme.accent, 1.8f);
             right.setPaddingBottom(12f);
             right.setHorizontalAlignment(Element.ALIGN_RIGHT);
             right.setVerticalAlignment(Element.ALIGN_TOP);
 
-                    PdfPCell nameCell = new PdfPCell(new Phrase(item.getName(), normalFont));
-                    nameCell.setBackgroundColor(rowBg);
-                    nameCell.setPadding(6);
-                    itemTable.addCell(nameCell);
             PdfPTable stampTbl = new PdfPTable(1);
             stampTbl.setWidthPercentage(75);
             stampTbl.setHorizontalAlignment(Element.ALIGN_RIGHT);
@@ -641,33 +558,17 @@ public class PdfService {
             stampTbl.addCell(stampCell);
             right.addElement(stampTbl);
 
-                    PdfPCell hsnCell = new PdfPCell(new Phrase(item.getHsnSacCode() != null ? item.getHsnSacCode() : "-", smallFont));
-                    hsnCell.setBackgroundColor(rowBg);
-                    hsnCell.setPadding(6);
-                    hsnCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                    itemTable.addCell(hsnCell);
             header.addCell(left);
             header.addCell(right);
             document.add(header);
             return;
         }
 
-                    PdfPCell qtyCell = new PdfPCell(new Phrase(String.valueOf(item.getQuantity()), normalFont));
-                    qtyCell.setBackgroundColor(rowBg);
-                    qtyCell.setPadding(6);
-                    qtyCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                    itemTable.addCell(qtyCell);
         // MODERN (Royal Blue header)
         PdfPTable header = new PdfPTable(2);
         header.setWidthPercentage(100);
         header.setWidths(new float[]{62f, 38f});
 
-                    double rate = item.getPrice();
-                    PdfPCell rateCell = new PdfPCell(new Phrase(String.format("%.2f", rate), normalFont));
-                    rateCell.setBackgroundColor(rowBg);
-                    rateCell.setPadding(6);
-                    rateCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                    itemTable.addCell(rateCell);
         PdfPCell left = createDividerCell(theme.accent, 2f);
         left.setPaddingBottom(14f);
         if (logoImg != null) {
@@ -682,12 +583,6 @@ public class PdfService {
             left.addElement(new Paragraph(contactLine, fonts.regular(8.5f, theme.mutedText)));
         }
 
-                    double total = item.getTotal();
-                    PdfPCell totalCell = new PdfPCell(new Phrase(String.format("%.2f", total), boldFont));
-                    totalCell.setBackgroundColor(rowBg);
-                    totalCell.setPadding(6);
-                    totalCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
-                    itemTable.addCell(totalCell);
         PdfPCell right = createDividerCell(theme.accent, 2f);
         right.setPaddingBottom(14f);
         right.setHorizontalAlignment(Element.ALIGN_RIGHT);
@@ -704,8 +599,9 @@ public class PdfService {
         document.add(header);
     }
 
-    private void addMetaSection(Document document, PdfWriter writer, InvoiceResponse invoice,
-                                ThemePalette theme, FontBundle fonts, NumberFormat numFmt,
+    private void addMetaSection(Document document, InvoiceResponse invoice,
+                                ThemePalette theme, FontBundle fonts,
+                                String currencyCode, double fxRate,
                                 String bizName, String bizAddress, String bizPhone, String bizEmail,
                                 String docTitle, String docNum, String docDateText,
                                 String dueLabel, String dueDateText, boolean isEstimate) throws Exception {
@@ -714,6 +610,7 @@ public class PdfService {
         String custAddr = invoice != null && invoice.getCustomerAddress() != null ? invoice.getCustomerAddress().trim() : "";
         String custPhone = invoice != null && invoice.getCustomerPhone() != null ? invoice.getCustomerPhone().trim() : "";
         String custEmail = invoice != null && invoice.getCustomerEmail() != null ? invoice.getCustomerEmail().trim() : "";
+        boolean isForeign = !"INR".equalsIgnoreCase(currencyCode);
 
         if (theme.kind == TemplateKind.MINIMAL) {
             PdfPTable grid = new PdfPTable(4);
@@ -725,14 +622,22 @@ public class PdfService {
             addMinimalMetaCell(grid, dueLabel.toUpperCase(Locale.ROOT), dueDateText, fonts, theme);
             addMinimalMetaCell(grid, "BILLED TO", custName, fonts, theme);
             document.add(grid);
+
+            if (isForeign) {
+                String dateStr = (invoice != null && invoice.getExchangeRateDate() != null)
+                        ? " • As of " + invoice.getExchangeRateDate().format(DATE_FMT) : "";
+                Paragraph fxBanner = new Paragraph(
+                        "Billing Currency: " + currencyCode + " (" + displaySymbol(currencyCode, fonts) + ")   •   Locked FX: 1 "
+                                + currencyCode + " = " + formatFxRateInr(fxRate, fonts) + dateStr,
+                        fonts.bold(8f, theme.mutedText)
+                );
+                fxBanner.setSpacingBefore(6f);
+                document.add(fxBanner);
+            }
             return;
         }
 
         if (theme.kind == TemplateKind.BUSINESS || theme.kind == TemplateKind.CLASSIC) {
-            PdfPTable split = new PdfPTable(2);
-            split.setWidthPercentage(100);
-            split.setWidths(new float[]{48f, 48f});
-
             PdfPCell leftBox = createCardCell(theme.softBg, theme.borderColor, 11f);
             Color headCol = theme.kind == TemplateKind.BUSINESS ? theme.accentDark : new Color(154, 52, 18);
             Paragraph lHead = new Paragraph((theme.kind == TemplateKind.BUSINESS ? docTitle + " TO:" : "BILLED TO:"), fonts.bold(7.5f, headCol));
@@ -771,6 +676,13 @@ public class PdfService {
                     p.setAlignment(Element.ALIGN_RIGHT);
                     rightBox.addElement(p);
                 }
+                if (isForeign) {
+                    Paragraph fxP = new Paragraph("FX: " + currencyCode + " • 1 " + currencyCode + " = " + formatFxRateInr(fxRate, fonts),
+                            fonts.bold(8f, theme.accentDark));
+                    fxP.setAlignment(Element.ALIGN_RIGHT);
+                    fxP.setSpacingBefore(3f);
+                    rightBox.addElement(fxP);
+                }
             } else {
                 Paragraph rHead = new Paragraph("DETAILS:", fonts.bold(7.5f, headCol));
                 rHead.setAlignment(Element.ALIGN_RIGHT);
@@ -779,10 +691,12 @@ public class PdfService {
                 addRightMetaLine(rightBox, "Number: ", "#" + docNum, fonts, theme.bodyText, theme.bodyText, 9f);
                 addRightMetaLine(rightBox, "Date: ", docDateText, fonts, theme.bodyText, theme.bodyText, 9f);
                 addRightMetaLine(rightBox, dueLabel + ": ", dueDateText, fonts, theme.bodyText, theme.bodyText, 9f);
+                if (isForeign) {
+                    addRightMetaLine(rightBox, "Currency: ", currencyCode + " (1 = " + formatFxRateInr(fxRate, fonts) + ")",
+                            fonts, theme.mutedText, theme.accentDark, 8.2f);
+                }
             }
-            document.add(itemTable);
 
-            document.add(new Paragraph(" "));
             PdfPTable wrapper = new PdfPTable(3);
             wrapper.setWidthPercentage(100);
             wrapper.setWidths(new float[]{48.5f, 3f, 48.5f});
@@ -795,19 +709,11 @@ public class PdfService {
             return;
         }
 
-            // 4. Totals Summary Table
-            PdfPTable totalTable = new PdfPTable(2);
-            totalTable.setWidthPercentage(45);
-            totalTable.setHorizontalAlignment(Element.ALIGN_RIGHT);
-            totalTable.setWidths(new float[]{2, 2});
         // MODERN Meta Banner
         PdfPTable banner = new PdfPTable(1);
         banner.setWidthPercentage(100);
         PdfPCell outerCell = createCardCell(theme.softBg, theme.borderColor, 12f);
 
-            addSummaryRow(totalTable, "Subtotal:", String.format("%.2f", invoice.getSubtotal()), normalFont, false);
-            if (invoice.getDiscountAmount() > 0) {
-                addSummaryRow(totalTable, "Discount:", "-" + String.format("%.2f", invoice.getDiscountAmount()), normalFont, false);
         PdfPTable inner = new PdfPTable(2);
         inner.setWidthPercentage(100);
         inner.setWidths(new float[]{54f, 46f});
@@ -836,14 +742,19 @@ public class PdfService {
         Paragraph t1 = new Paragraph("Payment Terms: Standard", fonts.regular(8.5f, theme.mutedText));
         t1.setAlignment(Element.ALIGN_RIGHT);
         right.addElement(t1);
-        Paragraph t2 = new Paragraph("Currency: INR (" + fonts.currencyPrefix.trim() + ")", fonts.regular(8.5f, theme.mutedText));
+        Paragraph t2 = new Paragraph("Currency: " + currencyCode + " (" + displaySymbol(currencyCode, fonts) + ")", fonts.regular(8.5f, theme.mutedText));
         t2.setAlignment(Element.ALIGN_RIGHT);
         right.addElement(t2);
+        if (isForeign) {
+            Paragraph tFx = new Paragraph("Locked FX: 1 " + currencyCode + " = " + formatFxRateInr(fxRate, fonts), fonts.regular(8.2f, theme.accentDark));
+            tFx.setAlignment(Element.ALIGN_RIGHT);
+            right.addElement(tFx);
+        }
 
         double grandTotal = invoice != null ? invoice.getGrandTotal() : 0.0;
         double paid = (!isEstimate && invoice != null) ? invoice.getAmountPaid() : 0.0;
         double balance = paid > 0 ? Math.max(0.0, grandTotal - paid) : grandTotal;
-        addRightMetaLine(right, "Total Balance: ", formatCurrency(balance, numFmt, fonts), fonts, theme.mutedText, theme.accent, 9.5f);
+        addRightMetaLine(right, "Total Balance: ", formatMoney(balance, currencyCode, fonts), fonts, theme.mutedText, theme.accent, 9.5f);
 
         inner.addCell(left);
         inner.addCell(right);
@@ -853,7 +764,7 @@ public class PdfService {
     }
 
     private void addItemsTable(Document document, InvoiceResponse invoice, ThemePalette theme,
-                               FontBundle fonts, NumberFormat numFmt) throws Exception {
+                               FontBundle fonts, String currencyCode) throws Exception {
         PdfPTable table = new PdfPTable(6);
         table.setWidthPercentage(100);
         table.setWidths(new float[]{7f, 38f, 14f, 16f, 8f, 17f});
@@ -881,8 +792,6 @@ public class PdfService {
                 bg = theme.accent;
                 fg = theme.tableHeaderBg;
             }
-            if (invoice.getGstAmount() > 0) {
-                addSummaryRow(totalTable, "GST (" + invoice.getGstPercent() + "%):", String.format("%.2f", invoice.getGstAmount()), normalFont, false);
             PdfPCell cell = new PdfPCell(new Phrase(headers[i], fonts.bold(8f, fg)));
             cell.setBackgroundColor(bg);
             cell.setPaddingTop(8f);
@@ -890,22 +799,13 @@ public class PdfService {
             cell.setPaddingLeft(7f);
             cell.setPaddingRight(7f);
             cell.setUseVariableBorders(true);
-            if (theme.kind == TemplateKind.MINIMAL) {
+            if (theme.kind == TemplateKind.MINIMAL || theme.kind == TemplateKind.CLASSIC) {
                 cell.setBorder(Rectangle.BOTTOM);
-                cell.setBorderWidthBottom(1.2f);
-                cell.setBorderColorBottom(theme.accent);
-            } else if (theme.kind == TemplateKind.CLASSIC) {
-                cell.setBorder(Rectangle.BOTTOM);
-                cell.setBorderWidthBottom(1.5f);
+                cell.setBorderWidthBottom(theme.kind == TemplateKind.MINIMAL ? 1.2f : 1.5f);
                 cell.setBorderColorBottom(theme.accent);
             } else {
                 cell.setBorder(Rectangle.NO_BORDER);
             }
-            if (invoice.getAmountPaid() > 0) {
-                addSummaryRow(totalTable, "Grand Total:", currencyFmt.format(invoice.getGrandTotal()), normalFont, false);
-                addSummaryRow(totalTable, "Less: Advance Paid:", "-" + currencyFmt.format(invoice.getAmountPaid()), normalFont, false);
-                double balanceDue = Math.max(0, invoice.getGrandTotal() - invoice.getAmountPaid());
-                addSummaryRow(totalTable, "Balance Due:", currencyFmt.format(balanceDue), boldFont, true);
             int align = (i == 0 || i == 2 || i == 4) ? Element.ALIGN_CENTER : (i == 1 ? Element.ALIGN_LEFT : Element.ALIGN_RIGHT);
             cell.setHorizontalAlignment(align);
             table.addCell(cell);
@@ -930,10 +830,10 @@ public class PdfService {
                         : String.format(Locale.US, "%02d", idx + 1);
                 String nameStr = item.getName() != null && !item.getName().isBlank() ? item.getName() : "Item";
                 String hsnStr = (item.getHsnSacCode() != null && !item.getHsnSacCode().isBlank()) ? item.getHsnSacCode() : "-";
-                String rateStr = formatCurrency(item.getPrice(), numFmt, fonts);
+                String rateStr = formatMoney(item.getPrice(), currencyCode, fonts);
                 String qtyStr = String.valueOf(item.getQuantity());
                 double lineTotal = item.getTotal() > 0 ? item.getTotal() : item.getPrice() * item.getQuantity();
-                String totalStr = formatCurrency(lineTotal, numFmt, fonts);
+                String totalStr = formatMoney(lineTotal, currencyCode, fonts);
 
                 Color rowDivider = theme.kind == TemplateKind.MINIMAL ? new Color(243, 244, 246)
                         : (theme.kind == TemplateKind.CLASSIC ? theme.borderColor : new Color(226, 232, 240));
@@ -951,7 +851,7 @@ public class PdfService {
     }
 
     private void addBottomSummarySection(Document document, PdfWriter writer, InvoiceResponse invoice, User user,
-                                         ThemePalette theme, FontBundle fonts, NumberFormat numFmt,
+                                         ThemePalette theme, FontBundle fonts, String currencyCode, double fxRate,
                                          String bizName, String docNum, boolean isEstimate, Image signatureImg) throws Exception {
         PdfPTable bottomSplit = new PdfPTable(3);
         bottomSplit.setWidthPercentage(100);
@@ -990,7 +890,6 @@ public class PdfService {
                 p.setLeading(12.5f);
                 nCell.addElement(p);
             } else {
-                addSummaryRow(totalTable, "Grand Total:", currencyFmt.format(invoice.getGrandTotal()), boldFont, true);
                 Color titleColor = theme.kind == TemplateKind.BUSINESS ? theme.accentDark : theme.accent;
                 Paragraph h = new Paragraph(notesHeading, fonts.bold(7.5f, titleColor));
                 h.setSpacingAfter(4f);
@@ -1003,8 +902,7 @@ public class PdfService {
             leftCol.addElement(notesCard);
         }
 
-            document.add(totalTable);
-        // Dynamic UPI QR Widget (strictly ONLY for Invoices, NEVER for Estimates)
+        // Dynamic UPI QR Widget (strictly ONLY for Invoices, NEVER for Estimates; INR-converted when foreign)
         String rawUpi = (!isEstimate && user != null && user.getUpiId() != null)
                 ? user.getUpiId().trim()
                 : ((!isEstimate && invoice != null && invoice.getUpiId() != null) ? invoice.getUpiId().trim() : "");
@@ -1012,8 +910,8 @@ public class PdfService {
         if (!isEstimate && cleanUpi.contains("@")) {
             double grandTotal = invoice != null ? invoice.getGrandTotal() : 0.0;
             double amountPaid = invoice != null ? invoice.getAmountPaid() : 0.0;
-            double payable = amountPaid > 0 ? Math.max(0.0, grandTotal - amountPaid) : grandTotal;
-            PdfPTable upiCard = buildUpiWidgetCard(writer, theme, fonts, numFmt, cleanUpi, bizName, payable, docNum);
+            double payableNative = amountPaid > 0 ? Math.max(0.0, grandTotal - amountPaid) : grandTotal;
+            PdfPTable upiCard = buildUpiWidgetCard(writer, theme, fonts, currencyCode, fxRate, cleanUpi, bizName, payableNative, docNum);
             if (upiCard != null) {
                 PdfPTable spacer = new PdfPTable(1);
                 spacer.setWidthPercentage(100);
@@ -1026,32 +924,13 @@ public class PdfService {
             }
         }
 
-            // 5. Payment details & UPI info (invoices only — omitted on estimates)
-            if (!invoice.isEstimate() && user.getUpiId() != null && !user.getUpiId().isBlank()) {
-                double payableAmt = invoice.getAmountPaid() > 0 
-                    ? Math.max(0, invoice.getGrandTotal() - invoice.getAmountPaid()) 
-                    : invoice.getGrandTotal();
-                document.add(new Paragraph(" "));
-                PdfPTable upiTable = new PdfPTable(1);
-                upiTable.setWidthPercentage(100);
-                PdfPCell upiCell = new PdfPCell();
-                upiCell.setBackgroundColor(new Color(240, 253, 244));
-                upiCell.setBorderColor(new Color(187, 247, 208));
-                upiCell.setPadding(8);
-                Paragraph upiPara = new Paragraph("PAY VIA UPI: " + user.getUpiId() + " (Pay Balance Due: " + currencyFmt.format(payableAmt) + " via GPay / PhonePe / Paytm)", boldFont);
-                upiPara.getFont().setColor(new Color(21, 128, 61));
-                upiCell.addElement(upiPara);
-                upiTable.addCell(upiCell);
-                document.add(upiTable);
         // RIGHT COLUMN: Totals Box + Authorized Signature Box + "For [company_name]"
         PdfPCell rightCol = new PdfPCell();
         rightCol.setBorder(Rectangle.NO_BORDER);
         rightCol.setPadding(0f);
         rightCol.setVerticalAlignment(Element.ALIGN_TOP);
 
-        rightCol.addElement(buildTotalsCard(invoice, theme, fonts, numFmt, isEstimate));
-
-        // Signature rectangular box directly below Total Due table + "For [company_name]"
+        rightCol.addElement(buildTotalsCard(invoice, theme, fonts, currencyCode, fxRate, isEstimate));
         rightCol.addElement(buildSignatureBlock(theme, fonts, signatureImg, bizName));
 
         PdfPCell midGap = new PdfPCell();
@@ -1064,7 +943,7 @@ public class PdfService {
     }
 
     private PdfPTable buildTotalsCard(InvoiceResponse invoice, ThemePalette theme, FontBundle fonts,
-                                      NumberFormat numFmt, boolean isEstimate) throws Exception {
+                                      String currencyCode, double fxRate, boolean isEstimate) {
         double subtotal = invoice != null ? invoice.getSubtotal() : 0.0;
         double discountAmt = invoice != null ? invoice.getDiscountAmount() : 0.0;
         double gstPct = invoice != null ? invoice.getGstPercent() : 0.0;
@@ -1072,6 +951,7 @@ public class PdfService {
         double grandTotal = invoice != null ? invoice.getGrandTotal() : 0.0;
         double amountPaid = (!isEstimate && invoice != null) ? invoice.getAmountPaid() : 0.0;
         double balanceDue = Math.max(0.0, grandTotal - amountPaid);
+        boolean isForeign = !"INR".equalsIgnoreCase(currencyCode);
 
         PdfPTable inner = new PdfPTable(2);
         inner.setWidthPercentage(100);
@@ -1081,32 +961,32 @@ public class PdfService {
                 : (theme.kind == TemplateKind.MODERN ? new Color(240, 247, 255) : new Color(241, 245, 249));
         Color rowBg = theme.kind == TemplateKind.CLASSIC ? theme.softBg : Color.WHITE;
 
-        addSummaryRow(inner, "Subtotal:", formatCurrency(subtotal, numFmt, fonts),
+        addSummaryRow(inner, "Subtotal:", formatMoney(subtotal, currencyCode, fonts),
                 fonts.regular(8.8f, theme.mutedText), fonts.bold(8.8f, theme.bodyText), rowBg, rowDivider, 7f);
 
         if (discountAmt > 0) {
-            addSummaryRow(inner, "Discount:", "-" + formatCurrency(discountAmt, numFmt, fonts),
+            addSummaryRow(inner, "Discount:", "-" + formatMoney(discountAmt, currencyCode, fonts),
                     fonts.regular(8.8f, theme.mutedText), fonts.bold(8.8f, theme.bodyText), rowBg, rowDivider, 7f);
         }
         if (gstAmt > 0) {
             String gstLabel = gstPct > 0 ? String.format(Locale.US, "GST (%.0f%%):", gstPct) : "GST Amount:";
-            addSummaryRow(inner, gstLabel, formatCurrency(gstAmt, numFmt, fonts),
+            addSummaryRow(inner, gstLabel, formatMoney(gstAmt, currencyCode, fonts),
                     fonts.regular(8.8f, theme.mutedText), fonts.bold(8.8f, theme.bodyText), rowBg, rowDivider, 7f);
         }
 
-        addSummaryRow(inner, "Grand Total:", formatCurrency(grandTotal, numFmt, fonts),
+        addSummaryRow(inner, "Grand Total:", formatMoney(grandTotal, currencyCode, fonts),
                 fonts.bold(8.8f, theme.bodyText), fonts.bold(8.8f, theme.bodyText), rowBg, rowDivider, 7f);
 
         if (amountPaid > 0) {
             Color emerald = new Color(5, 150, 105);
             Color emeraldBg = new Color(236, 253, 245);
-            addSummaryRow(inner, "Less: Advance Paid:", "-" + formatCurrency(amountPaid, numFmt, fonts),
+            addSummaryRow(inner, "Less: Advance Paid:", "-" + formatMoney(amountPaid, currencyCode, fonts),
                     fonts.bold(8.5f, emerald), fonts.bold(8.5f, emerald), emeraldBg, rowDivider, 7f);
         }
 
         String finalLabel = amountPaid > 0 ? "Balance Due:" : (isEstimate ? "Estimated Total:" : (theme.kind == TemplateKind.MINIMAL ? "Total:" : "Total Due:"));
         double finalVal = amountPaid > 0 ? balanceDue : grandTotal;
-        String finalText = formatCurrency(finalVal, numFmt, fonts);
+        String finalText = formatMoney(finalVal, currencyCode, fonts);
 
         if (theme.kind == TemplateKind.MINIMAL) {
             PdfPCell lCell = new PdfPCell(new Phrase(finalLabel, fonts.bold(11f, theme.accent)));
@@ -1124,14 +1004,12 @@ public class PdfService {
             vCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
             inner.addCell(lCell);
             inner.addCell(vCell);
+            if (isForeign) {
+                addFxSummaryRows(inner, invoice, currencyCode, fxRate, finalVal, theme, fonts, new Color(249, 250, 251), 0f);
+            }
             return inner;
         }
 
-            // 6. Notes & Footer
-            if (invoice.getNotes() != null && !invoice.getNotes().isBlank()) {
-                document.add(new Paragraph(" "));
-                document.add(new Paragraph("Notes / Terms:", boldFont));
-                document.add(new Paragraph(invoice.getNotes(), smallFont));
         PdfPCell lFinal = new PdfPCell(new Phrase(finalLabel, fonts.bold(10f, theme.totalBarText)));
         PdfPCell vFinal = new PdfPCell(new Phrase(finalText, fonts.bold(10.5f, theme.totalBarText)));
         for (PdfPCell c : new PdfPCell[]{lFinal, vFinal}) {
@@ -1153,10 +1031,11 @@ public class PdfService {
         inner.addCell(lFinal);
         inner.addCell(vFinal);
 
-            String footerText = (user.getFooterText() != null && !user.getFooterText().isBlank())
-                ? user.getFooterText()
-                : "Thank you for your business! Powered by InvoiceMate.";
-            Paragraph footer = new Paragraph("\n" + footerText, smallFont);
+        if (isForeign) {
+            Color fxBg = theme.kind == TemplateKind.CLASSIC ? theme.softBg : new Color(248, 250, 252);
+            addFxSummaryRows(inner, invoice, currencyCode, fxRate, finalVal, theme, fonts, fxBg, 10f);
+        }
+
         PdfPTable outer = new PdfPTable(1);
         outer.setWidthPercentage(100);
         PdfPCell frame = new PdfPCell();
@@ -1170,7 +1049,44 @@ public class PdfService {
         return outer;
     }
 
-    private PdfPTable buildSignatureBlock(ThemePalette theme, FontBundle fonts, Image signatureImg, String bizName) throws Exception {
+    private void addFxSummaryRows(PdfPTable table, InvoiceResponse invoice, String currencyCode, double fxRate,
+                                  double finalValNative, ThemePalette theme, FontBundle fonts, Color bg, float sidePad) {
+        String dateNote = (invoice != null && invoice.getExchangeRateDate() != null)
+                ? " (" + invoice.getExchangeRateDate().format(SHORT_DATE_FMT) + ")" : "";
+        double inrEquiv = CurrencyUtil.round2(finalValNative * fxRate);
+        String rateVal = "1 " + currencyCode + " = " + formatFxRateInr(fxRate, fonts) + dateNote;
+        String inrVal = formatMoney(inrEquiv, "INR", fonts);
+
+        addFxSubRow(table, "Locked FX (ECB):", rateVal, fonts.regular(7.8f, theme.mutedText),
+                fonts.regular(7.8f, theme.bodyText), bg, theme.borderColor, 5f, 3f, sidePad);
+        addFxSubRow(table, "INR Equivalent:", inrVal, fonts.bold(8.2f, theme.mutedText),
+                fonts.bold(8.5f, theme.accentDark), bg, theme.borderColor, 3f, 6f, sidePad);
+    }
+
+    private void addFxSubRow(PdfPTable table, String label, String val, Font lFont, Font vFont,
+                             Color bg, Color borderColor, float topPad, float botPad, float sidePad) {
+        PdfPCell l = new PdfPCell(new Phrase(label, lFont));
+        l.setBackgroundColor(bg);
+        l.setBorder(Rectangle.NO_BORDER);
+        l.setPaddingTop(topPad);
+        l.setPaddingBottom(botPad);
+        l.setPaddingLeft(sidePad);
+        l.setPaddingRight(4f);
+
+        PdfPCell v = new PdfPCell(new Phrase(val, vFont));
+        v.setBackgroundColor(bg);
+        v.setBorder(Rectangle.NO_BORDER);
+        v.setHorizontalAlignment(Element.ALIGN_RIGHT);
+        v.setPaddingTop(topPad);
+        v.setPaddingBottom(botPad);
+        v.setPaddingLeft(4f);
+        v.setPaddingRight(sidePad);
+
+        table.addCell(l);
+        table.addCell(v);
+    }
+
+    private PdfPTable buildSignatureBlock(ThemePalette theme, FontBundle fonts, Image signatureImg, String bizName) {
         PdfPTable container = new PdfPTable(1);
         container.setWidthPercentage(100);
 
@@ -1212,9 +1128,12 @@ public class PdfService {
     }
 
     private PdfPTable buildUpiWidgetCard(PdfWriter writer, ThemePalette theme, FontBundle fonts,
-                                       NumberFormat numFmt, String upiId, String bizName,
-                                       double payableAmount, String docNum) {
+                                       String currencyCode, double fxRate, String upiId, String bizName,
+                                       double payableNative, String docNum) {
         try {
+            boolean isForeign = !"INR".equalsIgnoreCase(currencyCode);
+            double payableInr = isForeign ? CurrencyUtil.round2(payableNative * fxRate) : payableNative;
+
             String encodedPn = URLEncoder.encode(bizName.length() > 80 ? bizName.substring(0, 80) : bizName, StandardCharsets.UTF_8)
                     .replace("+", "%20");
             String encodedTn = URLEncoder.encode("Invoice " + docNum, StandardCharsets.UTF_8)
@@ -1222,8 +1141,8 @@ public class PdfService {
             StringBuilder uri = new StringBuilder("upi://pay?pa=").append(upiId)
                     .append("&pn=").append(encodedPn)
                     .append("&cu=INR");
-            if (payableAmount > 0) {
-                uri.append("&am=").append(String.format(Locale.US, "%.2f", payableAmount));
+            if (payableInr > 0) {
+                uri.append("&am=").append(String.format(Locale.US, "%.2f", payableInr));
             }
             uri.append("&tn=").append(encodedTn);
 
@@ -1295,7 +1214,18 @@ public class PdfService {
             infoCol.setVerticalAlignment(Element.ALIGN_MIDDLE);
 
             addUpiInfoItem(infoCol, "PAYEE VPA / UPI ID:", upiId, fonts.mono(8f, new Color(15, 23, 42)), fonts, theme);
-            addUpiInfoItem(infoCol, "PAYABLE AMOUNT:", formatCurrency(payableAmount, numFmt, fonts), fonts.bold(10.5f, new Color(5, 150, 105)), fonts, theme);
+            addUpiInfoItem(infoCol,
+                    isForeign ? "PAYABLE AMOUNT (INR):" : "PAYABLE AMOUNT:",
+                    formatMoney(payableInr, "INR", fonts),
+                    fonts.bold(10.5f, new Color(5, 150, 105)),
+                    fonts, theme);
+            if (isForeign) {
+                addUpiInfoItem(infoCol,
+                        "BILLED EQUIVALENT:",
+                        formatMoney(payableNative, currencyCode, fonts) + " @ " + formatFxRateInr(fxRate, fonts),
+                        fonts.regular(7.5f, theme.bodyText),
+                        fonts, theme);
+            }
             addUpiInfoItem(infoCol, "REFERENCE NOTE:", "Invoice " + docNum, fonts.regular(8f, theme.bodyText), fonts, theme);
 
             body.addCell(qrCol);
@@ -1404,10 +1334,6 @@ public class PdfService {
         }
     }
 
-            document.close();
-            return out.toByteArray();
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to generate PDF", e);
     private void addItemRowCell(PdfPTable table, String text, Font font, Color bg, Color border, int align) {
         PdfPCell cell = new PdfPCell(new Phrase(text, font));
         cell.setBackgroundColor(bg);
@@ -1487,11 +1413,6 @@ public class PdfService {
         container.addElement(p);
     }
 
-    private void addSummaryRow(PdfPTable table, String label, String value, Font font, boolean isTotal) {
-        PdfPCell labelCell = new PdfPCell(new Phrase(label, font));
-        labelCell.setBorder(Rectangle.NO_BORDER);
-        labelCell.setPadding(4);
-        if (isTotal) labelCell.setBackgroundColor(new Color(220, 252, 231));
     private PdfPCell createDividerCell(Color borderColor, float width) {
         PdfPCell cell = new PdfPCell();
         cell.setUseVariableBorders(true);
@@ -1502,11 +1423,6 @@ public class PdfService {
         return cell;
     }
 
-        PdfPCell valCell = new PdfPCell(new Phrase(value, font));
-        valCell.setBorder(Rectangle.NO_BORDER);
-        valCell.setHorizontalAlignment(Element.ALIGN_RIGHT);
-        valCell.setPadding(4);
-        if (isTotal) valCell.setBackgroundColor(new Color(220, 252, 231));
     private PdfPCell createCardCell(Color bg, Color borderColor, float padding) {
         PdfPCell cell = new PdfPCell();
         cell.setBackgroundColor(bg);
@@ -1518,8 +1434,6 @@ public class PdfService {
         return cell;
     }
 
-        table.addCell(labelCell);
-        table.addCell(valCell);
     private void addVerticalSpacer(Document document, float heightPt) throws Exception {
         PdfPTable sp = new PdfPTable(1);
         sp.setWidthPercentage(100);
@@ -1577,8 +1491,39 @@ public class PdfService {
         return null;
     }
 
-    private String formatCurrency(double amount, NumberFormat numFmt, FontBundle fonts) {
-        return fonts.currencyPrefix + numFmt.format(Math.max(0.0, amount));
+    private boolean supportsAllChars(FontBundle fonts, String s) {
+        if (s == null || fonts == null) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (!Character.isWhitespace(c) && !fonts.supportsChar(c)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private String displaySymbol(String currencyCode, FontBundle fonts) {
+        String sym = CurrencyUtil.symbolFor(currencyCode);
+        return supportsAllChars(fonts, sym) ? sym.trim() : CurrencyUtil.prefixFor(currencyCode, false).trim();
+    }
+
+    private String formatMoney(double amount, String currencyCode, FontBundle fonts) {
+        String code = CurrencyUtil.normalizeOrDefault(currencyCode);
+        String sym = CurrencyUtil.symbolFor(code);
+        boolean unicodeSupported = supportsAllChars(fonts, sym);
+        return CurrencyUtil.formatAmount(amount, code, unicodeSupported);
+    }
+
+    private String formatFxRateInr(double rate, FontBundle fonts) {
+        String raw = String.format(Locale.US, "%.4f", Math.max(0.0, rate))
+                .replaceAll("0+$", "")
+                .replaceAll("\\.$", "");
+        if (!raw.contains(".")) {
+            raw += ".00";
+        } else if (raw.length() - raw.indexOf('.') == 2) {
+            raw += "0";
+        }
+        return displaySymbol("INR", fonts) + raw;
     }
 
     private String formatDate(LocalDate d) {

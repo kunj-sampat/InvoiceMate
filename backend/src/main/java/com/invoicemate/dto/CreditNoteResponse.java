@@ -17,9 +17,15 @@ public class CreditNoteResponse {
     private String refundMethod;
     private String notes;
     private boolean restockItems;
+    private String currency = "INR";
+    private double exchangeRate = 1.0;
     private LocalDateTime createdAt;
 
     public static CreditNoteResponse from(CreditNote cn, String invoiceNumber, String customerName) {
+        return from(cn, invoiceNumber, customerName, "INR", 1.0);
+    }
+
+    public static CreditNoteResponse from(CreditNote cn, String invoiceNumber, String customerName, String currency, double exchangeRate) {
         CreditNoteResponse r = new CreditNoteResponse();
         r.setId(cn.getId());
         r.setInvoiceId(cn.getInvoiceId());
@@ -33,6 +39,8 @@ public class CreditNoteResponse {
         r.setRefundMethod(cn.getRefundMethod());
         r.setNotes(cn.getNotes());
         r.setRestockItems(cn.isRestockItems());
+        r.setCurrency(currency != null ? currency : "INR");
+        r.setExchangeRate(exchangeRate > 0 ? exchangeRate : 1.0);
         r.setCreatedAt(cn.getCreatedAt());
         return r;
     }
@@ -61,6 +69,10 @@ public class CreditNoteResponse {
     public void setNotes(String notes) { this.notes = notes; }
     public boolean isRestockItems() { return restockItems; }
     public void setRestockItems(boolean restockItems) { this.restockItems = restockItems; }
+    public String getCurrency() { return currency != null ? currency : "INR"; }
+    public void setCurrency(String currency) { this.currency = currency; }
+    public double getExchangeRate() { return exchangeRate > 0 ? exchangeRate : 1.0; }
+    public void setExchangeRate(double exchangeRate) { this.exchangeRate = exchangeRate; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

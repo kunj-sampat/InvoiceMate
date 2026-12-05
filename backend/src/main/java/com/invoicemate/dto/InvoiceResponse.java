@@ -47,6 +47,13 @@ public class InvoiceResponse {
     private String upiId;
     private String shareToken;
 
+    private String currency = "INR";
+    private double exchangeRate = 1.0;
+    private LocalDate exchangeRateDate;
+    private String exchangeRateSource;
+    private double inrGrandTotal;
+    private double inrNetBalance;
+
     private List<InvoiceItem> items;
     private List<PaymentResponse> payments;
 
@@ -95,6 +102,12 @@ public class InvoiceResponse {
         res.setDraft(invoice.isDraft());
         res.setEstimate(invoice.isEstimate());
         res.setShareToken(invoice.getShareToken());
+        res.setCurrency(invoice.getCurrency());
+        res.setExchangeRate(invoice.getExchangeRate());
+        res.setExchangeRateDate(invoice.getExchangeRateDate());
+        res.setExchangeRateSource(invoice.getExchangeRateSource());
+        res.setInrGrandTotal(invoice.getInrGrandTotal());
+        res.setInrNetBalance(invoice.toInr(res.getNetBalance()));
         res.setCreatedAt(invoice.getCreatedAt());
         res.setUpdatedAt(invoice.getUpdatedAt());
 
@@ -186,4 +199,16 @@ public class InvoiceResponse {
     public void setUpiId(String upiId) { this.upiId = upiId; }
     public String getShareToken() { return shareToken; }
     public void setShareToken(String shareToken) { this.shareToken = shareToken; }
+    public String getCurrency() { return currency != null ? currency : "INR"; }
+    public void setCurrency(String currency) { this.currency = currency; }
+    public double getExchangeRate() { return exchangeRate > 0 ? exchangeRate : 1.0; }
+    public void setExchangeRate(double exchangeRate) { this.exchangeRate = exchangeRate; }
+    public LocalDate getExchangeRateDate() { return exchangeRateDate; }
+    public void setExchangeRateDate(LocalDate exchangeRateDate) { this.exchangeRateDate = exchangeRateDate; }
+    public String getExchangeRateSource() { return exchangeRateSource; }
+    public void setExchangeRateSource(String exchangeRateSource) { this.exchangeRateSource = exchangeRateSource; }
+    public double getInrGrandTotal() { return inrGrandTotal; }
+    public void setInrGrandTotal(double inrGrandTotal) { this.inrGrandTotal = inrGrandTotal; }
+    public double getInrNetBalance() { return inrNetBalance; }
+    public void setInrNetBalance(double inrNetBalance) { this.inrNetBalance = inrNetBalance; }
 }
