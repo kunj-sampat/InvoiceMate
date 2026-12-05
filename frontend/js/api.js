@@ -252,10 +252,7 @@ async function apiRequest(method, url, body = null) {
       }
     } else if (response.status === 401 || response.status === 403) {
       // If unauthorized or forbidden on protected APIs (token missing, invalid, or expired)
-      _apiCache.invalidateAll();
-      localStorage.removeItem('token');
-      localStorage.removeItem('userName');
-      localStorage.removeItem('userEmail');
+      clearAuthSessionStorage();
       const isPublicPage = ['login.html', 'register.html', 'index.html', 'terms.html', 'privacy.html']
         .some(p => window.location.pathname.endsWith(p));
       if (!isPublicPage) {
@@ -316,6 +313,9 @@ async function apiRequest(method, url, body = null) {
       _apiCache.invalidatePattern('/api/products');
       _apiCache.invalidatePattern('/api/expenses');
       _apiCache.invalidatePattern('/api/credit-notes');
+      if (cleanUrl.includes('/api/settings') || cleanUrl.includes('/api/invoices')) {
+        _apiCache.invalidatePattern('/api/settings');
+      }
     }
 
     return result;
@@ -328,7 +328,68 @@ async function apiRequest(method, url, body = null) {
   }
 }
 
+function _parseJwtPayload(token) {
+  if (!token || typeof token !== 'string') return null;
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '==='.slice((base64.length + 3) % 4);
+    return JSON.parse(atob(padded));
+  } catch (e) {
+    return null;
+  }
+}
+
+function _purgeStaleProfileStorage() {
+  const profileKeys = [
+    'userName', 'userEmail', 'businessName', 'userLogo', 'userSignature',
+    'userUpiId', 'bizSettings', 'invoza_session_uid', 'invoza_ai_rate_lock',
+    'invoza_cmd_recent_v1', 'invoza_user_tier', 'invoza_tier_owner',
+    'invoza_pro_expiry', 'invoza_theme', 'invoza_accent'
+  ];
+  profileKeys.forEach(k => localStorage.removeItem(k));
+  if (typeof _apiCache !== 'undefined' && _apiCache.invalidateAll) {
+    _apiCache.invalidateAll();
+  }
+}
+
+/**
+ * Ensures cached profile, branding, and UPI data belong strictly to the active JWT user.
+ */
+function ensureSessionOwnerConsistency() {
+  if (typeof localStorage === 'undefined') return;
+  const token = localStorage.getItem('token');
+  if (!token) return;
+  const claims = _parseJwtPayload(token);
+  if (!claims) return;
+
+  const tokenUid = claims.userId != null ? String(claims.userId) : '';
+  const tokenEmail = (claims.sub || '').trim().toLowerCase();
+  const storedUid = localStorage.getItem('invoza_session_uid') || '';
+  const storedEmail = (localStorage.getItem('userEmail') || '').trim().toLowerCase();
+
+  const uidMismatch = Boolean(storedUid && tokenUid && storedUid !== tokenUid);
+  const emailMismatch = Boolean(storedEmail && tokenEmail && storedEmail !== tokenEmail);
+  const legacyUntaggedCache = !storedUid && Boolean(
+    localStorage.getItem('userUpiId') ||
+    localStorage.getItem('bizSettings') ||
+    localStorage.getItem('userLogo') ||
+    localStorage.getItem('userSignature')
+  );
+
+  if (uidMismatch || emailMismatch || legacyUntaggedCache) {
+    _purgeStaleProfileStorage();
+    if (typeof sessionStorage !== 'undefined') sessionStorage.clear();
+  }
+  if (tokenUid) localStorage.setItem('invoza_session_uid', tokenUid);
+  if (claims.sub && (!localStorage.getItem('userEmail') || uidMismatch || emailMismatch)) {
+    localStorage.setItem('userEmail', claims.sub);
+  }
+}
+
 function checkAuth() {
+  ensureSessionOwnerConsistency();
   const token = localStorage.getItem('token');
   if (!token) {
     const isPublicPage = ['login.html', 'register.html', 'index.html', 'terms.html', 'privacy.html']
@@ -342,21 +403,84 @@ function checkAuth() {
 }
 
 function clearAuthSessionStorage() {
-  const sessionKeys = [
-    'token', 'userName', 'userEmail', 'businessName', 'userLogo', 'userSignature',
-    'invoza_user_tier', 'invoza_tier_owner', 'invoza_pro_expiry',
-    'invoza_theme', 'invoza_accent'
-  ];
-  sessionKeys.forEach(k => localStorage.removeItem(k));
-  document.documentElement.removeAttribute('data-theme');
-  document.documentElement.style.removeProperty('--color-primary');
-  document.body?.classList?.remove('dark');
-  if (typeof _apiCache !== 'undefined' && _apiCache.invalidateAll) {
-    _apiCache.invalidateAll();
+  localStorage.removeItem('token');
+  _purgeStaleProfileStorage();
+  if (typeof document !== 'undefined') {
+    document.documentElement.removeAttribute('data-theme');
+    document.documentElement.style.removeProperty('--color-primary');
+    document.body?.classList?.remove('dark');
+  }
+}
+
+/**
+ * Replaces any prior user session cleanly before persisting newly authenticated credentials.
+ */
+function applyAuthSession(res, fallback = {}) {
+  if (!res || !res.token) return;
+  clearAuthSessionStorage();
+  if (typeof sessionStorage !== 'undefined') sessionStorage.clear();
+
+  const claims = _parseJwtPayload(res.token) || {};
+  const email = res.email || fallback.email || claims.sub || '';
+  const name = res.fullName || res.name || fallback.name || (email ? email.split('@')[0] : 'User');
+  const uid = claims.userId != null ? String(claims.userId) : '';
+
+  localStorage.setItem('token', res.token);
+  if (uid) localStorage.setItem('invoza_session_uid', uid);
+  localStorage.setItem('userName', name);
+  if (email) localStorage.setItem('userEmail', email);
+  if (res.businessName || fallback.businessName) {
+    localStorage.setItem('businessName', res.businessName || fallback.businessName);
+  }
+  if (res.upiId && String(res.upiId).trim()) {
+    localStorage.setItem('userUpiId', String(res.upiId).trim());
+  }
+  if (res.logoPath) localStorage.setItem('userLogo', res.logoPath);
+  if (res.signaturePath) localStorage.setItem('userSignature', res.signaturePath);
+}
+
+/**
+ * Syncs authoritative server /api/settings payload to localStorage, clearing absent fields.
+ */
+function syncUserSettingsToStorage(settings) {
+  if (!settings || typeof settings !== 'object') return;
+  if (settings.id != null) {
+    localStorage.setItem('invoza_session_uid', String(settings.id));
+  }
+  if (settings.email) localStorage.setItem('userEmail', settings.email);
+  if (settings.fullName) localStorage.setItem('userName', settings.fullName);
+
+  localStorage.setItem('bizSettings', JSON.stringify(settings));
+  if (settings.businessName && String(settings.businessName).trim()) {
+    localStorage.setItem('businessName', String(settings.businessName).trim());
+  } else {
+    localStorage.removeItem('businessName');
+  }
+  if (settings.upiId && String(settings.upiId).trim()) {
+    localStorage.setItem('userUpiId', String(settings.upiId).trim());
+  } else {
+    localStorage.removeItem('userUpiId');
+  }
+  if (settings.logoPath) {
+    localStorage.setItem('userLogo', settings.logoPath);
+  } else {
+    localStorage.removeItem('userLogo');
+  }
+  if (settings.signaturePath) {
+    localStorage.setItem('userSignature', settings.signaturePath);
+  } else {
+    localStorage.removeItem('userSignature');
   }
 }
 
 window.clearAuthSessionStorage = clearAuthSessionStorage;
+window.ensureSessionOwnerConsistency = ensureSessionOwnerConsistency;
+window.applyAuthSession = applyAuthSession;
+window.syncUserSettingsToStorage = syncUserSettingsToStorage;
+
+if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+  ensureSessionOwnerConsistency();
+}
 
 function logout() {
   clearAuthSessionStorage();
@@ -452,15 +576,8 @@ window.showConfirmDialog = showConfirmDialog;
 
 function getUserId() {
   const token = localStorage.getItem('token');
-  if (!token) return null;
-  try {
-    const payload = token.split('.')[1];
-    const decoded = atob(payload);
-    const parsed = JSON.parse(decoded);
-    return parsed.userId || parsed.sub;
-  } catch (e) {
-    return null;
-  }
+  const parsed = _parseJwtPayload(token);
+  return parsed ? (parsed.userId || parsed.sub) : null;
 }
 
 const INVOICEMATE_CURRENCIES = {
@@ -881,7 +998,7 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
 
   // Dynamic UPI QR Code Scan-to-Pay (only for Invoices — never shown on Estimates; INR-converted when foreign)
   let upiWidgetHtml = '';
-  const upiId = isEstimateDoc ? '' : (doc.upiId || localStorage.getItem('userUpiId') || '');
+  const upiId = isEstimateDoc ? '' : (doc.upiId !== undefined ? (doc.upiId || '') : (localStorage.getItem('userUpiId') || ''));
   if (!isEstimateDoc && upiId && typeof InvoiceMateUPI !== 'undefined') {
     const payableNative = amountPaid > 0 ? balanceDue : grandTotal;
     const payableInr = isForeignCurrency ? Math.round(payableNative * fxRate * 100) / 100 : payableNative;
@@ -1502,3 +1619,240 @@ function promptWhatsAppPhone(messageText) {
 
 window.buildShareMessage = buildShareMessage;
 window.shareOnWhatsApp = shareOnWhatsApp;
+
+/**
+ * Shared inline "+ Add new customer" controller for Invoice & Estimate builders.
+ * Handles inline "Save Customer" creation as well as automatic customer creation on document save.
+ */
+function initInlineCustomerController(config = {}) {
+  const select = document.getElementById(config.selectId || 'customer-select');
+  const fieldsBox = document.getElementById(config.fieldsContainerId || 'customer-fields');
+  const actionsBox = document.getElementById(config.actionsContainerId || 'new-customer-actions');
+  const saveBtn = document.getElementById(config.saveBtnId || 'save-new-customer-btn');
+  const nameInput = document.getElementById(config.nameInputId || 'cust-name');
+  const emailInput = document.getElementById(config.emailInputId || 'cust-email');
+  const phoneInput = document.getElementById(config.phoneInputId || 'cust-phone');
+  const addressInput = document.getElementById(config.addressInputId || 'cust-address');
+  const hideFieldsWhenNotNew = Boolean(config.hideFieldsWhenNotNew);
+  const getCustomers = typeof config.getCustomers === 'function' ? config.getCustomers : () => [];
+  const addCustomer = typeof config.addCustomer === 'function' ? config.addCustomer : () => {};
+  const onChange = typeof config.onChange === 'function' ? config.onChange : () => {};
+
+  const allInputs = [nameInput, emailInput, phoneInput, addressInput].filter(Boolean);
+  let lastMode = 'empty';
+  let inFlightPromise = null;
+
+  function setFieldsReadOnly(readonly) {
+    allInputs.forEach(inp => {
+      inp.readOnly = readonly;
+      inp.style.background = readonly ? '#f8fafc' : '';
+      inp.style.color = readonly ? '#475569' : '';
+      inp.title = readonly ? "Selected from saved clients. Choose '+ Add new customer' to add a new client." : '';
+    });
+  }
+
+  function clearInputs() {
+    allInputs.forEach(inp => { inp.value = ''; });
+  }
+
+  function syncFromSelect(options = {}) {
+    if (!select) return;
+    const val = select.value || '';
+
+    if (val === 'new') {
+      if (lastMode === 'existing') {
+        clearInputs();
+      }
+      if (fieldsBox) fieldsBox.style.display = 'block';
+      if (actionsBox) actionsBox.style.display = 'flex';
+      setFieldsReadOnly(false);
+      lastMode = 'new';
+      if (options.focusOnNew && nameInput && !nameInput.value.trim()) {
+        nameInput.focus();
+      }
+      return;
+    }
+
+    if (val) {
+      const cust = getCustomers().find(c => String(c.id) === String(val));
+      if (cust) {
+        if (nameInput) nameInput.value = cust.name || '';
+        if (emailInput) emailInput.value = cust.email || '';
+        if (phoneInput) phoneInput.value = cust.phone || '';
+        if (addressInput) addressInput.value = cust.address || '';
+      }
+      if (fieldsBox) fieldsBox.style.display = hideFieldsWhenNotNew ? 'none' : 'block';
+      if (actionsBox) actionsBox.style.display = 'none';
+      setFieldsReadOnly(true);
+      lastMode = 'existing';
+      return;
+    }
+
+    if (lastMode === 'existing') {
+      clearInputs();
+    }
+    if (fieldsBox) fieldsBox.style.display = hideFieldsWhenNotNew ? 'none' : 'block';
+    if (actionsBox) actionsBox.style.display = 'none';
+    setFieldsReadOnly(false);
+    lastMode = 'empty';
+  }
+
+  function getSelectedCustomerData() {
+    const val = select ? select.value : '';
+    if (val && val !== 'new') {
+      const c = getCustomers().find(x => String(x.id) === String(val));
+      if (c) {
+        return {
+          name: c.name || 'Client Name',
+          email: c.email || '',
+          phone: c.phone || '',
+          address: c.address || ''
+        };
+      }
+    }
+    return {
+      name: nameInput?.value?.trim() || 'Client Name',
+      email: emailInput?.value?.trim() || '',
+      phone: phoneInput?.value?.trim() || '',
+      address: addressInput?.value?.trim() || ''
+    };
+  }
+
+  async function createAndSelectCustomer(opts = {}) {
+    if (inFlightPromise) return inFlightPromise;
+
+    const name = nameInput?.value?.trim() || '';
+    const email = emailInput?.value?.trim() || '';
+    const phone = phoneInput?.value?.trim() || '';
+    const address = addressInput?.value?.trim() || '';
+
+    if (!name) {
+      if (typeof showToast === 'function') {
+        showToast('Please enter Customer Name', 'error');
+      }
+      if (nameInput) nameInput.focus();
+      return null;
+    }
+
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      if (typeof showToast === 'function') {
+        showToast('Please enter a valid customer email address', 'error');
+      }
+      if (emailInput) emailInput.focus();
+      return null;
+    }
+
+    const origBtnHtml = saveBtn ? saveBtn.innerHTML : '';
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving...';
+    }
+
+    inFlightPromise = (async () => {
+      try {
+        if (typeof _apiCache !== 'undefined' && _apiCache.invalidatePattern) {
+          _apiCache.invalidatePattern('/api/customers');
+        }
+        const created = await apiRequest('POST', '/api/customers', {
+          name: name,
+          email: email || null,
+          phone: phone || null,
+          address: address || null
+        });
+        if (!created || !created.id) {
+          throw new Error('Could not save customer record');
+        }
+
+        const existingList = getCustomers();
+        if (!existingList.some(c => String(c.id) === String(created.id))) {
+          addCustomer(created);
+        }
+
+        if (select) {
+          let opt = Array.from(select.options).find(o => String(o.value) === String(created.id));
+          if (!opt) {
+            opt = document.createElement('option');
+            opt.value = created.id;
+            opt.textContent = created.name;
+            select.appendChild(opt);
+          }
+          select.value = String(created.id);
+        }
+
+        syncFromSelect();
+        onChange();
+
+        if (!opts.quietSuccess && typeof showToast === 'function') {
+          showToast(`Customer "${created.name}" saved & selected!`, 'success');
+        }
+        return String(created.id);
+      } catch (err) {
+        if (typeof showToast === 'function') {
+          showToast(err?.message || 'Failed to save new customer', 'error');
+        }
+        return null;
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.innerHTML = origBtnHtml;
+        }
+        inFlightPromise = null;
+      }
+    })();
+
+    return inFlightPromise;
+  }
+
+  async function ensureCustomerSelected(isAutoSave = false) {
+    const val = select ? select.value : '';
+    if (val && val !== 'new') return val;
+
+    if (isAutoSave) return null;
+
+    const typedName = nameInput?.value?.trim() || '';
+    if (val === 'new' || typedName) {
+      return await createAndSelectCustomer({ quietSuccess: false });
+    }
+
+    if (typeof showToast === 'function') {
+      showToast('Please select or create a customer', 'error');
+    }
+    return null;
+  }
+
+  if (select) {
+    select.addEventListener('change', () => {
+      syncFromSelect({ focusOnNew: true });
+      onChange();
+    });
+  }
+
+  allInputs.forEach(inp => {
+    inp.addEventListener('input', () => {
+      if (inp.readOnly) return;
+      if (select && !select.value && allInputs.some(x => x.value.trim())) {
+        select.value = 'new';
+        syncFromSelect();
+      }
+      onChange();
+    });
+  });
+
+  if (saveBtn) {
+    saveBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      createAndSelectCustomer({ quietSuccess: false });
+    });
+  }
+
+  syncFromSelect();
+
+  return {
+    syncFromSelect,
+    getSelectedCustomerData,
+    createAndSelectCustomer,
+    ensureCustomerSelected
+  };
+}
+
+window.initInlineCustomerController = initInlineCustomerController;

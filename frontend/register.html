@@ -275,19 +275,24 @@
         }
 
         function persistRegisteredSession(res, fallbackName, fallbackEmail, fallbackBiz) {
-            const email = res.email || fallbackEmail || '';
-            if (typeof window.clearAuthSessionStorage === 'function') {
-                window.clearAuthSessionStorage();
+            if (typeof window.applyAuthSession === 'function') {
+                window.applyAuthSession(res, { name: fallbackName, email: fallbackEmail, businessName: fallbackBiz });
             } else {
-                ['token', 'userName', 'userEmail', 'businessName', 'userLogo', 'userSignature',
-                 'invoza_user_tier', 'invoza_tier_owner', 'invoza_pro_expiry'].forEach(k => localStorage.removeItem(k));
+                const email = res.email || fallbackEmail || '';
+                if (typeof window.clearAuthSessionStorage === 'function') {
+                    window.clearAuthSessionStorage();
+                } else {
+                    ['token', 'userName', 'userEmail', 'businessName', 'userLogo', 'userSignature',
+                     'userUpiId', 'bizSettings', 'invoza_session_uid', 'invoza_cmd_recent_v1',
+                     'invoza_user_tier', 'invoza_tier_owner', 'invoza_pro_expiry'].forEach(k => localStorage.removeItem(k));
+                }
+                localStorage.setItem('token', res.token);
+                localStorage.setItem('userName', res.fullName || fallbackName || (email ? email.split('@')[0] : 'User'));
+                if (email) localStorage.setItem('userEmail', email);
+                if (res.businessName || fallbackBiz) localStorage.setItem('businessName', res.businessName || fallbackBiz);
+                if (res.logoPath) localStorage.setItem('userLogo', res.logoPath);
+                if (res.signaturePath) localStorage.setItem('userSignature', res.signaturePath);
             }
-            localStorage.setItem('token', res.token);
-            localStorage.setItem('userName', res.fullName || fallbackName || (email ? email.split('@')[0] : 'User'));
-            if (email) localStorage.setItem('userEmail', email);
-            if (res.businessName || fallbackBiz) localStorage.setItem('businessName', res.businessName || fallbackBiz);
-            if (res.logoPath) localStorage.setItem('userLogo', res.logoPath);
-            if (res.signaturePath) localStorage.setItem('userSignature', res.signaturePath);
             document.getElementById('auth-beam')?.classList.add('active');
             document.querySelector('.auth-glass-container')?.classList.add('auth-exiting');
             setTimeout(() => { window.location.href = 'dashboard.html'; }, 380);

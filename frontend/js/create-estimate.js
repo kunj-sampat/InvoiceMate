@@ -3,6 +3,8 @@
 
 let estimateItems = [];
 let estFxController = null;
+let estCustomers = [];
+let estCustController = null;
 
 function getActiveEstimateFxState() {
   return estFxController ? estFxController.getState() : { currency: 'INR', exchangeRate: 1.0, exchangeRateDate: null, exchangeRateSource: 'BASE_INR' };
@@ -45,6 +47,23 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  if (typeof initInlineCustomerController === 'function') {
+    estCustController = initInlineCustomerController({
+      selectId: 'customer-select',
+      fieldsContainerId: 'customer-fields',
+      actionsContainerId: 'new-customer-actions',
+      saveBtnId: 'save-new-customer-btn',
+      nameInputId: 'cust-name',
+      emailInputId: 'cust-email',
+      phoneInputId: 'cust-phone',
+      addressInputId: 'cust-address',
+      hideFieldsWhenNotNew: true,
+      getCustomers: () => estCustomers,
+      addCustomer: (created) => estCustomers.push(created),
+      onChange: updatePreview
+    });
+  }
+
   loadCustomers();
   loadSettings();
   addEstimateItem(); // Start with one empty row
@@ -74,13 +93,14 @@ async function loadCustomers() {
     const customers = await apiRequest('GET', '/api/customers');
     const select = document.getElementById('customer-select');
     if (!customers) return;
-    customers.forEach(c => {
+    estCustomers = Array.isArray(customers) ? customers : [];
+    estCustomers.forEach(c => {
       const opt = document.createElement('option');
       opt.value = c.id;
       opt.textContent = c.name;
       select.appendChild(opt);
     });
-    select.addEventListener('change', updatePreview);
+    if (estCustController) estCustController.syncFromSelect();
   } catch (e) {
     console.error('Could not load customers', e);
   }
@@ -95,17 +115,22 @@ async function loadSettings() {
     document.getElementById('estimate-number').value = 'EST-' + String(nextNum).padStart(3, '0');
     
     // Populate brand assets from server settings
-    localStorage.setItem('bizSettings', JSON.stringify(settings));
-    if (settings.logoPath) localStorage.setItem('userLogo', settings.logoPath);
-    else localStorage.removeItem('userLogo');
-    if (settings.signaturePath) localStorage.setItem('userSignature', settings.signaturePath);
-    else localStorage.removeItem('userSignature');
-    if (settings.businessName) localStorage.setItem('businessName', settings.businessName);
+    if (typeof window.syncUserSettingsToStorage === 'function') {
+      window.syncUserSettingsToStorage(settings);
+    } else {
+      localStorage.setItem('bizSettings', JSON.stringify(settings));
+      if (settings.logoPath) localStorage.setItem('userLogo', settings.logoPath);
+      else localStorage.removeItem('userLogo');
+      if (settings.signaturePath) localStorage.setItem('userSignature', settings.signaturePath);
+      else localStorage.removeItem('userSignature');
+      if (settings.businessName) localStorage.setItem('businessName', settings.businessName);
+      else localStorage.removeItem('businessName');
+    }
 
     // Populate sender company name
     const bizEl = document.getElementById('est-biz-name');
     if (bizEl && !bizEl.value) {
-      bizEl.value = settings.businessName || localStorage.getItem('businessName') || '';
+      bizEl.value = settings.businessName || '';
     }
 
     // Pre-fill GST default
@@ -213,10 +238,15 @@ function updatePreview() {
   const preview  = document.getElementById('estimate-preview');
   if (!preview) return;
 
-  const customerSelect = document.getElementById('customer-select');
-  const customerName = (customerSelect && customerSelect.value)
-    ? customerSelect.options[customerSelect.selectedIndex]?.text
-    : 'Customer Name';
+  const custData = estCustController ? estCustController.getSelectedCustomerData() : {
+    name: (document.getElementById('customer-select')?.value)
+      ? document.getElementById('customer-select').options[document.getElementById('customer-select').selectedIndex]?.text
+      : 'Customer Name',
+    email: '',
+    phone: '',
+    address: ''
+  };
+  const customerName = custData.name || 'Customer Name';
   const estDate   = formatDate(document.getElementById('estimate-date').value) || '-';
   const validDate = formatDate(document.getElementById('valid-until').value) || '-';
   const estNum    = document.getElementById('estimate-number').value || 'EST-001';
@@ -245,6 +275,9 @@ function updatePreview() {
     signatureUrl: localStorage.getItem('userSignature') || '',
     upiId: '',
     customerName: customerName,
+    customerEmail: custData.email,
+    customerPhone: custData.phone,
+    customerAddress: custData.address,
     notes: notes,
     currency: fx.currency,
     exchangeRate: fx.exchangeRate,
@@ -265,14 +298,20 @@ function updatePreview() {
 }
 
 async function saveEstimate(isDraft) {
-  const customerId = document.getElementById('customer-select').value;
-  if (!customerId) {
-    if (typeof showToast === 'function') showToast('Please select a customer', 'error');
-    return;
-  }
   const activeItems = estimateItems.filter(i => i.name && i.price > 0);
   if (activeItems.length === 0) {
     if (typeof showToast === 'function') showToast('Please add at least one item', 'error');
+    return;
+  }
+
+  let customerId = document.getElementById('customer-select').value;
+  if (estCustController) {
+    customerId = await estCustController.ensureCustomerSelected(false);
+  } else if (!customerId || customerId === 'new') {
+    customerId = null;
+    if (typeof showToast === 'function') showToast('Please select a customer', 'error');
+  }
+  if (!customerId) {
     return;
   }
 

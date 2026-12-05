@@ -7,6 +7,7 @@ let autoSaveTimer = null;
 let customers = [];
 let products = [];
 let fxController = null;
+let custController = null;
 
 function activeCurrency() {
   return fxController ? fxController.getCurrency() : 'INR';
@@ -43,6 +44,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  if (typeof initInlineCustomerController === 'function') {
+    custController = initInlineCustomerController({
+      selectId: 'customer-select',
+      fieldsContainerId: 'customer-fields',
+      actionsContainerId: 'new-customer-actions',
+      saveBtnId: 'save-new-customer-btn',
+      nameInputId: 'cust-name',
+      emailInputId: 'cust-email',
+      phoneInputId: 'cust-phone',
+      addressInputId: 'cust-address',
+      hideFieldsWhenNotNew: false,
+      getCustomers: () => customers,
+      addCustomer: (created) => customers.push(created),
+      onChange: () => {
+        updatePreview();
+        triggerAutoSave();
+      }
+    });
+  }
+
   await Promise.all([
     loadCustomers(),
     loadProducts(),
@@ -56,6 +77,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     generateDefaultInvoiceInfo();
   }
 
+  if (custController) custController.syncFromSelect();
   setupEventListeners();
   calculateTotals();
   updatePreview();
@@ -78,6 +100,7 @@ function checkAIDraft() {
         const nameField = document.getElementById('cust-name');
         if (nameField) nameField.value = draft.clientName;
       }
+      if (custController) custController.syncFromSelect();
     }
 
     if (draft.gstPercent !== undefined && document.getElementById('gst-rate')) {
@@ -301,27 +324,20 @@ async function loadUserSettings() {
   try {
     const settings = await apiRequest('GET', '/api/settings');
     if (settings) {
-      localStorage.setItem('bizSettings', JSON.stringify(settings));
-      if (settings.logoPath) {
-        localStorage.setItem('userLogo', settings.logoPath);
-      }
-      if (settings.signaturePath) {
-        localStorage.setItem('userSignature', settings.signaturePath);
+      if (typeof window.syncUserSettingsToStorage === 'function') {
+        window.syncUserSettingsToStorage(settings);
       } else {
-        localStorage.removeItem('userSignature');
-      }
-      if (settings.businessName) {
-        localStorage.setItem('businessName', settings.businessName);
+        localStorage.setItem('bizSettings', JSON.stringify(settings));
       }
       
       const bizNameInput = document.getElementById('inv-biz-name');
       if (bizNameInput && !bizNameInput.value) {
-        bizNameInput.value = settings.businessName || localStorage.getItem('businessName') || '';
+        bizNameInput.value = settings.businessName || '';
       }
 
       const upiInput = document.getElementById('inv-upi-id');
       if (upiInput && !upiInput.value) {
-        upiInput.value = settings.upiId || localStorage.getItem('userUpiId') || '';
+        upiInput.value = settings.upiId || '';
       }
       
       if (!editingInvoiceId) {
@@ -358,13 +374,6 @@ function generateDefaultInvoiceInfo() {
 function setupEventListeners() {
   initCatalogCustomDropdown();
   setupBarcodeScanner();
-  const custSelect = document.getElementById('customer-select');
-  if (custSelect) {
-    custSelect.addEventListener('change', () => {
-      updatePreview();
-      triggerAutoSave();
-    });
-  }
 
   const prodSelect = document.getElementById('product-select');
   if (prodSelect) {
@@ -665,21 +674,16 @@ function updatePreview() {
     bizSettings = JSON.parse(localStorage.getItem('bizSettings') || '{}');
   } catch(e){}
 
-  const custSelect = document.getElementById('customer-select');
-  let custName = document.getElementById('cust-name')?.value || 'Client Name';
-  let custEmail = document.getElementById('cust-email')?.value || '';
-  let custPhone = document.getElementById('cust-phone')?.value || '';
-  let custAddress = document.getElementById('cust-address')?.value || '';
-
-  if (custSelect && custSelect.value && custSelect.value !== 'new') {
-    const c = customers.find(x => String(x.id) === String(custSelect.value));
-    if (c) {
-      custName = c.name;
-      custEmail = c.email || '';
-      custPhone = c.phone || '';
-      custAddress = c.address || '';
-    }
-  }
+  const custData = custController ? custController.getSelectedCustomerData() : {
+    name: document.getElementById('cust-name')?.value || 'Client Name',
+    email: document.getElementById('cust-email')?.value || '',
+    phone: document.getElementById('cust-phone')?.value || '',
+    address: document.getElementById('cust-address')?.value || ''
+  };
+  const custName = custData.name;
+  const custEmail = custData.email;
+  const custPhone = custData.phone;
+  const custAddress = custData.address;
 
   const rawDate = (document.getElementById('inv-date') || document.getElementById('invoice-date'))?.value;
   const invNum = (document.getElementById('inv-number') || document.getElementById('invoice-number'))?.value || 'INV-0001';
@@ -699,7 +703,8 @@ function updatePreview() {
 
   const customBizName = document.getElementById('inv-biz-name')?.value;
   const activeBizName = customBizName || bizSettings.businessName || localStorage.getItem('businessName') || 'My Business';
-  const upiId = document.getElementById('inv-upi-id')?.value?.trim() || bizSettings.upiId || localStorage.getItem('userUpiId') || '';
+  const upiInputEl = document.getElementById('inv-upi-id');
+  const upiId = upiInputEl ? upiInputEl.value.trim() : (bizSettings.upiId || '');
 
   const fxState = fxController ? fxController.getState() : { currency: 'INR', exchangeRate: 1.0, exchangeRateDate: '', exchangeRateSource: 'BASE_INR' };
 
@@ -748,16 +753,20 @@ function triggerAutoSave() {
 }
 
 async function saveInvoice(isDraft, isAutoSave = false) {
-  const custSelect = document.getElementById('customer-select');
-  let customerId = custSelect ? custSelect.value : null;
-
   if (items.length === 0) {
     if(!isAutoSave && typeof showToast === 'function') showToast('Add at least one item', 'error');
     return;
   }
-  
-  if (!customerId || customerId === 'new') {
+
+  let customerId = document.getElementById('customer-select')?.value || null;
+  if (custController) {
+    customerId = await custController.ensureCustomerSelected(isAutoSave);
+  } else if (!customerId || customerId === 'new') {
+    customerId = null;
     if(!isAutoSave && typeof showToast === 'function') showToast('Please select or create a customer', 'error');
+  }
+
+  if (!customerId) {
     return;
   }
 
@@ -825,11 +834,14 @@ async function loadInvoiceForEditing(id) {
       document.getElementById('inv-biz-name').value = data.businessName;
     }
 
-    if (data.upiId && document.getElementById('inv-upi-id')) {
-      document.getElementById('inv-upi-id').value = data.upiId;
+    if (document.getElementById('inv-upi-id')) {
+      document.getElementById('inv-upi-id').value = data.upiId || '';
     }
 
-    if (document.getElementById('customer-select')) document.getElementById('customer-select').value = data.customerId;
+    if (document.getElementById('customer-select')) {
+      document.getElementById('customer-select').value = data.customerId;
+      if (custController) custController.syncFromSelect();
+    }
     const numEl = document.getElementById('inv-number') || document.getElementById('invoice-number');
     if (numEl) numEl.value = data.invoiceNumber;
     const dateEl = document.getElementById('inv-date') || document.getElementById('invoice-date');

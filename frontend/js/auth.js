@@ -16,18 +16,12 @@ document.addEventListener('DOMContentLoaded', () => {
       try {
         const data = await apiRequest('POST', '/api/auth/login', { email, password });
         if (data && data.token) {
-          localStorage.setItem('token', data.token);
-          localStorage.setItem('userName', data.name || '');
-          localStorage.setItem('userEmail', data.email || email);
-          if (data.logoPath) {
-            localStorage.setItem('userLogo', data.logoPath);
+          if (typeof window.applyAuthSession === 'function') {
+            window.applyAuthSession(data, { email });
           } else {
-            localStorage.removeItem('userLogo');
-          }
-          if (data.signaturePath) {
-            localStorage.setItem('userSignature', data.signaturePath);
-          } else {
-            localStorage.removeItem('userSignature');
+            localStorage.setItem('token', data.token);
+            localStorage.setItem('userName', data.name || '');
+            localStorage.setItem('userEmail', data.email || email);
           }
           window.location.href = 'dashboard.html';
         }
@@ -65,18 +59,12 @@ document.addEventListener('DOMContentLoaded', () => {
       try {
         const data = await apiRequest('POST', '/api/auth/register', { fullName, email, password, confirmPassword });
         if (data && data.token) {
-          localStorage.setItem('token', data.token);
-          localStorage.setItem('userName', data.name || fullName);
-          localStorage.setItem('userEmail', data.email || email);
-          if (data.logoPath) {
-            localStorage.setItem('userLogo', data.logoPath);
+          if (typeof window.applyAuthSession === 'function') {
+            window.applyAuthSession(data, { name: fullName, email });
           } else {
-            localStorage.removeItem('userLogo');
-          }
-          if (data.signaturePath) {
-            localStorage.setItem('userSignature', data.signaturePath);
-          } else {
-            localStorage.removeItem('userSignature');
+            localStorage.setItem('token', data.token);
+            localStorage.setItem('userName', data.name || fullName);
+            localStorage.setItem('userEmail', data.email || email);
           }
           window.location.href = 'dashboard.html';
         }

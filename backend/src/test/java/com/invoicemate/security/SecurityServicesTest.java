@@ -4,6 +4,8 @@ import com.invoicemate.config.JwtUtil;
 import com.invoicemate.dto.InvoiceItemRequest;
 import com.invoicemate.dto.InvoiceRequest;
 import com.invoicemate.dto.LoginRequest;
+import com.invoicemate.dto.SettingsRequest;
+import com.invoicemate.dto.SettingsResponse;
 import com.invoicemate.exception.BadRequestException;
 import com.invoicemate.exception.ResourceNotFoundException;
 import com.invoicemate.exception.UnauthorizedException;
@@ -232,5 +234,38 @@ class SecurityServicesTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test
+    void upiSettingsIsolatedPerUserAndBlankClearsToNull() {
+        UserService svc = new UserService(userRepository, invoiceRepository, itemRepository,
+                activityRepository, paymentRepository, customerRepository, productRepository,
+                expenseRepository, recurringInvoiceRepository, encoder);
+
+        User ownerA = new User();
+        ownerA.setId(11L);
+        ownerA.setEmail("owner-a@biz.in");
+        ownerA.setUpiId("8169412323@ptyes");
+
+        User ownerB = new User();
+        ownerB.setId(12L);
+        ownerB.setEmail("owner-b@biz.in");
+
+        assertEquals("8169412323@ptyes", SettingsResponse.from(ownerA).getUpiId());
+        assertNull(SettingsResponse.from(ownerB).getUpiId());
+
+        when(userRepository.findById(11L)).thenReturn(Optional.of(ownerA));
+        when(userRepository.save(any(User.class))).thenAnswer(a -> a.getArgument(0));
+
+        SettingsRequest trimReq = new SettingsRequest();
+        trimReq.setUpiId("  mynew@upi  ");
+        User updatedA = svc.updateSettings(11L, trimReq);
+        assertEquals("mynew@upi", updatedA.getUpiId());
+
+        SettingsRequest clearReq = new SettingsRequest();
+        clearReq.setUpiId("   ");
+        User clearedA = svc.updateSettings(11L, clearReq);
+        assertNull(clearedA.getUpiId());
+        assertNull(ownerB.getUpiId());
     }
 }

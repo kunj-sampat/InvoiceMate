@@ -130,12 +130,17 @@
                 });
 
                 if (res && res.token) {
-                    localStorage.setItem('token', res.token);
-                    localStorage.setItem('userName', res.fullName || res.name || 'User');
-                    localStorage.setItem('userEmail', res.email);
-                    if (res.businessName) localStorage.setItem('businessName', res.businessName);
-                    if (res.logoPath) localStorage.setItem('userLogo', res.logoPath);
-                    if (res.signaturePath) localStorage.setItem('userSignature', res.signaturePath);
+                    if (typeof window.applyAuthSession === 'function') {
+                        window.applyAuthSession(res);
+                    } else {
+                        if (typeof window.clearAuthSessionStorage === 'function') window.clearAuthSessionStorage();
+                        localStorage.setItem('token', res.token);
+                        localStorage.setItem('userName', res.fullName || res.name || 'User');
+                        localStorage.setItem('userEmail', res.email);
+                        if (res.businessName) localStorage.setItem('businessName', res.businessName);
+                        if (res.logoPath) localStorage.setItem('userLogo', res.logoPath);
+                        if (res.signaturePath) localStorage.setItem('userSignature', res.signaturePath);
+                    }
 
                     title.textContent = 'Sign-In Successful!';
                     msg.textContent = 'Setting up your workspace...';

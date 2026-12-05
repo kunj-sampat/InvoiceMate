@@ -171,7 +171,36 @@
                                 <label>Client / Customer</label>
                                 <select id="customer-select">
                                     <option value="">Select customer...</option>
+                                    <option value="new">+ Add new customer</option>
                                 </select>
+                            </div>
+                            <div id="customer-fields" style="display: none; margin-top: 14px; padding-top: 14px; border-top: 1px solid #e2e8f0;">
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label for="cust-name">Customer Name *</label>
+                                        <input type="text" id="cust-name" placeholder="John Doe or Acme Client">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="cust-email">Email Address</label>
+                                        <input type="email" id="cust-email" placeholder="client@example.com">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label for="cust-phone">WhatsApp / Phone</label>
+                                        <input type="text" id="cust-phone" placeholder="e.g. 9876543210">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="cust-address">Billing Address</label>
+                                        <input type="text" id="cust-address" placeholder="Client street address...">
+                                    </div>
+                                </div>
+                                <div id="new-customer-actions" style="display: none; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; padding-top: 10px; border-top: 1px dashed #cbd5e1;">
+                                    <span style="font-size: 12px; color: #64748b;">Enter new client details — save now or auto-create when saving the estimate.</span>
+                                    <button type="button" id="save-new-customer-btn" class="btn btn-primary" style="padding: 8px 14px; font-size: 12.5px; white-space: nowrap;">
+                                        Save Customer
+                                    </button>
+                                </div>
                             </div>
                         </div>
 

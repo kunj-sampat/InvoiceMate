@@ -98,7 +98,10 @@ public class UserService {
         if (req.getInvoiceHeading() != null) user.setInvoiceHeading(req.getInvoiceHeading());
         if (req.getFooterText() != null) user.setFooterText(req.getFooterText());
         if (req.getPaymentInstructions() != null) user.setPaymentInstructions(req.getPaymentInstructions());
-        if (req.getUpiId() != null) user.setUpiId(req.getUpiId());
+        if (req.getUpiId() != null) {
+            String trimmedUpi = req.getUpiId().trim();
+            user.setUpiId(trimmedUpi.isEmpty() ? null : trimmedUpi);
+        }
         if (req.getTheme() != null) user.setTheme(req.getTheme());
         if (req.getLogoPath() != null) {
             String sanitized = sanitizeAssetPath(req.getLogoPath(), "logos");

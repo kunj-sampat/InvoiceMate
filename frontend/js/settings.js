@@ -48,13 +48,12 @@ async function loadSettings() {
     // Appearance
     setVal('set-accent', data.accentColor || '#205646');
 
+    if (typeof window.syncUserSettingsToStorage === 'function') {
+      window.syncUserSettingsToStorage(data);
+    }
+
     // Dynamic UPI QR Settings
     setVal('set-upi-id', data.upiId || '');
-    if (data.upiId) {
-      localStorage.setItem('userUpiId', data.upiId);
-    } else {
-      localStorage.removeItem('userUpiId');
-    }
     const payeeEl = document.getElementById('upi-display-payee');
     if (payeeEl) {
       payeeEl.value = data.businessName || data.fullName || 'Merchant';
@@ -63,19 +62,9 @@ async function loadSettings() {
 
     // Logo
     updateLogoPreview(data.logoPath);
-    if (data.logoPath) {
-      localStorage.setItem('userLogo', data.logoPath);
-    } else {
-      localStorage.removeItem('userLogo');
-    }
 
     // Authorized Signature
     updateSignaturePreview(data.signaturePath, data.businessName || data.fullName);
-    if (data.signaturePath) {
-      localStorage.setItem('userSignature', data.signaturePath);
-    } else {
-      localStorage.removeItem('userSignature');
-    }
 
   } catch (error) {
     console.error('Settings load error:', error);
@@ -170,6 +159,11 @@ async function saveInvoiceSettings() {
     if (upiId !== undefined) {
       if (upiId) localStorage.setItem('userUpiId', upiId);
       else localStorage.removeItem('userUpiId');
+      try {
+        const cached = JSON.parse(localStorage.getItem('bizSettings') || '{}');
+        cached.upiId = upiId || null;
+        localStorage.setItem('bizSettings', JSON.stringify(cached));
+      } catch (e) {}
     }
     if(typeof showToast === 'function') showToast('Invoice settings saved', 'success');
   } catch (error) {
@@ -186,7 +180,14 @@ async function saveUpiSettings() {
     } else {
       localStorage.removeItem('userUpiId');
     }
-    if (typeof showToast === 'function') showToast('Business UPI ID saved successfully!', 'success');
+    try {
+      const cached = JSON.parse(localStorage.getItem('bizSettings') || '{}');
+      cached.upiId = upiId || null;
+      localStorage.setItem('bizSettings', JSON.stringify(cached));
+    } catch (e) {}
+    if (typeof showToast === 'function') {
+      showToast(upiId ? 'Business UPI ID saved successfully!' : 'Business UPI ID cleared for this account', 'success');
+    }
     updateSettingsUpiPreview();
   } catch (error) {
     if (typeof showToast === 'function') showToast(error.message || 'Failed to save UPI ID', 'error');

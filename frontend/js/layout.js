@@ -36,8 +36,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if (typeof logout === 'function') {
         logout();
       } else {
-        localStorage.removeItem('token');
-        localStorage.removeItem('userName');
+        if (typeof window.clearAuthSessionStorage === 'function') {
+          window.clearAuthSessionStorage();
+        } else {
+          ['token', 'userName', 'userEmail', 'businessName', 'userLogo', 'userSignature', 'userUpiId', 'bizSettings', 'invoza_session_uid', 'invoza_cmd_recent_v1']
+            .forEach(k => localStorage.removeItem(k));
+        }
+        sessionStorage.clear();
         window.location.href = 'login.html';
       }
     });
