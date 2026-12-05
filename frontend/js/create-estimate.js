@@ -251,8 +251,12 @@ function updatePreview() {
   const validDate = formatDate(document.getElementById('valid-until').value) || '-';
   const estNum    = document.getElementById('estimate-number').value || 'EST-001';
   const notes     = document.getElementById('estimate-notes').value || '';
+  let bizSettings = {};
+  try {
+    bizSettings = JSON.parse(localStorage.getItem('bizSettings') || '{}');
+  } catch (e) {}
   const customBiz = document.getElementById('est-biz-name')?.value;
-  const biz       = customBiz || localStorage.getItem('businessName') || localStorage.getItem('userName') || 'InvoiceMate Studio';
+  const biz       = customBiz || bizSettings.businessName || localStorage.getItem('businessName') || bizSettings.fullName || localStorage.getItem('userName') || 'Your Business';
   const fx        = getActiveEstimateFxState();
 
   const subtotal = estimateItems.reduce((sum, i) => sum + (i.quantity || 1) * (i.price || 0), 0);
@@ -271,8 +275,11 @@ function updatePreview() {
     dueDate: validDate,
     dueLabel: 'Valid Until',
     bizName: biz,
-    logoUrl: localStorage.getItem('userLogo') || '',
-    signatureUrl: localStorage.getItem('userSignature') || '',
+    bizAddress: bizSettings.businessAddress || '',
+    bizPhone: bizSettings.businessPhone || '',
+    bizEmail: bizSettings.businessEmail || localStorage.getItem('userEmail') || '',
+    logoUrl: bizSettings.logoPath || localStorage.getItem('userLogo') || '',
+    signatureUrl: bizSettings.signaturePath || localStorage.getItem('userSignature') || '',
     upiId: '',
     customerName: customerName,
     customerEmail: custData.email,

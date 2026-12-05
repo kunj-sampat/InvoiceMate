@@ -702,7 +702,7 @@ function updatePreview() {
   const advancePaid = Number(document.getElementById('advance-paid')?.value) || 0;
 
   const customBizName = document.getElementById('inv-biz-name')?.value;
-  const activeBizName = customBizName || bizSettings.businessName || localStorage.getItem('businessName') || 'My Business';
+  const activeBizName = customBizName || bizSettings.businessName || localStorage.getItem('businessName') || bizSettings.fullName || localStorage.getItem('userName') || 'Your Business';
   const upiInputEl = document.getElementById('inv-upi-id');
   const upiId = upiInputEl ? upiInputEl.value.trim() : (bizSettings.upiId || '');
 
@@ -719,8 +719,8 @@ function updatePreview() {
     exchangeRateDate: fxState.exchangeRateDate,
     exchangeRateSource: fxState.exchangeRateSource,
     bizName: activeBizName,
-    bizAddress: bizSettings.businessAddress || 'India',
-    bizPhone: bizSettings.businessPhone || '+91 98765 43210',
+    bizAddress: bizSettings.businessAddress || '',
+    bizPhone: bizSettings.businessPhone || '',
     bizEmail: bizSettings.businessEmail || localStorage.getItem('userEmail') || '',
     logoUrl: bizSettings.logoPath || localStorage.getItem('userLogo') || '',
     signatureUrl: bizSettings.signaturePath || localStorage.getItem('userSignature') || '',

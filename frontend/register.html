@@ -57,14 +57,14 @@
         <div id="error-msg" class="auth-error-banner"></div>
 
         <!-- Email OTP Registration Form -->
-        <form id="otp-register-form" style="display:none;">
+        <form id="otp-register-form" autocomplete="off" style="display:none;">
             <div class="auth-field-group">
                 <label class="auth-field-label" for="otp-reg-name">Full Name *</label>
                 <div class="auth-input-pill-wrap">
                     <span class="auth-field-icon">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
                     </span>
-                    <input type="text" id="otp-reg-name" class="auth-input-pill has-icon" placeholder="e.g. Kunj Sampat" required autocomplete="name">
+                    <input type="text" id="otp-reg-name" class="auth-input-pill has-icon" placeholder="e.g. Priya Sharma" required autocomplete="one-time-code" data-lpignore="true" data-1p-ignore>
                 </div>
             </div>
             <div class="auth-field-group">
@@ -73,7 +73,7 @@
                     <span class="auth-field-icon">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>
                     </span>
-                    <input type="text" id="otp-reg-biz" class="auth-input-pill has-icon" placeholder="e.g. K.D Caterers">
+                    <input type="text" id="otp-reg-biz" class="auth-input-pill has-icon" placeholder="e.g. Horizon Traders" autocomplete="one-time-code" data-lpignore="true" data-1p-ignore>
                 </div>
             </div>
             <div class="auth-field-group">
@@ -82,7 +82,7 @@
                     <span class="auth-field-icon">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
                     </span>
-                    <input type="email" id="otp-reg-email" class="auth-input-pill has-icon" placeholder="you@company.com" required autocomplete="email">
+                    <input type="email" id="otp-reg-email" class="auth-input-pill has-icon" placeholder="you@company.com" required autocomplete="one-time-code" data-lpignore="true" data-1p-ignore>
                 </div>
             </div>
             <div id="otp-reg-step-2" style="display:none;">
@@ -107,14 +107,14 @@
         </form>
 
         <!-- Form -->
-        <form id="register-form">
+        <form id="register-form" autocomplete="off">
             <div class="auth-field-group">
                 <label class="auth-field-label" for="full-name">Full Name *</label>
                 <div class="auth-input-pill-wrap">
                     <span class="auth-field-icon">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
                     </span>
-                    <input type="text" id="full-name" class="auth-input-pill has-icon" placeholder="e.g. Alex Morgan" required autocomplete="name">
+                    <input type="text" id="full-name" class="auth-input-pill has-icon" placeholder="e.g. Alex Morgan" required autocomplete="one-time-code" data-lpignore="true" data-1p-ignore>
                 </div>
             </div>
 
@@ -124,7 +124,7 @@
                     <span class="auth-field-icon">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>
                     </span>
-                    <input type="text" id="business-name" class="auth-input-pill has-icon" placeholder="e.g. Morgan Studios Pvt Ltd" required>
+                    <input type="text" id="business-name" class="auth-input-pill has-icon" placeholder="e.g. Morgan Studios Pvt Ltd" required autocomplete="one-time-code" data-lpignore="true" data-1p-ignore>
                 </div>
             </div>
 
@@ -134,7 +134,7 @@
                     <span class="auth-field-icon">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
                     </span>
-                    <input type="email" id="email" class="auth-input-pill has-icon" placeholder="alex@morganstudios.com" required autocomplete="email">
+                    <input type="email" id="email" class="auth-input-pill has-icon" placeholder="you@company.com" required autocomplete="one-time-code" data-lpignore="true" data-1p-ignore>
                 </div>
             </div>
 

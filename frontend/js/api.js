@@ -346,7 +346,8 @@ function _purgeStaleProfileStorage() {
     'userName', 'userEmail', 'businessName', 'userLogo', 'userSignature',
     'userUpiId', 'bizSettings', 'invoza_session_uid', 'invoza_ai_rate_lock',
     'invoza_cmd_recent_v1', 'invoza_user_tier', 'invoza_tier_owner',
-    'invoza_pro_expiry', 'invoza_theme', 'invoza_accent'
+    'invoza_pro_expiry', 'invoza_theme', 'invoza_accent',
+    'invoicemate_calendar_tasks'
   ];
   profileKeys.forEach(k => localStorage.removeItem(k));
   if (typeof _apiCache !== 'undefined' && _apiCache.invalidateAll) {
@@ -926,13 +927,15 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
   const dueDate = esc(doc.dueDate || '-');
   const dueLabel = esc(doc.dueLabel || (isEstimateDoc ? 'Valid Until' : 'Due Date'));
 
-  // Prioritize Company / Business Name over user personal name
-  const rawBizName = doc.businessName || doc.bizName || localStorage.getItem('businessName') || 'My Business';
+  // Prioritize Company / Business Name over user personal name without stamping fake address/phone across accounts
+  const rawBizName = doc.businessName || doc.bizName || localStorage.getItem('businessName') || localStorage.getItem('userName') || 'Your Business';
   const bizName = esc(rawBizName);
-  const bizInitial = esc((rawBizName || 'M').trim().charAt(0).toUpperCase());
-  const bizAddress = esc(doc.businessAddress || doc.bizAddress || 'Mumbai, Maharashtra, India');
-  const bizPhone = esc(doc.businessPhone || doc.bizPhone || '+91 98765 43210');
-  const bizEmail = esc(doc.businessEmail || doc.bizEmail || localStorage.getItem('userEmail') || 'billing@invoicemate.in');
+  const bizInitial = esc((rawBizName || 'Y').trim().charAt(0).toUpperCase());
+  const bizAddress = esc(doc.businessAddress || doc.bizAddress || '');
+  const bizPhone = esc(doc.businessPhone || doc.bizPhone || '');
+  const bizEmail = esc(doc.businessEmail || doc.bizEmail || localStorage.getItem('userEmail') || '');
+  const bizContactLine = [bizAddress, bizPhone, bizEmail].filter(Boolean).join(' &bull; ');
+  const clsContactLine = [bizAddress, bizPhone].filter(Boolean).join(' &bull; ');
 
   const custName = esc(doc.customerName || 'Client Name');
   const custEmail = esc(doc.customerEmail || '');
@@ -1068,9 +1071,9 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
           <div class="biz-party-box" style="text-align:right;">
             <h4>${docTitle} From:</h4>
             <h3>${bizName}</h3>
-            <p>${bizAddress}</p>
-            <p>Phone: ${bizPhone}</p>
-            <p>Email: ${bizEmail}</p>
+            ${bizAddress ? `<p>${bizAddress}</p>` : ''}
+            ${bizPhone ? `<p>Phone: ${bizPhone}</p>` : ''}
+            ${bizEmail ? `<p>Email: ${bizEmail}</p>` : ''}
           </div>
         </div>
 
@@ -1127,7 +1130,7 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
       </div>
 
       <div class="biz-footer">
-        <div><span>${bizPhone}</span> &bull; <span>${bizEmail}</span> &bull; <span>${bizAddress}</span></div>
+        <div>${[bizPhone, bizEmail, bizAddress].filter(Boolean).map(p => `<span>${p}</span>`).join(' &bull; ')}</div>
         <strong>Thank You For Your Business</strong>
       </div>
       ${watermarkHtml}
@@ -1164,7 +1167,7 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
         <div class="mod-brand">
           ${logoHtml}
           <h2>${bizName}</h2>
-          <p>${bizAddress} &bull; ${bizPhone} &bull; ${bizEmail}</p>
+          ${bizContactLine ? `<p>${bizContactLine}</p>` : ''}
         </div>
         <div class="mod-title-col">
           <h1>${docTitle}</h1>
@@ -1274,8 +1277,8 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
         <div class="min-biz" style="text-align:right;">
           ${logoHtml}
           <h2>${bizName}</h2>
-          <p>${bizEmail}</p>
-          <p>${bizPhone}</p>
+          ${bizEmail ? `<p>${bizEmail}</p>` : ''}
+          ${bizPhone ? `<p>${bizPhone}</p>` : ''}
         </div>
       </div>
 
@@ -1376,7 +1379,7 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
       <div>
         ${logoHtml}
         <h2>${bizName}</h2>
-        <p>${bizAddress} &bull; ${bizPhone}</p>
+        ${clsContactLine ? `<p>${clsContactLine}</p>` : ''}
       </div>
       <div class="cls-stamp">${docTitle}</div>
     </div>

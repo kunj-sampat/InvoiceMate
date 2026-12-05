@@ -5,7 +5,16 @@
 (function (window) {
   'use strict';
 
-  const STORAGE_KEY = 'invoicemate_calendar_tasks';
+  function getStorageKey() {
+    try {
+      const owner = localStorage.getItem('invoza_session_uid')
+        || (localStorage.getItem('userEmail') || '').trim().toLowerCase()
+        || 'guest';
+      return `invoicemate_calendar_tasks_${owner}`;
+    } catch (e) {
+      return 'invoicemate_calendar_tasks_guest';
+    }
+  }
 
   const monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -26,35 +35,19 @@
   }
 
   function getStoredTasks() {
+    const key = getStorageKey();
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(key);
       if (raw) return JSON.parse(raw);
     } catch (e) {
       console.warn('Failed to parse calendar tasks', e);
     }
-
-    // Default starter tasks for business owners
-    const todayKey = toDateKey(new Date());
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const tomorrowKey = toDateKey(tomorrow);
-
-    const initial = {};
-    initial[todayKey] = [
-      { id: 't1', title: 'Follow up with client on pending invoice payment', time: '11:30', isAllDay: false, completed: false },
-      { id: 't2', title: 'Review operational expenses and tax receipts', time: '', isAllDay: true, completed: false }
-    ];
-    initial[tomorrowKey] = [
-      { id: 't3', title: 'GST GSTR-1 preparation & reconciliation', time: '15:00', isAllDay: false, completed: false }
-    ];
-
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
-    return initial;
+    return {};
   }
 
   function saveStoredTasks(data) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      localStorage.setItem(getStorageKey(), JSON.stringify(data));
     } catch (e) {
       console.error('Failed to save calendar tasks', e);
     }
@@ -201,7 +194,7 @@
     // Add Task Handler
     const addBtn = document.getElementById('btn-add-task');
     const titleInput = document.getElementById('new-task-title-input');
-    
+
     function handleAddTask() {
       const title = titleInput?.value.trim();
       if (!title) return;
