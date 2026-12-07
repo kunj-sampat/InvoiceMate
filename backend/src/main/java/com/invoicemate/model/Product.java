@@ -41,7 +41,13 @@ public class Product {
 
     @Column(name = "cost_price")
     private Double costPrice;
-    
+
+    @Column(length = 8)
+    private String currency = "INR";
+
+    @Column(name = "exchange_rate")
+    private Double exchangeRate = 1.0;
+
     @Column(nullable = false)
     private boolean trackInventory = true;
     
@@ -62,11 +68,18 @@ public class Product {
         updatedAt = createdAt;
         if (category == null || category.isEmpty()) category = "PRODUCT";
         if (unit == null || unit.isEmpty()) unit = "pcs";
+        normalizeFxFields();
     }
 
     @PreUpdate
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
+        normalizeFxFields();
+    }
+
+    private void normalizeFxFields() {
+        this.currency = getCurrency();
+        this.exchangeRate = getExchangeRate();
     }
 
     public Long getId() { return id; }
@@ -91,6 +104,22 @@ public class Product {
     public void setPrice(double price) { this.price = price; }
     public Double getCostPrice() { return costPrice; }
     public void setCostPrice(Double costPrice) { this.costPrice = costPrice; }
+    public String getCurrency() {
+        return (currency == null || currency.isBlank()) ? "INR" : currency.trim().toUpperCase(java.util.Locale.ROOT);
+    }
+    public void setCurrency(String currency) {
+        this.currency = (currency == null || currency.isBlank()) ? "INR" : currency.trim().toUpperCase(java.util.Locale.ROOT);
+    }
+    public double getExchangeRate() {
+        if ("INR".equals(getCurrency())) return 1.0;
+        return (exchangeRate != null && exchangeRate > 0 && !Double.isNaN(exchangeRate) && !Double.isInfinite(exchangeRate))
+                ? exchangeRate : 1.0;
+    }
+    public void setExchangeRate(Double exchangeRate) { this.exchangeRate = exchangeRate; }
+    public double toInr(double amount) {
+        if ("INR".equals(getCurrency())) return amount;
+        return Math.round(amount * getExchangeRate() * 100.0) / 100.0;
+    }
     public boolean isTrackInventory() { return trackInventory; }
     public void setTrackInventory(boolean trackInventory) { this.trackInventory = trackInventory; }
     public int getStockQuantity() { return stockQuantity; }

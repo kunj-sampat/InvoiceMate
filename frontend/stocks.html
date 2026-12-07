@@ -241,7 +241,7 @@
                         <h1>Low Stock Radar &amp; Reorders</h1>
                         <p>Live inventory depletion monitor with automated reorder calculations and 1-click vendor restock dispatch.</p>
                     </div>
-                    <div style="display: flex; gap: 8px;">
+                    <div class="invoza-toolbar-actions">
                         <button id="export-radar-btn" class="btn btn-secondary">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                             <span>Export Radar CSV</span>
@@ -309,7 +309,7 @@
 
                         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                             <div style="display:inline-flex; align-items:center; background:#ffffff; border:1px solid #cbd5e1; border-radius:10px; padding:0 10px; height:38px;">
-                                <span style="font-size:12px; font-weight:700; color:#64748b; margin-right:5px;">&#8377;</span>
+                                <span id="ai-stock-budget-sym" style="font-size:12px; font-weight:700; color:#64748b; margin-right:5px;">&#8377;</span>
                                 <input type="number" id="ai-stock-budget" min="0" step="100" placeholder="Max Budget (optional)" style="border:none; outline:none; background:transparent; font-size:13px; width:155px; color:#0f172a;">
                             </div>
                             <button type="button" id="btn-run-stock-ai" class="btn btn-primary" style="height:38px; padding:0 16px; display:inline-flex; align-items:center; gap:7px;">

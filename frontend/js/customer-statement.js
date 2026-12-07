@@ -1,6 +1,18 @@
 // customer-statement.js
 
 document.addEventListener('DOMContentLoaded', () => {
+  if (typeof initDisplayCurrencySwitcher === 'function') {
+    const hdr = document.querySelector('.invoza-page-header');
+    let toolbarSlot = hdr ? hdr.querySelector('.invoza-toolbar-actions') : null;
+    if (hdr && !toolbarSlot) {
+      toolbarSlot = document.createElement('div');
+      toolbarSlot.className = 'invoza-toolbar-actions';
+      hdr.appendChild(toolbarSlot);
+    }
+    initDisplayCurrencySwitcher(() => {
+      if (currentStatement) renderStatement(currentStatement);
+    }, toolbarSlot);
+  }
   setDefaultDates();
   loadCustomers();
 
@@ -70,6 +82,8 @@ function renderStatement(stmt) {
 
   const fmt = n => {
     if (n === null || n === undefined) return '-';
+    if (typeof formatDisplayCurrency === 'function') return formatDisplayCurrency(n);
+    if (typeof formatCurrency === 'function') return formatCurrency(n, 'INR');
     return '\u20B9' + parseFloat(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
 

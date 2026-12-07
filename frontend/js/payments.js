@@ -1,9 +1,15 @@
 // js/payments.js
 
 let _allPayments = [];
+let _filteredPayments = null;
 let _selectedInvoice = null;
 
 document.addEventListener('DOMContentLoaded', () => {
+  if (typeof initDisplayCurrencySwitcher === 'function') {
+    initDisplayCurrencySwitcher(() => {
+      renderPayments(_filteredPayments || _allPayments);
+    }, '.invoza-page-header .invoza-toolbar-actions');
+  }
   loadPayments();
 
   // Set default date to today
@@ -21,6 +27,7 @@ async function loadPayments() {
   try {
     const data = await apiRequest('GET', '/api/payments');
     _allPayments = data || [];
+    _filteredPayments = _allPayments;
     renderPayments(_allPayments);
   } catch (error) {
     if (typeof showToast === 'function') showToast('Failed to load payment records.', 'error');
@@ -46,6 +53,14 @@ function renderPayments(payments) {
       ? '<span style="display:inline-block; margin-left:8px; background:#dcfce7; color:#166534; border-radius:4px; padding:1px 8px; font-size:11px; font-weight:600; vertical-align:middle;">Paid in Full</span>'
       : '';
 
+    const payCurr = p.currency || 'INR';
+    const amtMeta = typeof formatAmountDisplayMeta === 'function'
+      ? formatAmountDisplayMeta(p.amount, payCurr, p.exchangeRate || 1.0)
+      : { primary: formatCurrency(p.amount, payCurr), secondary: '' };
+    const secHtml = amtMeta.secondary
+      ? `<div style="font-size:11px;color:#64748b;">&approx; ${amtMeta.secondary}</div>`
+      : '';
+
     const esc = window.escapeHtml || ((s) => String(s ?? ''));
     const tr = document.createElement('tr');
     tr.innerHTML = `
@@ -55,7 +70,10 @@ function renderPayments(payments) {
         ${paidBadge}
       </td>
       <td>${esc(p.customerName || 'N/A')}</td>
-      <td style="text-align:right;">${formatCurrency(p.amount, p.currency || 'INR')}</td>
+      <td style="text-align:right;">
+        <div style="font-weight:700;">${amtMeta.primary}</div>
+        ${secHtml}
+      </td>
       <td>${esc(formatMethod(p.paymentMethod))}</td>
       <td>${p.notes ? esc(p.notes) : '<span style="color:#94a3b8;">—</span>'}</td>
     `;
@@ -94,6 +112,7 @@ function applyFilters() {
     return matchSearch && matchFrom && matchTo;
   });
 
+  _filteredPayments = filtered;
   renderPayments(filtered);
 }
 
@@ -125,6 +144,8 @@ function resetModal() {
   document.getElementById('pm-invoice-summary').style.display = 'none';
   document.getElementById('fully-paid-banner').style.display = 'none';
   document.getElementById('pm-submit-btn').disabled = false;
+  const amtLbl = document.getElementById('pm-amount-label');
+  if (amtLbl) amtLbl.innerHTML = 'Amount (&#8377;) <span style="color:var(--danger)">*</span>';
 }
 
 // ─── Invoice Dropdown ─────────────────────────────────────────────────────────
@@ -182,6 +203,12 @@ function onInvoiceSelected() {
   const invCurr     = inv.currency || 'INR';
   const isForeign   = invCurr !== 'INR';
   const fxRate      = (isForeign && Number(inv.exchangeRate) > 0) ? Number(inv.exchangeRate) : 1.0;
+
+  const amtLbl = document.getElementById('pm-amount-label');
+  if (amtLbl) {
+    const sym = typeof getCurrencyMeta === 'function' ? getCurrencyMeta(invCurr).symbol.trim() : '₹';
+    amtLbl.innerHTML = `Amount (${sym}) <span style="color:var(--danger)">*</span>`;
+  }
 
   // Show summary panel
   document.getElementById('pm-grand-total').textContent = formatCurrency(grandTotal, invCurr);

@@ -344,28 +344,36 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="expense-input-amount">Amount (&#8377;) *</label>
-                        <input type="number" id="expense-input-amount" step="0.01" min="0" placeholder="0.00" required>
+                        <label for="expense-input-currency">Currency</label>
+                        <select id="expense-input-currency">
+                            <option value="INR" selected>INR (&#8377;) &mdash; Indian Rupee</option>
+                        </select>
                     </div>
                 </div>
 
                 <div class="form-row">
                     <div class="form-group">
-                        <label for="expense-input-date">Expense Date *</label>
-                        <input type="date" id="expense-input-date" required>
+                        <label for="expense-input-amount" id="expense-input-amount-label">Amount (&#8377;) *</label>
+                        <input type="number" id="expense-input-amount" step="0.01" min="0" placeholder="0.00" required>
+                        <small id="expense-fx-preview" style="display:none; color:#047857; font-size:11.5px; font-weight:600; margin-top:4px;"></small>
                     </div>
 
                     <div class="form-group">
-                        <label for="expense-input-method">Payment Method</label>
-                        <select id="expense-input-method">
-                            <option value="Bank Transfer">Bank Transfer</option>
-                            <option value="UPI">UPI</option>
-                            <option value="Card">Card</option>
-                            <option value="Cash">Cash</option>
-                            <option value="Cheque">Cheque</option>
-                            <option value="Other">Other</option>
-                        </select>
+                        <label for="expense-input-date">Expense Date *</label>
+                        <input type="date" id="expense-input-date" required>
                     </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="expense-input-method">Payment Method</label>
+                    <select id="expense-input-method">
+                        <option value="Bank Transfer">Bank Transfer</option>
+                        <option value="UPI">UPI</option>
+                        <option value="Card">Card</option>
+                        <option value="Cash">Cash</option>
+                        <option value="Cheque">Cheque</option>
+                        <option value="Other">Other</option>
+                    </select>
                 </div>
 
                 <div class="form-group">

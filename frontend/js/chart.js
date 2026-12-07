@@ -169,7 +169,12 @@ function drawInvozaCashFlowBarChart(canvasId, monthlyData = []) {
     return;
   }
 
-  // Find max value across all months for scale
+  // Convert monthly INR totals into active display currency for Y-axis scaling & labels
+  const toDisp = val => typeof convertFromInr === 'function' ? convertFromInr(val) : Number(val || 0);
+  const fmtDisp = valInr => typeof formatDisplayCurrency === 'function'
+    ? formatDisplayCurrency(valInr)
+    : `₹${Number(valInr || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
   let maxVal = 0;
   monthlyData.forEach(m => {
     if (m.billed > maxVal) maxVal = m.billed;
@@ -177,9 +182,11 @@ function drawInvozaCashFlowBarChart(canvasId, monthlyData = []) {
   });
 
   if (maxVal === 0) maxVal = 10000;
-  // Round maxVal up to clean interval
-  const magnitude = Math.pow(10, Math.floor(Math.log10(maxVal)));
-  maxVal = Math.ceil((maxVal * 1.15) / magnitude) * magnitude;
+  const maxDisp = Math.max(toDisp(maxVal), 1);
+  const magnitude = Math.pow(10, Math.floor(Math.log10(maxDisp)));
+  const niceMaxDisp = Math.ceil((maxDisp * 1.15) / magnitude) * magnitude;
+  const dispScaleFactor = maxVal / maxDisp;
+  maxVal = niceMaxDisp * dispScaleFactor;
 
   // Draw 4 dashed horizontal guide lines
   const steps = 4;
@@ -188,8 +195,8 @@ function drawInvozaCashFlowBarChart(canvasId, monthlyData = []) {
   ctx.setLineDash([3, 4]);
 
   for (let i = 0; i <= steps; i++) {
-    const val = (maxVal / steps) * i;
-    const y = padTop + plotHeight - (val / maxVal) * plotHeight;
+    const valInr = (maxVal / steps) * i;
+    const y = padTop + plotHeight - (valInr / maxVal) * plotHeight;
     ctx.beginPath();
     ctx.moveTo(padLeft, y);
     ctx.lineTo(width - padRight, y);
@@ -200,10 +207,15 @@ function drawInvozaCashFlowBarChart(canvasId, monthlyData = []) {
     ctx.fillStyle = '#94a3b8';
     ctx.font = '10px -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.textAlign = 'right';
-    let label = '₹0';
-    if (val >= 100000) label = `₹${(val / 100000).toFixed(1)}L`;
-    else if (val >= 1000) label = `₹${Math.round(val / 1000)}k`;
-    else if (val > 0) label = `₹${Math.round(val)}`;
+    let label = '';
+    if (typeof formatCompactDisplayAxis === 'function') {
+      label = formatCompactDisplayAxis(valInr);
+    } else {
+      label = '₹0';
+      if (valInr >= 100000) label = `₹${(valInr / 100000).toFixed(1)}L`;
+      else if (valInr >= 1000) label = `₹${Math.round(valInr / 1000)}k`;
+      else if (valInr > 0) label = `₹${Math.round(valInr)}`;
+    }
     ctx.fillText(label, padLeft - 6, y + 3);
     ctx.setLineDash([3, 4]);
   }
@@ -297,11 +309,11 @@ function drawInvozaCashFlowBarChart(canvasId, monthlyData = []) {
         <div class="chart-tooltip-title">${closest.fullDate}</div>
         <div class="chart-tooltip-row">
           <span style="color:#205646; font-weight:600;">■ Billed:</span>
-          <strong>₹${closest.billed.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+          <strong>${fmtDisp(closest.billed)}</strong>
         </div>
         <div class="chart-tooltip-row">
           <span style="color:#10b981; font-weight:600;">■ Collected:</span>
-          <strong>₹${closest.collected.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+          <strong>${fmtDisp(closest.collected)}</strong>
         </div>
       `;
     } else if (tip) {

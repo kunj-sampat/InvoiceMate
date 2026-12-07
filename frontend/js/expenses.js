@@ -2,10 +2,79 @@
 
 let currentExpenses = [];
 let currentProfitData = null;
+let lastExpensesPaged = null;
 let currentExpPage = 0;
 let expPageSize = 10;
+let expModalFxRate = 1.0;
+let expModalFxSeq = 0;
+
+function syncExpenseModalCurrencyUi(fetchRate = false) {
+  const currSel = document.getElementById('expense-input-currency');
+  const amtLbl = document.getElementById('expense-input-amount-label');
+  const preview = document.getElementById('expense-fx-preview');
+  const amtInput = document.getElementById('expense-input-amount');
+
+  const code = typeof normalizeCurrencyCode === 'function'
+    ? normalizeCurrencyCode(currSel?.value || 'INR')
+    : (currSel?.value || 'INR');
+  const sym = typeof getCurrencyMeta === 'function' ? getCurrencyMeta(code).symbol.trim() : '₹';
+
+  if (amtLbl) amtLbl.innerHTML = `Amount (${sym}) *`;
+
+  if (code === 'INR') {
+    expModalFxRate = 1.0;
+    if (preview) {
+      preview.style.display = 'none';
+      preview.textContent = '';
+    }
+    return;
+  }
+
+  const updatePreviewText = (rate) => {
+    if (!preview) return;
+    const rawAmt = Number(amtInput?.value || 0);
+    const rateTxt = typeof formatFxRate === 'function' ? formatFxRate(rate) : Number(rate).toFixed(2);
+    const inrVal = Math.round(rawAmt * rate * 100) / 100;
+    preview.style.display = 'block';
+    preview.textContent = rawAmt > 0
+      ? `1 ${code} = ₹${rateTxt} • Saved in INR as ${formatCurrency(inrVal, 'INR')}`
+      : `1 ${code} = ₹${rateTxt} (Live ECB rate)`;
+  };
+
+  if (!fetchRate && expModalFxRate > 0 && expModalFxRate !== 1) {
+    updatePreviewText(expModalFxRate);
+    return;
+  }
+
+  const seq = ++expModalFxSeq;
+  if (preview) {
+    preview.style.display = 'block';
+    preview.textContent = `Fetching live ${code} → INR ECB rate...`;
+  }
+  if (typeof fetchLiveForexRate === 'function') {
+    fetchLiveForexRate(code)
+      .then(quote => {
+        if (seq !== expModalFxSeq || (currSel && currSel.value !== code)) return;
+        const rate = Number(quote?.rate || 0);
+        if (rate > 0) {
+          expModalFxRate = rate;
+          updatePreviewText(rate);
+        }
+      })
+      .catch(() => {
+        if (seq !== expModalFxSeq) return;
+        if (preview) preview.textContent = 'Live ECB rate unavailable — switch back to INR or retry';
+      });
+  }
+}
 
 document.addEventListener('DOMContentLoaded', () => {
+  if (typeof initDisplayCurrencySwitcher === 'function') {
+    initDisplayCurrencySwitcher(() => {
+      if (currentProfitData) renderProfitSummary(currentProfitData);
+      if (lastExpensesPaged) renderExpensesTable(lastExpensesPaged);
+    }, '.invoza-page-header > div:last-child');
+  }
   initExpensesPage();
   setupEventListeners();
   loadProfitSummary();
@@ -67,6 +136,17 @@ function setupEventListeners() {
   // Export CSV
   document.getElementById('export-expenses-csv')?.addEventListener('click', exportExpensesCsv);
 
+  // Expense modal currency switcher
+  const expCurrSel = document.getElementById('expense-input-currency');
+  if (expCurrSel && typeof populateCurrencySelect === 'function') {
+    populateCurrencySelect(expCurrSel, 'INR');
+  }
+  expCurrSel?.addEventListener('change', () => {
+    expModalFxRate = 1.0;
+    syncExpenseModalCurrencyUi(true);
+  });
+  document.getElementById('expense-input-amount')?.addEventListener('input', () => syncExpenseModalCurrencyUi(false));
+
   // AI Receipt Scanner Modal (#1)
   initReceiptScanner();
 }
@@ -84,17 +164,29 @@ async function loadProfitSummary(from = null, to = null) {
     if (!summary) return;
 
     currentProfitData = summary;
+    renderProfitSummary(summary);
+  } catch (error) {
+    console.error('Failed to load profit summary', error);
+  }
+}
 
+function fmtExpCurrency(inrVal) {
+  return typeof formatDisplayCurrency === 'function'
+    ? formatDisplayCurrency(inrVal)
+    : formatCurrency(inrVal);
+}
+
+function renderProfitSummary(summary) {
     const setEl = (id, val) => {
       const el = document.getElementById(id);
       if (el) el.textContent = val;
     };
 
-    setEl('kpi-total-invoiced', formatCurrency(summary.totalInvoiced || 0));
-    setEl('kpi-total-collected', formatCurrency(summary.totalCollected || 0));
-    setEl('kpi-total-expenses', formatCurrency(summary.totalExpenses || 0));
-    setEl('kpi-pending-amount', formatCurrency(summary.pendingAmount || 0));
-    setEl('kpi-net-profit', formatCurrency(summary.netProfit || 0));
+    setEl('kpi-total-invoiced', fmtExpCurrency(summary.totalInvoiced || 0));
+    setEl('kpi-total-collected', fmtExpCurrency(summary.totalCollected || 0));
+    setEl('kpi-total-expenses', fmtExpCurrency(summary.totalExpenses || 0));
+    setEl('kpi-pending-amount', fmtExpCurrency(summary.pendingAmount || 0));
+    setEl('kpi-net-profit', fmtExpCurrency(summary.netProfit || 0));
 
     setEl('kpi-invoice-count', `${summary.invoiceCount || 0} billed invoices`);
     setEl('kpi-expense-count', `${summary.expenseCount || 0} recorded items`);
@@ -103,10 +195,6 @@ async function loadProfitSummary(from = null, to = null) {
     if (summary.monthlyBreakdown && summary.monthlyBreakdown.length > 0) {
       drawExpenseProfitBarChart('expense-profit-canvas', summary.monthlyBreakdown);
     }
-
-  } catch (error) {
-    console.error('Failed to load profit summary', error);
-  }
 }
 
 // ==========================================================================
@@ -145,6 +233,15 @@ async function loadExpenses() {
 
   try {
     const paged = await apiRequest('GET', `/api/expenses/paged?${params.toString()}`);
+    lastExpensesPaged = paged;
+    renderExpensesTable(paged);
+  } catch (error) {
+    if (typeof showToast === 'function') showToast('Failed to load expenses', 'error');
+  }
+}
+
+function renderExpensesTable(paged) {
+    const tbody = document.getElementById('expenses-tbody');
     currentExpenses = paged?.content || [];
 
     const summaryEl = document.getElementById('expense-table-summary');
@@ -170,9 +267,13 @@ async function loadExpenses() {
       return;
     }
 
+    const dispSt = typeof getDisplayCurrencyState === 'function' ? getDisplayCurrencyState() : { isForeign: false };
     currentExpenses.forEach(exp => {
       const tr = document.createElement('tr');
       const catClass = getCategoryClass(exp.category);
+      const amtHtml = dispSt.isForeign
+        ? `<div>${fmtExpCurrency(exp.amount || 0)}</div><div style="font-size:11px;font-weight:500;color:#64748b;">Base: ${formatCurrency(exp.amount || 0, 'INR')}</div>`
+        : `${formatCurrency(exp.amount || 0)}`;
 
       tr.innerHTML = `
         <td style="color: #64748b; font-size: 13px;">${formatDate(exp.expenseDate)}</td>
@@ -192,7 +293,7 @@ async function loadExpenses() {
           ${exp.notes ? escapeHtml(exp.notes) : '<span style="color:#cbd5e1;">-</span>'}
         </td>
         <td style="text-align: right; font-weight: 700; color: #dc2626; font-size: 14px;">
-          ${formatCurrency(exp.amount || 0)}
+          ${amtHtml}
         </td>
         <td style="text-align: center;">
           <div style="display: inline-flex; align-items: center; gap: 8px;">
@@ -216,10 +317,6 @@ async function loadExpenses() {
         (newSize) => { expPageSize = newSize; currentExpPage = 0; loadExpenses(); }
       );
     }
-
-  } catch (error) {
-    if (typeof showToast === 'function') showToast('Failed to load expenses', 'error');
-  }
 }
 
 function getCategoryClass(cat) {
@@ -252,6 +349,7 @@ function openExpenseModal(expense = null) {
   const modal = document.getElementById('expense-modal');
   const titleEl = document.getElementById('expense-modal-title');
   const editIdInput = document.getElementById('expense-edit-id');
+  const expCurrSel = document.getElementById('expense-input-currency');
 
   if (expense) {
     if (titleEl) titleEl.textContent = 'Edit Business Expense';
@@ -262,11 +360,23 @@ function openExpenseModal(expense = null) {
     document.getElementById('expense-input-date').value = expense.expenseDate || '';
     document.getElementById('expense-input-method').value = expense.paymentMethod || 'Bank Transfer';
     document.getElementById('expense-input-notes').value = expense.notes || '';
+    if (expCurrSel) {
+      if (typeof populateCurrencySelect === 'function') populateCurrencySelect(expCurrSel, 'INR');
+      else expCurrSel.value = 'INR';
+    }
+    syncExpenseModalCurrencyUi(false);
   } else {
     if (titleEl) titleEl.textContent = 'Add Business Expense';
     if (editIdInput) editIdInput.value = '';
     document.getElementById('expense-form').reset();
     document.getElementById('expense-input-date').value = new Date().toISOString().split('T')[0];
+    const activeCurr = typeof getDisplayCurrencyState === 'function' ? getDisplayCurrencyState().code : 'INR';
+    if (expCurrSel) {
+      if (typeof populateCurrencySelect === 'function') populateCurrencySelect(expCurrSel, activeCurr);
+      else expCurrSel.value = activeCurr;
+    }
+    expModalFxRate = 1.0;
+    syncExpenseModalCurrencyUi(activeCurr !== 'INR');
   }
 
   if (modal) modal.classList.add('active');
@@ -283,22 +393,47 @@ async function handleExpenseSubmit(e) {
   const editId = document.getElementById('expense-edit-id')?.value;
   const title = document.getElementById('expense-input-title')?.value.trim();
   const category = document.getElementById('expense-input-category')?.value;
-  const amount = parseFloat(document.getElementById('expense-input-amount')?.value);
+  const rawAmount = parseFloat(document.getElementById('expense-input-amount')?.value);
   const expenseDate = document.getElementById('expense-input-date')?.value;
   const paymentMethod = document.getElementById('expense-input-method')?.value;
-  const notes = document.getElementById('expense-input-notes')?.value.trim();
+  const rawNotes = document.getElementById('expense-input-notes')?.value.trim() || '';
+  const expCurr = typeof normalizeCurrencyCode === 'function'
+    ? normalizeCurrencyCode(document.getElementById('expense-input-currency')?.value || 'INR')
+    : (document.getElementById('expense-input-currency')?.value || 'INR');
 
   if (!title) {
     if (typeof showToast === 'function') showToast('Please enter an expense title', 'warning');
     return;
   }
-  if (isNaN(amount) || amount <= 0) {
+  if (isNaN(rawAmount) || rawAmount <= 0) {
     if (typeof showToast === 'function') showToast('Please enter a valid expense amount', 'warning');
     return;
   }
   if (!expenseDate) {
     if (typeof showToast === 'function') showToast('Please select an expense date', 'warning');
     return;
+  }
+
+  let amount = rawAmount;
+  let notes = rawNotes;
+  if (expCurr !== 'INR') {
+    let fxRate = expModalFxRate;
+    if (!Number.isFinite(fxRate) || fxRate <= 0 || fxRate === 1) {
+      if (typeof fetchLiveForexRate === 'function') {
+        try {
+          const q = await fetchLiveForexRate(expCurr);
+          if (q && Number(q.rate) > 0) fxRate = Number(q.rate);
+        } catch (err) {}
+      }
+    }
+    if (!Number.isFinite(fxRate) || fxRate <= 0) {
+      if (typeof showToast === 'function') showToast(`Unable to resolve ${expCurr} to INR exchange rate right now`, 'error');
+      return;
+    }
+    amount = Math.round(rawAmount * fxRate * 100) / 100;
+    const rateTxt = typeof formatFxRate === 'function' ? formatFxRate(fxRate) : fxRate.toFixed(2);
+    const tag = `[${expCurr} ${formatCurrency(rawAmount, expCurr)} @ ₹${rateTxt}]`;
+    notes = notes ? `${notes} ${tag}` : tag;
   }
 
   const payload = {
@@ -421,7 +556,8 @@ function drawExpenseProfitBarChart(canvasId, monthlyPoints = []) {
     return;
   }
 
-  // Find max value across streams for scaling
+  // Find max value across streams for scaling (in INR, scaled cleanly to active display currency)
+  const toDisp = v => typeof convertFromInr === 'function' ? convertFromInr(v) : Number(v || 0);
   let maxVal = 0;
   monthlyPoints.forEach(p => {
     if (p.collected > maxVal) maxVal = p.collected;
@@ -430,8 +566,10 @@ function drawExpenseProfitBarChart(canvasId, monthlyPoints = []) {
   });
 
   if (maxVal === 0) maxVal = 10000;
-  const magnitude = Math.pow(10, Math.floor(Math.log10(maxVal)));
-  maxVal = Math.ceil((maxVal * 1.15) / magnitude) * magnitude;
+  const maxDisp = Math.max(toDisp(maxVal), 1);
+  const magnitude = Math.pow(10, Math.floor(Math.log10(maxDisp)));
+  const niceMaxDisp = Math.ceil((maxDisp * 1.15) / magnitude) * magnitude;
+  maxVal = niceMaxDisp * (maxVal / maxDisp);
 
   // Draw 4 dashed horizontal guide lines
   const steps = 4;
@@ -451,10 +589,15 @@ function drawExpenseProfitBarChart(canvasId, monthlyPoints = []) {
     ctx.fillStyle = '#94a3b8';
     ctx.font = '10px -apple-system, BlinkMacSystemFont, sans-serif';
     ctx.textAlign = 'right';
-    let label = '₹0';
-    if (val >= 100000) label = `₹${(val / 100000).toFixed(1)}L`;
-    else if (val >= 1000) label = `₹${Math.round(val / 1000)}k`;
-    else if (val > 0) label = `₹${Math.round(val)}`;
+    let label = '';
+    if (typeof formatCompactDisplayAxis === 'function') {
+      label = formatCompactDisplayAxis(val);
+    } else {
+      label = '₹0';
+      if (val >= 100000) label = `₹${(val / 100000).toFixed(1)}L`;
+      else if (val >= 1000) label = `₹${Math.round(val / 1000)}k`;
+      else if (val > 0) label = `₹${Math.round(val)}`;
+    }
     ctx.fillText(label, padLeft - 6, y + 3);
     ctx.setLineDash([3, 4]);
   }
@@ -561,15 +704,15 @@ function drawExpenseProfitBarChart(canvasId, monthlyPoints = []) {
         <div class="chart-tooltip-title">${closest.fullDate}</div>
         <div class="chart-tooltip-row">
           <span style="color:#10b981; font-weight:600;">■ Collected:</span>
-          <strong>${formatCurrency(closest.collected)}</strong>
+          <strong>${fmtExpCurrency(closest.collected)}</strong>
         </div>
         <div class="chart-tooltip-row">
           <span style="color:#f43f5e; font-weight:600;">■ Expenses:</span>
-          <strong>${formatCurrency(closest.expenses)}</strong>
+          <strong>${fmtExpCurrency(closest.expenses)}</strong>
         </div>
         <div class="chart-tooltip-row">
           <span style="color:#205646; font-weight:700;">■ Net Profit:</span>
-          <strong>${formatCurrency(closest.profit)}</strong>
+          <strong>${fmtExpCurrency(closest.profit)}</strong>
         </div>
       `;
     } else if (tip) {

@@ -27,6 +27,11 @@ async function loadInvoice(id) {
     renderInvoice(data);
 
     const invCurrency = normalizeCurrencyCode(data.currency || 'INR');
+    const invSym = typeof getCurrencyMeta === 'function' ? getCurrencyMeta(invCurrency).symbol.trim() : '₹';
+    const payAmtLbl = document.getElementById('payment-amount-label');
+    if (payAmtLbl) payAmtLbl.textContent = `Amount Received (${invSym})`;
+    const cnAmtLbl = document.getElementById('cn-amount-label');
+    if (cnAmtLbl) cnAmtLbl.textContent = `Credit / Refund Amount (${invSym})`;
     const fxRate = (Number(data.exchangeRate) > 0 && invCurrency !== 'INR') ? Number(data.exchangeRate) : 1.0;
 
     const totalEl = document.getElementById('summary-total');

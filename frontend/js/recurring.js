@@ -3,7 +3,19 @@
 let recurringList = [];
 let customersList = [];
 
+function fmtRecCurrency(inrVal) {
+  return typeof formatDisplayCurrency === 'function'
+    ? formatDisplayCurrency(inrVal)
+    : formatCurrency(inrVal);
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
+  if (typeof initDisplayCurrencySwitcher === 'function') {
+    initDisplayCurrencySwitcher(() => {
+      renderRecurringTable();
+      updateRecurringSummary();
+    }, '.invoza-page-header .invoza-toolbar-actions');
+  }
   await loadCustomers();
   await loadRecurring();
 
@@ -75,7 +87,7 @@ function updateRecurringSummary() {
   };
 
   setEl('rec-active-count', active);
-  setEl('rec-mrr-val', formatCurrency(mrr));
+  setEl('rec-mrr-val', fmtRecCurrency(mrr));
   setEl('rec-due-month', dueThisMonth);
   setEl('rec-total-count', total);
 }
@@ -114,7 +126,7 @@ function renderRecurringTable() {
         <div style="color: var(--color-text-secondary);">${r.lastIssuedDate ? formatDate(r.lastIssuedDate) : '&mdash; Never'}</div>
       </td>
       <td style="font-weight: 800; color: var(--color-text); text-align: right;">
-        ${formatCurrency(r.grandTotal)}
+        ${fmtRecCurrency(r.grandTotal)}
       </td>
       <td style="text-align: center;">
         <span class="badge ${isActive ? 'badge-success' : 'badge-warning'}">

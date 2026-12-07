@@ -16,8 +16,130 @@ let allProducts = [];
 let currentProdPage = 0;
 let prodPageSize = 12;
 let lastProductsPaged = null;
+let prodModalFxSeq = 0;
+let prodModalManualFx = false;
+
+function prodToInr(p, amount) {
+  const num = Number(amount || 0);
+  if (!Number.isFinite(num)) return 0;
+  const curr = typeof normalizeCurrencyCode === 'function'
+    ? normalizeCurrencyCode(p?.currency || 'INR')
+    : String(p?.currency || 'INR').toUpperCase();
+  const rate = (curr !== 'INR' && Number(p?.exchangeRate) > 0) ? Number(p.exchangeRate) : 1.0;
+  return curr === 'INR' ? num : num * rate;
+}
+
+function fmtProdDisplay(inrVal) {
+  return typeof formatDisplayCurrency === 'function'
+    ? formatDisplayCurrency(inrVal)
+    : formatCurrency(inrVal);
+}
+
+function renderProdAmountHtml(nativeAmt, prod, suffixHtml = '') {
+  const curr = typeof normalizeCurrencyCode === 'function'
+    ? normalizeCurrencyCode(prod?.currency || 'INR')
+    : (prod?.currency || 'INR');
+  const rate = (curr !== 'INR' && Number(prod?.exchangeRate) > 0) ? Number(prod.exchangeRate) : 1.0;
+  const meta = typeof formatAmountDisplayMeta === 'function'
+    ? formatAmountDisplayMeta(nativeAmt, curr, rate)
+    : { primary: formatCurrency(nativeAmt, curr), secondary: curr !== 'INR' ? formatCurrency(Number(nativeAmt || 0) * rate, 'INR') : '' };
+  const sec = meta.secondary
+    ? `<div style="font-size:11px;font-weight:500;color:var(--color-text-tertiary);margin-top:1px;">&approx; ${meta.secondary}</div>`
+    : '';
+  return `<div>${meta.primary}${suffixHtml}</div>${sec}`;
+}
+
+function syncProductModalCurrencyUi(fetchRate = false) {
+  const currSel = document.getElementById('modal-prod-currency');
+  const priceLabel = document.getElementById('modal-prod-price-label');
+  const costLabel = document.getElementById('modal-prod-cost-label');
+  const fxBar = document.getElementById('modal-prod-fx-bar');
+  const fxCode = document.getElementById('modal-prod-fx-code');
+  const fxStatus = document.getElementById('modal-prod-fx-status');
+  const fxRateInput = document.getElementById('modal-prod-fx-rate');
+  const priceInput = document.getElementById('modal-prod-price');
+
+  const code = typeof normalizeCurrencyCode === 'function'
+    ? normalizeCurrencyCode(currSel?.value || 'INR')
+    : (currSel?.value || 'INR');
+  const sym = typeof getCurrencyMeta === 'function'
+    ? getCurrencyMeta(code).symbol.trim()
+    : '₹';
+
+  if (priceLabel) priceLabel.textContent = `Selling Price (${sym}) *`;
+  if (costLabel) costLabel.textContent = `Cost / Purchase Price (${sym})`;
+  if (fxCode) fxCode.textContent = code;
+
+  if (code === 'INR') {
+    if (fxBar) fxBar.style.display = 'none';
+    if (fxRateInput) fxRateInput.value = '1.0000';
+    return;
+  }
+
+  if (fxBar) fxBar.style.display = 'flex';
+  const enteredPrice = Number(priceInput?.value || 0);
+  const currentRate = Number(fxRateInput?.value || 0);
+  const updateInrHint = (rateVal, prefix = 'FX rate') => {
+    if (!fxStatus) return;
+    const rateTxt = typeof formatFxRate === 'function' ? formatFxRate(rateVal) : Number(rateVal).toFixed(2);
+    const inrPreview = enteredPrice > 0
+      ? ` &bull; Est. ${formatCurrency(enteredPrice * rateVal, 'INR')}`
+      : '';
+    fxStatus.innerHTML = `${prefix}: 1 ${code} = &#8377;${rateTxt}${inrPreview}`;
+  };
+
+  if (!fetchRate && currentRate > 0 && currentRate !== 1) {
+    updateInrHint(currentRate, prodModalManualFx ? 'Custom FX' : 'Locked FX');
+    return;
+  }
+
+  const seq = ++prodModalFxSeq;
+  if (fxStatus) fxStatus.textContent = `Fetching live ${code} → INR ECB rate...`;
+  if (typeof fetchLiveForexRate === 'function') {
+    fetchLiveForexRate(code)
+      .then(quote => {
+        if (seq !== prodModalFxSeq) return;
+        const currNow = currSel ? currSel.value : 'INR';
+        if (currNow !== code) return;
+        const liveRate = Number(quote?.rate || 0);
+        if (liveRate > 0) {
+          if (fxRateInput) fxRateInput.value = liveRate.toFixed(4);
+          updateInrHint(liveRate, quote?.live === false ? 'Cached ECB rate' : 'Live ECB rate');
+        }
+      })
+      .catch(() => {
+        if (seq !== prodModalFxSeq) return;
+        if (fxStatus) fxStatus.textContent = `Enter custom ${code} → INR rate on the right`;
+      });
+  }
+}
 
 document.addEventListener('DOMContentLoaded', () => {
+  if (typeof initDisplayCurrencySwitcher === 'function') {
+    initDisplayCurrencySwitcher(() => {
+      if (lastProductsPaged?.summary) updateCatalogSummaryFromServer(lastProductsPaged.summary);
+      else updateCatalogSummary(allProducts);
+      renderFilteredProducts();
+    }, '.invoza-page-header .invoza-toolbar-actions');
+  }
+
+  const prodCurrSel = document.getElementById('modal-prod-currency');
+  if (prodCurrSel && typeof populateCurrencySelect === 'function') {
+    populateCurrencySelect(prodCurrSel, 'INR');
+  }
+  prodCurrSel?.addEventListener('change', () => {
+    prodModalManualFx = false;
+    if (document.getElementById('modal-prod-fx-rate')) {
+      document.getElementById('modal-prod-fx-rate').value = '';
+    }
+    syncProductModalCurrencyUi(true);
+  });
+  document.getElementById('modal-prod-price')?.addEventListener('input', () => syncProductModalCurrencyUi(false));
+  document.getElementById('modal-prod-fx-rate')?.addEventListener('input', () => {
+    prodModalManualFx = true;
+    syncProductModalCurrencyUi(false);
+  });
+
   const urlParams = new URLSearchParams(window.location.search);
   const initialSearch = urlParams.get('search');
   const searchInput = document.getElementById('product-search');
@@ -88,7 +210,7 @@ function updateCatalogSummaryFromServer(summary) {
   setEl('cat-total-units', Number(summary.totalUnits || 0).toLocaleString('en-IN'));
   setEl('cat-low-stock', lowStockCount);
   setEl('cat-low-sub', lowStockCount > 0 ? `${lowStockCount} item(s) need attention` : 'All stock healthy');
-  setEl('cat-stock-value', formatCurrency(summary.totalStockValue || 0));
+  setEl('cat-stock-value', fmtProdDisplay(summary.totalStockValue || 0));
 }
 
 function updateCatalogSummary(items) {
@@ -105,8 +227,9 @@ function updateCatalogSummary(items) {
     if (!isService) {
       const qty = Number(p.stockQuantity || 0);
       const threshold = Number(p.lowStockThreshold ?? 5);
+      const unitValuation = (p.costPrice != null && Number(p.costPrice) > 0) ? Number(p.costPrice) : Number(p.price || 0);
       totalUnits += qty;
-      totalStockValue += qty * Number(p.price || 0);
+      totalStockValue += prodToInr(p, qty * unitValuation);
       if (qty <= threshold) {
         lowStockCount++;
       }
@@ -123,7 +246,7 @@ function updateCatalogSummary(items) {
   setEl('cat-total-units', totalUnits.toLocaleString('en-IN'));
   setEl('cat-low-stock', lowStockCount);
   setEl('cat-low-sub', lowStockCount > 0 ? `${lowStockCount} item(s) need attention` : 'All stock healthy');
-  setEl('cat-stock-value', formatCurrency(totalStockValue));
+  setEl('cat-stock-value', fmtProdDisplay(totalStockValue));
 }
 
 function renderFilteredProducts() {
@@ -171,15 +294,27 @@ function renderFilteredProducts() {
       `;
 
       const unitValuation = (p.costPrice != null && Number(p.costPrice) > 0) ? Number(p.costPrice) : Number(p.price || 0);
-      stockValueCell = `<strong style="color:var(--color-text);">${formatCurrency(qty * unitValuation)}</strong>${p.costPrice != null && Number(p.costPrice) > 0 ? '<div style="font-size:10.5px;color:var(--color-text-tertiary);">At cost</div>' : ''}`;
+      const valMeta = typeof formatAmountDisplayMeta === 'function'
+        ? formatAmountDisplayMeta(qty * unitValuation, p.currency || 'INR', p.exchangeRate || 1.0)
+        : { primary: formatCurrency(qty * unitValuation, p.currency || 'INR'), secondary: '' };
+      stockValueCell = `<strong style="color:var(--color-text);">${valMeta.primary}</strong>${valMeta.secondary ? `<div style="font-size:10.5px;color:var(--color-text-tertiary);">&approx; ${valMeta.secondary}</div>` : ''}${p.costPrice != null && Number(p.costPrice) > 0 ? '<div style="font-size:10.5px;color:var(--color-text-tertiary);">At cost</div>' : ''}`;
     }
+
+    const rateSuffix = ` <span style="font-size:11.5px;font-weight:500;color:var(--color-text-tertiary);">/ ${escapeHtml(unit)}</span>`;
+    const priceHtml = renderProdAmountHtml(p.price || 0, p, rateSuffix);
+    const hasCost = !isService && p.costPrice != null && Number(p.costPrice) > 0;
+    const costMeta = hasCost
+      ? (typeof formatAmountDisplayMeta === 'function'
+          ? formatAmountDisplayMeta(p.costPrice, p.currency || 'INR', p.exchangeRate || 1.0)
+          : { primary: formatCurrency(p.costPrice, p.currency || 'INR'), secondary: '' })
+      : null;
 
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td>
-        <div style="font-weight: 700; color: var(--color-text);">${p.name}</div>
-        ${p.sku ? `<span class="sku-pill">${p.sku}</span>` : ''}
-        ${p.description ? `<div style="font-size:12px;color:var(--color-text-tertiary);margin-top:3px;">${p.description}</div>` : ''}
+        <div style="font-weight: 700; color: var(--color-text);">${escapeHtml(p.name)}</div>
+        ${p.sku ? `<span class="sku-pill">${escapeHtml(p.sku)}</span>` : ''}
+        ${p.description ? `<div style="font-size:12px;color:var(--color-text-tertiary);margin-top:3px;">${escapeHtml(p.description)}</div>` : ''}
       </td>
       <td>
         <span class="badge ${isService ? 'badge-purple' : 'badge-secondary'}">
@@ -187,11 +322,11 @@ function renderFilteredProducts() {
         </span>
       </td>
       <td>
-        <span style="font-family:monospace;font-size:12px;background:var(--color-bg-secondary);padding:3px 7px;border-radius:4px;border:1px solid var(--color-border);">${p.hsnSacCode || '&mdash;'}</span>
+        <span style="font-family:monospace;font-size:12px;background:var(--color-bg-secondary);padding:3px 7px;border-radius:4px;border:1px solid var(--color-border);">${escapeHtml(p.hsnSacCode) || '&mdash;'}</span>
       </td>
       <td style="font-weight: 700;">
-        ${formatCurrency(p.price)} <span style="font-size:11.5px;font-weight:500;color:var(--color-text-tertiary);">/ ${unit}</span>
-        ${!isService && p.costPrice != null && Number(p.costPrice) > 0 ? `<div style="font-size:11px;font-weight:600;color:#059669;margin-top:2px;">Cost: ${formatCurrency(p.costPrice)}</div>` : ''}
+        ${priceHtml}
+        ${hasCost ? `<div style="font-size:11px;font-weight:600;color:#059669;margin-top:2px;">Cost: ${costMeta.primary}${costMeta.secondary ? ` (${costMeta.secondary})` : ''}</div>` : ''}
       </td>
       <td>${stockCell}</td>
       <td>${statusBadge}</td>
@@ -263,6 +398,17 @@ function openProductModal(product) {
   const title = document.getElementById('product-modal-title');
   if (title) title.textContent = product ? 'Edit Catalog Item' : 'Add Catalog Item';
 
+  const activeDispCurr = typeof getDisplayCurrencyState === 'function' ? getDisplayCurrencyState().code : 'INR';
+  const prodCurr = product
+    ? (typeof normalizeCurrencyCode === 'function' ? normalizeCurrencyCode(product.currency || 'INR') : (product.currency || 'INR'))
+    : activeDispCurr;
+
+  const currSelect = document.getElementById('modal-prod-currency');
+  if (currSelect) {
+    if (typeof populateCurrencySelect === 'function') populateCurrencySelect(currSelect, prodCurr);
+    else currSelect.value = prodCurr;
+  }
+
   const cat = product ? (product.category || 'PRODUCT') : 'PRODUCT';
   document.getElementById('modal-prod-category').value = cat;
   document.getElementById('modal-prod-sku').value = product ? (product.sku || '') : `PRD-${String(allProducts.length + 1).padStart(3, '0')}`;
@@ -276,6 +422,20 @@ function openProductModal(product) {
   document.getElementById('modal-prod-unit').value = product ? (product.unit || 'pcs') : 'pcs';
   document.getElementById('modal-prod-stock').value = product ? (product.stockQuantity ?? 10) : 10;
   document.getElementById('modal-prod-threshold').value = product ? (product.lowStockThreshold ?? 5) : 5;
+
+  const fxRateInput = document.getElementById('modal-prod-fx-rate');
+  prodModalManualFx = false;
+  if (fxRateInput) {
+    if (product && prodCurr !== 'INR' && Number(product.exchangeRate) > 0) {
+      fxRateInput.value = Number(product.exchangeRate).toFixed(4);
+      syncProductModalCurrencyUi(false);
+    } else {
+      fxRateInput.value = '';
+      syncProductModalCurrencyUi(prodCurr !== 'INR');
+    }
+  } else {
+    syncProductModalCurrencyUi(prodCurr !== 'INR');
+  }
 
   toggleInventoryFields();
 
@@ -313,6 +473,11 @@ async function saveProduct() {
   const rawCost = document.getElementById('modal-prod-cost-price')?.value;
   const parsedCost = rawCost !== '' && rawCost != null ? Number(rawCost) : null;
   const unit = document.getElementById('modal-prod-unit').value;
+  const currency = typeof normalizeCurrencyCode === 'function'
+    ? normalizeCurrencyCode(document.getElementById('modal-prod-currency')?.value || 'INR')
+    : (document.getElementById('modal-prod-currency')?.value || 'INR');
+  const rawFxRate = parseFloat(document.getElementById('modal-prod-fx-rate')?.value);
+  const exchangeRate = currency === 'INR' ? 1.0 : (Number.isFinite(rawFxRate) && rawFxRate > 0 ? rawFxRate : null);
   const stockQuantity = Number(document.getElementById('modal-prod-stock').value) || 0;
   const lowStockThreshold = Number(document.getElementById('modal-prod-threshold').value) || 0;
 
@@ -335,6 +500,8 @@ async function saveProduct() {
     description,
     price,
     costPrice: category === 'SERVICE' ? null : (parsedCost && parsedCost > 0 ? parsedCost : null),
+    currency,
+    exchangeRate,
     trackInventory: category !== 'SERVICE',
     stockQuantity: category === 'SERVICE' ? 0 : stockQuantity,
     lowStockThreshold: category === 'SERVICE' ? 0 : lowStockThreshold
@@ -483,13 +650,14 @@ function exportProductsCSV() {
     return;
   }
 
-  const headers = ['Name', 'SKU', 'Category', 'Unit', 'HSN/SAC', 'Price', 'StockQuantity', 'LowStockThreshold', 'GST%', 'Description'];
+  const headers = ['Name', 'SKU', 'Category', 'Unit', 'HSN/SAC', 'Currency', 'Price', 'StockQuantity', 'LowStockThreshold', 'GST%', 'Description'];
   const rows = allProducts.map(p => [
     `"${(p.name || '').replace(/"/g, '""')}"`,
     `"${p.sku || ''}"`,
     `"${p.category || 'PRODUCT'}"`,
     `"${p.unit || 'pcs'}"`,
     `"${p.hsnSacCode || ''}"`,
+    `"${p.currency || 'INR'}"`,
     (p.price || 0).toFixed(2),
     p.stockQuantity ?? 0,
     p.lowStockThreshold ?? 5,
@@ -575,6 +743,7 @@ function parseAndPreviewCSV(text) {
   const catIdx = headers.findIndex(h => h.includes('cat') || h.includes('type'));
   const unitIdx = headers.findIndex(h => h.includes('unit'));
   const hsnIdx = headers.findIndex(h => h.includes('hsn') || h.includes('sac'));
+  const currIdx = headers.findIndex(h => h.includes('curr'));
   const priceIdx = headers.findIndex(h => h.includes('price') || h.includes('rate') || h.includes('mrp'));
   const stockIdx = headers.findIndex(h => h.includes('stock') || h.includes('qty'));
   const threshIdx = headers.findIndex(h => h.includes('thresh') || h.includes('alert') || h.includes('min'));
@@ -605,6 +774,8 @@ function parseAndPreviewCSV(text) {
     const threshold = threshIdx !== -1 ? (parseInt(cols[threshIdx], 10) || 5) : 5;
     const gst = gstIdx !== -1 ? (parseFloat(cols[gstIdx]) || 18) : 18;
     const desc = descIdx !== -1 && cols[descIdx] ? cols[descIdx].trim() : '';
+    const rawCurr = currIdx !== -1 && cols[currIdx] ? cols[currIdx].trim().toUpperCase() : 'INR';
+    const currency = typeof normalizeCurrencyCode === 'function' ? normalizeCurrencyCode(rawCurr) : rawCurr;
 
     const isExisting = sku && existingSkus.has(sku.toLowerCase());
     if (isExisting) updateCount++; else newCount++;
@@ -615,6 +786,7 @@ function parseAndPreviewCSV(text) {
       category: category === 'SERVICE' ? 'SERVICE' : 'PRODUCT',
       unit,
       hsnSacCode: hsn,
+      currency,
       price,
       stockQuantity: stock,
       lowStockThreshold: threshold,
@@ -637,7 +809,7 @@ function parseAndPreviewCSV(text) {
         <td style="padding: 6px 10px; font-weight: 600;">${escapeHtml(item.name)}</td>
         <td style="padding: 6px 10px; font-family: monospace;">${escapeHtml(item.sku)}</td>
         <td style="padding: 6px 10px;"><span class="badge ${item.category === 'SERVICE' ? 'badge-purple' : 'badge-secondary'}" style="font-size: 10px;">${item.category}</span></td>
-        <td style="padding: 6px 10px; text-align: right; font-weight: 700;">₹${item.price.toFixed(2)}</td>
+        <td style="padding: 6px 10px; text-align: right; font-weight: 700;">${typeof formatCurrency === 'function' ? formatCurrency(item.price, item.currency || 'INR') : ('₹' + item.price.toFixed(2))}</td>
         <td style="padding: 6px 10px; text-align: center;">${item.stockQuantity}</td>
         <td style="padding: 6px 10px; text-align: center;">
           <span class="badge ${item.isExisting ? 'badge-info' : 'badge-success'}" style="font-size: 10px;">
@@ -700,6 +872,7 @@ async function executeCsvImport() {
       category: p.category,
       unit: p.unit,
       hsnSacCode: p.hsnSacCode,
+      currency: p.currency || 'INR',
       price: p.price,
       stockQuantity: p.stockQuantity,
       lowStockThreshold: p.lowStockThreshold,

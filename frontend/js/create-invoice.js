@@ -13,6 +13,21 @@ function activeCurrency() {
   return fxController ? fxController.getCurrency() : 'INR';
 }
 
+function resolveCatalogPriceForInvoice(prod) {
+  const rawPrice = Number(prod?.price || 0);
+  if (!Number.isFinite(rawPrice)) return 0;
+  const prodCurr = typeof normalizeCurrencyCode === 'function'
+    ? normalizeCurrencyCode(prod?.currency || 'INR')
+    : (prod?.currency || 'INR');
+  const invCurr = activeCurrency();
+  if (prodCurr === invCurr) return Math.round(rawPrice * 100) / 100;
+  const prodFxToInr = (prodCurr !== 'INR' && Number(prod?.exchangeRate) > 0) ? Number(prod.exchangeRate) : 1.0;
+  const inrVal = prodCurr === 'INR' ? rawPrice : (rawPrice * prodFxToInr);
+  const invFx = fxController ? fxController.getRate() : 1.0;
+  const out = invCurr === 'INR' ? inrVal : (invFx > 0 ? inrVal / invFx : inrVal);
+  return Math.round(out * 100) / 100;
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   const urlParams = new URLSearchParams(window.location.search);
   const id = urlParams.get('id');
@@ -150,7 +165,7 @@ async function loadProducts() {
       products.forEach(p => {
         const option = document.createElement('option');
         option.value = p.id;
-        option.textContent = p.name + ' - ₹' + Number(p.price || 0).toFixed(2);
+        option.textContent = p.name + ' - ' + formatCurrency(p.price || 0, p.currency || 'INR');
         select.appendChild(option);
       });
     }
@@ -192,7 +207,7 @@ function renderCustomCatalogList(list) {
           ${p.hsnSacCode ? `<div class="opt-hsn">HSN/SAC: ${escapeHtml(p.hsnSacCode)}</div>` : ''}
         </div>
       </div>
-      <span class="opt-price">₹${Number(p.price || 0).toFixed(2)}</span>
+      <span class="opt-price">${formatCurrency(p.price || 0, p.currency || 'INR')}</span>
     `;
     itemEl.addEventListener('click', () => {
       selectCatalogProduct(p);
@@ -213,15 +228,16 @@ function selectCatalogProduct(p) {
   const trigger = document.getElementById('catalog-picker-trigger');
 
   if (p) {
+    const resolvedPrice = resolveCatalogPriceForInvoice(p);
     if (nameEl) nameEl.value = p.name;
-    if (priceEl) priceEl.value = p.price;
+    if (priceEl) priceEl.value = resolvedPrice;
     if (hsnEl) hsnEl.value = p.hsnSacCode || '';
     if (qtyEl && (!qtyEl.value || Number(qtyEl.value) <= 0)) qtyEl.value = '1';
     if (hiddenSelect) hiddenSelect.value = p.id;
 
     if (labelEl) labelEl.textContent = p.name;
     if (priceBadge) {
-      priceBadge.textContent = '₹' + Number(p.price || 0).toFixed(2);
+      priceBadge.textContent = formatCurrency(p.price || 0, p.currency || 'INR');
       priceBadge.style.display = 'inline-block';
     }
 
@@ -382,7 +398,7 @@ function setupEventListeners() {
       const p = products.find(x => String(x.id) === String(pId));
       if (p) {
         document.getElementById('item-name').value = p.name;
-        document.getElementById('item-price').value = p.price;
+        document.getElementById('item-price').value = resolveCatalogPriceForInvoice(p);
         const hsnEl = document.getElementById('item-hsn');
         if (hsnEl) hsnEl.value = p.hsnSacCode || '';
         if (p.defaultGstPercent !== null && p.defaultGstPercent !== undefined) {
@@ -462,7 +478,7 @@ function editItem(index) {
       if (prodSelect) prodSelect.value = prod.id;
       if (labelEl) labelEl.textContent = prod.name;
       if (priceBadge) {
-        priceBadge.textContent = '₹' + Number(prod.price || 0).toFixed(2);
+        priceBadge.textContent = formatCurrency(prod.price || 0, prod.currency || 'INR');
         priceBadge.style.display = 'inline-block';
       }
     } else {
@@ -524,7 +540,7 @@ function resetItemBuilder() {
   if (prodSelect) prodSelect.value = '';
   if (labelEl) labelEl.textContent = 'Fill from Product Catalog';
   if (priceBadge) priceBadge.style.display = 'none';
-  if (liveTotal) liveTotal.textContent = '₹0.00';
+  if (liveTotal) liveTotal.textContent = formatCurrency(0, activeCurrency());
   if (cancelBtn) cancelBtn.style.display = 'none';
   if (builderTitle) builderTitle.textContent = 'Add Line Item';
 
@@ -1061,17 +1077,18 @@ function handleScannedBarcode(rawCode) {
     editItem(existingIdx); // Populates builder so user can adjust
   } else {
     // Add new line item
+    const resolvedPrice = resolveCatalogPriceForInvoice(matched);
     const newItem = {
       name: matched.name,
       hsnSacCode: matched.hsnSacCode || '',
       quantity: 1,
-      price: Number(matched.price || 0),
-      total: Number(matched.price || 0),
+      price: resolvedPrice,
+      total: resolvedPrice,
       productId: matched.id
     };
     items.push(newItem);
     if (typeof showToast === 'function') {
-      showToast(`✓ Added to Invoice: ${matched.name} (₹${matched.price})`, 'success');
+      showToast(`✓ Added to Invoice: ${matched.name} (${formatCurrency(resolvedPrice, activeCurrency())})`, 'success');
     }
     editItem(items.length - 1); // Populates builder so user can adjust
   }
@@ -1083,7 +1100,7 @@ function handleScannedBarcode(rawCode) {
   if (fbBox && fbName && fbPrice) {
     fbBox.style.display = 'block';
     fbName.textContent = matched.name;
-    fbPrice.textContent = '₹' + Number(matched.price || 0).toFixed(2);
+    fbPrice.textContent = formatCurrency(resolveCatalogPriceForInvoice(matched), activeCurrency());
   }
 
   const countEl = document.getElementById('scanner-invoice-item-count');

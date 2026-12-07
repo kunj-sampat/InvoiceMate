@@ -2,13 +2,38 @@
 // InvoiceMate Dashboard Controller (Invoza Design with Real InvoiceMate Content)
 
 let dashboardInvoices = [];
+let cachedDashSummary = null;
+let cachedDashProfit = null;
+let cachedDashAllInvoices = [];
+let cachedRiskRadar = null;
 
 document.addEventListener('DOMContentLoaded', () => {
   initDashboardHeader();
+  if (typeof initDisplayCurrencySwitcher === 'function') {
+    initDisplayCurrencySwitcher(() => {
+      rerenderDashboardAllCurrencies();
+    });
+  }
   loadDashboardData();
   loadDashboardRiskWatchlist();
   initExportCSV();
 });
+
+function fmtDashCurrency(inrVal) {
+  return typeof formatDisplayCurrency === 'function'
+    ? formatDisplayCurrency(inrVal)
+    : formatCurrency(inrVal);
+}
+
+function rerenderDashboardAllCurrencies() {
+  if (cachedDashSummary) {
+    renderDashboardSummary(cachedDashSummary, cachedDashProfit, cachedDashAllInvoices);
+    renderRecentInvoices(dashboardInvoices);
+  }
+  if (cachedRiskRadar) {
+    renderDashboardRiskWatchlist(cachedRiskRadar);
+  }
+}
 
 // ==========================================================================
 // 1. HEADER & DATES
@@ -78,6 +103,26 @@ async function loadDashboardData() {
 
     if (!data) return;
 
+    const allInvoices = (Array.isArray(fetchedInvoices) && fetchedInvoices.length > 0)
+        ? fetchedInvoices
+        : (data.recentInvoices || []);
+
+    cachedDashSummary = data;
+    cachedDashProfit = profitData || null;
+    cachedDashAllInvoices = allInvoices;
+    dashboardInvoices = data.recentInvoices || [];
+
+    renderDashboardSummary(data, profitData, allInvoices);
+    renderRecentInvoices(dashboardInvoices);
+
+  } catch (err) {
+    console.error('Failed to load dashboard data', err);
+    const msg = (err && err.message) ? err.message : 'Failed to load dashboard statistics';
+    if (typeof showToast === 'function') showToast(msg, 'error');
+  }
+}
+
+function renderDashboardSummary(data, profitData, allInvoices) {
     const totalRev = data.totalRevenue || 0;
     const totalPaid = data.totalPaid || 0;
     const totalDue = data.totalOutstanding || 0;
@@ -85,11 +130,11 @@ async function loadDashboardData() {
     const totalOverdue = overdueCount > 0 ? (totalDue * 0.5) : 0;
 
     // 1. Stat Cards Numbers
-    if (document.getElementById('total-revenue')) document.getElementById('total-revenue').textContent = formatCurrency(totalRev);
-    if (document.getElementById('total-paid')) document.getElementById('total-paid').textContent = formatCurrency(totalPaid);
-    if (document.getElementById('total-outstanding')) document.getElementById('total-outstanding').textContent = formatCurrency(totalDue);
-    if (document.getElementById('total-overdue')) document.getElementById('total-overdue').textContent = formatCurrency(totalOverdue);
-    if (document.getElementById('chart-rev-big')) document.getElementById('chart-rev-big').textContent = formatCurrency(totalRev);
+    if (document.getElementById('total-revenue')) document.getElementById('total-revenue').textContent = fmtDashCurrency(totalRev);
+    if (document.getElementById('total-paid')) document.getElementById('total-paid').textContent = fmtDashCurrency(totalPaid);
+    if (document.getElementById('total-outstanding')) document.getElementById('total-outstanding').textContent = fmtDashCurrency(totalDue);
+    if (document.getElementById('total-overdue')) document.getElementById('total-overdue').textContent = fmtDashCurrency(totalOverdue);
+    if (document.getElementById('chart-rev-big')) document.getElementById('chart-rev-big').textContent = fmtDashCurrency(totalRev);
 
     // Paid Rate Calculation
     const paidRate = totalRev > 0 ? Math.min(Math.round((totalPaid / totalRev) * 100), 100) : 0;
@@ -111,19 +156,19 @@ async function loadDashboardData() {
       document.getElementById('health-progress-bar').style.width = `${paidRate}%`;
     }
     if (document.getElementById('health-collected-text')) {
-      document.getElementById('health-collected-text').textContent = formatCurrency(totalPaid);
+      document.getElementById('health-collected-text').textContent = fmtDashCurrency(totalPaid);
     }
     if (document.getElementById('health-pending-text')) {
-      document.getElementById('health-pending-text').textContent = formatCurrency(totalDue);
+      document.getElementById('health-pending-text').textContent = fmtDashCurrency(totalDue);
     }
 
     // Fetch Profit Summary (Collected - Expenses)
     if (profitData) {
       if (document.getElementById('health-expenses-text')) {
-        document.getElementById('health-expenses-text').textContent = formatCurrency(profitData.totalExpenses || 0);
+        document.getElementById('health-expenses-text').textContent = fmtDashCurrency(profitData.totalExpenses || 0);
       }
       if (document.getElementById('health-net-profit')) {
-        document.getElementById('health-net-profit').textContent = formatCurrency(profitData.netProfit || 0);
+        document.getElementById('health-net-profit').textContent = fmtDashCurrency(profitData.netProfit || 0);
       }
     }
 
@@ -143,21 +188,7 @@ async function loadDashboardData() {
     }
 
     // 4. Render Cash Flow & Receivables Pipeline Breakdown
-    const allInvoices = (Array.isArray(fetchedInvoices) && fetchedInvoices.length > 0)
-        ? fetchedInvoices
-        : (data.recentInvoices || []);
-
     renderCashFlowAndPipeline(allInvoices, totalRev, totalPaid);
-
-    // 5. Render Recent Invoices
-    dashboardInvoices = data.recentInvoices || [];
-    renderRecentInvoices(dashboardInvoices);
-
-  } catch (err) {
-    console.error('Failed to load dashboard data', err);
-    const msg = (err && err.message) ? err.message : 'Failed to load dashboard statistics';
-    if (typeof showToast === 'function') showToast(msg, 'error');
-  }
 }
 
 // ==========================================================================
@@ -250,19 +281,19 @@ function renderCashFlowAndPipeline(invoices, totalRev, totalPaid) {
   };
 
   setEl('pipe-paid-pct', `${paidPct}%`);
-  setEl('pipe-paid-amount', formatCurrency(paidAmt));
+  setEl('pipe-paid-amount', fmtDashCurrency(paidAmt));
   setEl('pipe-paid-count', `${paidCount} invoice${paidCount !== 1 ? 's' : ''}`);
 
   setEl('pipe-pending-pct', `${pendingPct}%`);
-  setEl('pipe-pending-amount', formatCurrency(pendingAmt));
+  setEl('pipe-pending-amount', fmtDashCurrency(pendingAmt));
   setEl('pipe-pending-count', `${pendingCount} invoice${pendingCount !== 1 ? 's' : ''}`);
 
   setEl('pipe-overdue-pct', `${overduePct}%`);
-  setEl('pipe-overdue-amount', formatCurrency(overdueAmt));
+  setEl('pipe-overdue-amount', fmtDashCurrency(overdueAmt));
   setEl('pipe-overdue-count', `${overdueCount} invoice${overdueCount !== 1 ? 's' : ''}`);
 
   setEl('pipe-draft-pct', `${draftPct}%`);
-  setEl('pipe-draft-amount', formatCurrency(draftAmt));
+  setEl('pipe-draft-amount', fmtDashCurrency(draftAmt));
   setEl('pipe-draft-count', `${draftCount} invoice${draftCount !== 1 ? 's' : ''}`);
 
   setEl('badge-total-settled', `${paidPct}% Settled`);
@@ -313,6 +344,14 @@ function renderRecentInvoices(invoices) {
     }
 
     const esc = window.escapeHtml || ((s) => String(s ?? ''));
+    const amtMeta = typeof formatInvoiceDisplayMeta === 'function'
+      ? formatInvoiceDisplayMeta(inv)
+      : {
+          primary: formatCurrency(inv.grandTotal || 0, inv.currency || 'INR'),
+          secondary: (inv.currency && inv.currency !== 'INR')
+            ? formatCurrency(inv.inrGrandTotal || ((inv.grandTotal || 0) * (inv.exchangeRate || 1)), 'INR')
+            : ''
+        };
     tr.innerHTML = `
       <td>
         <a href="invoice-detail.html?id=${Number(inv.id)}" style="color: #205646; font-weight: 700; text-decoration: none;">
@@ -330,8 +369,8 @@ function renderRecentInvoices(invoices) {
       <td style="color: #64748b;">${dateFormatted}</td>
       <td style="color: #64748b;">${dueFormatted}</td>
       <td style="text-align: right; font-weight: 700; color: #0f172a;">
-        <div>${formatCurrency(inv.grandTotal || 0, inv.currency || 'INR')}</div>
-        ${(inv.currency && inv.currency !== 'INR') ? `<div style="font-size:11px;font-weight:500;color:#64748b;">&approx; ${formatCurrency(inv.inrGrandTotal || ((inv.grandTotal || 0) * (inv.exchangeRate || 1)), 'INR')}</div>` : ''}
+        <div>${amtMeta.primary}</div>
+        ${amtMeta.secondary ? `<div style="font-size:11px;font-weight:500;color:#64748b;">&approx; ${amtMeta.secondary}</div>` : ''}
       </td>
       <td style="text-align: center;">${badgeHtml}</td>
       <td style="text-align: center;">
@@ -401,48 +440,55 @@ function initExportCSV() {
 // ==========================================================================
 async function loadDashboardRiskWatchlist() {
   const container = document.getElementById('dash-risk-watchlist');
-  const badgesEl = document.getElementById('dash-risk-summary-badges');
   if (!container) return;
 
   try {
     const radar = await apiRequest('GET', '/api/ai/risk-radar');
-    if (!radar || !Array.isArray(radar.customers)) {
-      container.innerHTML = '<div style="color:#94a3b8;font-size:13px;">No client payment history available yet.</div>';
-      return;
-    }
-
-    if (badgesEl) {
-      badgesEl.innerHTML = `
-        <span class="risk-pill high">${radar.highRiskCount || 0} High</span>
-        <span class="risk-pill medium">${radar.mediumRiskCount || 0} Medium</span>
-        <span class="risk-pill low">${radar.lowRiskCount || 0} Low</span>
-      `;
-    }
-
-    const top = radar.customers.slice(0, 3);
-    if (top.length === 0) {
-      container.innerHTML = '<div style="color:#94a3b8;font-size:13px;">Add clients and invoices to generate AI risk scores.</div>';
-      return;
-    }
-
-    const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    container.innerHTML = top.map(c => {
-      const lvl = String(c.riskLevel || 'MEDIUM');
-      return `
-        <a href="customer-statement.html?customerId=${c.customerId}" style="display:block;text-decoration:none;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;transition:border-color 0.15s;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-            <strong style="font-size:13.5px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.customerName)}</strong>
-            <span class="risk-pill ${lvl.toLowerCase()}">${esc(lvl)} · ${c.riskScore}</span>
-          </div>
-          <div style="font-size:12px;color:#64748b;display:flex;justify-content:space-between;">
-            <span>Due: <strong style="color:#0f172a;">${formatCurrency(c.outstanding || 0)}</strong></span>
-            <span>${c.overdueCount || 0} overdue</span>
-          </div>
-          <div style="font-size:11.5px;color:#475569;margin-top:6px;line-height:1.45;">${esc(c.recommendation || '')}</div>
-        </a>
-      `;
-    }).join('');
+    cachedRiskRadar = radar;
+    renderDashboardRiskWatchlist(radar);
   } catch (e) {
     container.innerHTML = '<div style="color:#94a3b8;font-size:13px;">Unable to load AI watchlist right now.</div>';
   }
+}
+
+function renderDashboardRiskWatchlist(radar) {
+  const container = document.getElementById('dash-risk-watchlist');
+  const badgesEl = document.getElementById('dash-risk-summary-badges');
+  if (!container) return;
+  if (!radar || !Array.isArray(radar.customers)) {
+    container.innerHTML = '<div style="color:#94a3b8;font-size:13px;">No client payment history available yet.</div>';
+    return;
+  }
+
+  if (badgesEl) {
+    badgesEl.innerHTML = `
+      <span class="risk-pill high">${radar.highRiskCount || 0} High</span>
+      <span class="risk-pill medium">${radar.mediumRiskCount || 0} Medium</span>
+      <span class="risk-pill low">${radar.lowRiskCount || 0} Low</span>
+    `;
+  }
+
+  const top = radar.customers.slice(0, 3);
+  if (top.length === 0) {
+    container.innerHTML = '<div style="color:#94a3b8;font-size:13px;">Add clients and invoices to generate AI risk scores.</div>';
+    return;
+  }
+
+  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  container.innerHTML = top.map(c => {
+    const lvl = String(c.riskLevel || 'MEDIUM');
+    return `
+      <a href="customer-statement.html?customerId=${c.customerId}" style="display:block;text-decoration:none;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;transition:border-color 0.15s;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+          <strong style="font-size:13.5px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(c.customerName)}</strong>
+          <span class="risk-pill ${lvl.toLowerCase()}">${esc(lvl)} · ${c.riskScore}</span>
+        </div>
+        <div style="font-size:12px;color:#64748b;display:flex;justify-content:space-between;">
+          <span>Due: <strong style="color:#0f172a;">${fmtDashCurrency(c.outstanding || 0)}</strong></span>
+          <span>${c.overdueCount || 0} overdue</span>
+        </div>
+        <div style="font-size:11.5px;color:#475569;margin-top:6px;line-height:1.45;">${esc(c.recommendation || '')}</div>
+      </a>
+    `;
+  }).join('');
 }

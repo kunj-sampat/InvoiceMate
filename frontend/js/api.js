@@ -347,7 +347,7 @@ function _purgeStaleProfileStorage() {
     'userUpiId', 'bizSettings', 'invoza_session_uid', 'invoza_ai_rate_lock',
     'invoza_cmd_recent_v1', 'invoza_user_tier', 'invoza_tier_owner',
     'invoza_pro_expiry', 'invoza_theme', 'invoza_accent',
-    'invoicemate_calendar_tasks'
+    'invoicemate_calendar_tasks', 'invoza_display_currency'
   ];
   profileKeys.forEach(k => localStorage.removeItem(k));
   if (typeof _apiCache !== 'undefined' && _apiCache.invalidateAll) {
@@ -803,6 +803,251 @@ window.fetchLiveForexRate = fetchLiveForexRate;
 window.populateCurrencySelect = populateCurrencySelect;
 window.formatCurrency = formatCurrency;
 window.initCurrencyFxController = initCurrencyFxController;
+
+// ==========================================================================
+// DISPLAY CURRENCY SWITCHER (Dashboard, Reports, Expenses, Statements)
+// Converts INR base accounting metrics to the selected display currency via live ECB FX
+// ==========================================================================
+const DISPLAY_CURRENCY_STORAGE_KEY = 'invoza_display_currency';
+const _displayFxCache = new Map([
+  ['INR', { code: 'INR', rate: 1.0, date: '', source: 'BASE_INR', live: true }]
+]);
+const _displayCurrencyState = {
+  code: 'INR',
+  rate: 1.0,
+  date: '',
+  source: 'BASE_INR',
+  loading: false
+};
+const _displayCurrencyListeners = new Set();
+let _displayCurrencySeq = 0;
+
+function getDisplayCurrencyState() {
+  const code = normalizeCurrencyCode(_displayCurrencyState.code);
+  const meta = getCurrencyMeta(code);
+  const rate = code === 'INR' ? 1.0 : (Number(_displayCurrencyState.rate) > 0 ? Number(_displayCurrencyState.rate) : 1.0);
+  return {
+    code,
+    symbol: meta.symbol.trim(),
+    rate,
+    date: _displayCurrencyState.date || '',
+    source: _displayCurrencyState.source || 'BASE_INR',
+    isForeign: code !== 'INR',
+    loading: Boolean(_displayCurrencyState.loading)
+  };
+}
+
+function convertFromInr(amountInr, targetCode) {
+  const val = Number(amountInr || 0);
+  if (!Number.isFinite(val)) return 0;
+  const code = normalizeCurrencyCode(targetCode || _displayCurrencyState.code);
+  if (code === 'INR') return val;
+  const cached = _displayFxCache.get(code);
+  const rate = (code === _displayCurrencyState.code && Number(_displayCurrencyState.rate) > 0)
+    ? Number(_displayCurrencyState.rate)
+    : (cached && Number(cached.rate) > 0 ? Number(cached.rate) : 1.0);
+  return rate > 0 ? (val / rate) : val;
+}
+
+function formatDisplayCurrency(amountInr) {
+  if (amountInr === null || amountInr === undefined) return '';
+  const st = getDisplayCurrencyState();
+  return formatCurrency(convertFromInr(amountInr, st.code), st.code);
+}
+
+function formatAmountDisplayMeta(nativeAmount, nativeCurrency = 'INR', lockedFxToInr = 1.0, precomputedInr = null) {
+  const st = getDisplayCurrencyState();
+  const docCurr = normalizeCurrencyCode(nativeCurrency || 'INR');
+  const nativeAmt = Number(nativeAmount || 0);
+  const fxToInr = (docCurr !== 'INR' && Number(lockedFxToInr) > 0) ? Number(lockedFxToInr) : 1.0;
+  const inrVal = (precomputedInr !== null && precomputedInr !== undefined && Number.isFinite(Number(precomputedInr)))
+    ? Number(precomputedInr)
+    : (nativeAmt * fxToInr);
+  if (st.code === docCurr) {
+    return { primary: formatCurrency(nativeAmt, docCurr), secondary: '' };
+  }
+  const converted = st.code === 'INR' ? inrVal : convertFromInr(inrVal, st.code);
+  return {
+    primary: formatCurrency(nativeAmt, docCurr),
+    secondary: formatCurrency(converted, st.code)
+  };
+}
+
+function formatInvoiceDisplayMeta(inv) {
+  return formatAmountDisplayMeta(inv?.grandTotal || 0, inv?.currency || 'INR', inv?.exchangeRate || 1.0, inv?.inrGrandTotal);
+}
+
+function formatCompactDisplayAxis(amountInr) {
+  const st = getDisplayCurrencyState();
+  const val = convertFromInr(amountInr, st.code);
+  const sym = st.symbol;
+  if (!Number.isFinite(val) || Math.abs(val) < 0.005) return `${sym}0`;
+  const sign = val < 0 ? '-' : '';
+  const abs = Math.abs(val);
+  if (st.code === 'INR') {
+    if (abs >= 100000) return `${sign}${sym}${(abs / 100000).toFixed(1)}L`;
+    if (abs >= 1000) return `${sign}${sym}${Math.round(abs / 1000)}k`;
+    return `${sign}${sym}${Math.round(abs)}`;
+  }
+  if (abs >= 1000000) return `${sign}${sym}${(abs / 1000000).toFixed(1)}M`;
+  if (abs >= 1000) return `${sign}${sym}${(abs / 1000).toFixed(abs >= 10000 ? 0 : 1)}k`;
+  return `${sign}${sym}${abs >= 10 ? Math.round(abs) : abs.toFixed(1)}`;
+}
+
+function _syncDisplayCurrencyPills() {
+  const st = getDisplayCurrencyState();
+  const badge = document.getElementById('display-currency-symbol');
+  const sel = document.getElementById('display-currency-select');
+  const rateTag = document.getElementById('display-currency-rate-tag');
+
+  if (badge) badge.textContent = st.symbol;
+  if (sel && sel.value !== st.code) sel.value = st.code;
+  if (rateTag) {
+    if (st.loading) {
+      rateTag.textContent = 'FX...';
+      rateTag.style.display = 'inline-block';
+    } else if (st.isForeign) {
+      rateTag.textContent = `1 ${st.code} = ₹${formatFxRate(st.rate)}`;
+      rateTag.style.display = 'inline-block';
+    } else {
+      rateTag.textContent = '';
+      rateTag.style.display = 'none';
+    }
+  }
+}
+
+function _notifyDisplayCurrencyListeners() {
+  const st = getDisplayCurrencyState();
+  _displayCurrencyListeners.forEach(fn => {
+    try { fn(st); } catch (e) { console.error('Display currency listener error', e); }
+  });
+}
+
+async function setDisplayCurrency(rawCode) {
+  const code = normalizeCurrencyCode(rawCode);
+  const seq = ++_displayCurrencySeq;
+
+  if (typeof localStorage !== 'undefined') {
+    try { localStorage.setItem(DISPLAY_CURRENCY_STORAGE_KEY, code); } catch (e) {}
+  }
+
+  if (code === 'INR') {
+    _displayCurrencyState.code = 'INR';
+    _displayCurrencyState.rate = 1.0;
+    _displayCurrencyState.date = '';
+    _displayCurrencyState.source = 'BASE_INR';
+    _displayCurrencyState.loading = false;
+    _syncDisplayCurrencyPills();
+    _notifyDisplayCurrencyListeners();
+    return getDisplayCurrencyState();
+  }
+
+  const cached = _displayFxCache.get(code);
+  if (cached && Number(cached.rate) > 0) {
+    _displayCurrencyState.code = code;
+    _displayCurrencyState.rate = Number(cached.rate);
+    _displayCurrencyState.date = cached.date || '';
+    _displayCurrencyState.source = cached.source || 'FRANKFURTER_ECB';
+    _displayCurrencyState.loading = false;
+    _syncDisplayCurrencyPills();
+    _notifyDisplayCurrencyListeners();
+    return getDisplayCurrencyState();
+  }
+
+  _displayCurrencyState.loading = true;
+  _syncDisplayCurrencyPills();
+  try {
+    const quote = await fetchLiveForexRate(code);
+    if (seq !== _displayCurrencySeq) return getDisplayCurrencyState();
+    if (quote && Number(quote.rate) > 0) {
+      _displayFxCache.set(code, quote);
+      _displayCurrencyState.code = code;
+      _displayCurrencyState.rate = Number(quote.rate);
+      _displayCurrencyState.date = quote.date || '';
+      _displayCurrencyState.source = quote.source || 'FRANKFURTER_ECB';
+      _displayCurrencyState.loading = false;
+      _syncDisplayCurrencyPills();
+      _notifyDisplayCurrencyListeners();
+      return getDisplayCurrencyState();
+    }
+    throw new Error('Invalid FX rate received');
+  } catch (err) {
+    if (seq !== _displayCurrencySeq) return getDisplayCurrencyState();
+    _displayCurrencyState.code = 'INR';
+    _displayCurrencyState.rate = 1.0;
+    _displayCurrencyState.loading = false;
+    try { localStorage.setItem(DISPLAY_CURRENCY_STORAGE_KEY, 'INR'); } catch (e) {}
+    _syncDisplayCurrencyPills();
+    _notifyDisplayCurrencyListeners();
+    if (typeof showToast === 'function') {
+      showToast(`Live ${code} rate unavailable right now — showing INR`, 'warning');
+    }
+    return getDisplayCurrencyState();
+  }
+}
+
+function _buildDisplayCurrencyOptionsHtml(activeCode) {
+  return Object.values(INVOICEMATE_CURRENCIES)
+    .map(c => `<option value="${c.code}"${c.code === activeCode ? ' selected' : ''}>${c.code} (${c.symbol.trim()})</option>`)
+    .join('');
+}
+
+function initDisplayCurrencySwitcher(onChangeCallback, mountSelector) {
+  if (typeof onChangeCallback === 'function') {
+    _displayCurrencyListeners.add(onChangeCallback);
+  }
+
+  let selectEl = document.getElementById('display-currency-select');
+  if (!selectEl && mountSelector && typeof document !== 'undefined') {
+    const container = typeof mountSelector === 'string' ? document.querySelector(mountSelector) : mountSelector;
+    if (container) {
+      const pill = document.createElement('div');
+      pill.className = 'invoza-currency-pill';
+      pill.title = 'Switch display currency across summaries';
+      pill.innerHTML = `
+        <span class="invoza-curr-badge" id="display-currency-symbol">&#8377;</span>
+        <select id="display-currency-select" class="invoza-curr-select" aria-label="Display Currency"></select>
+        <span class="invoza-curr-rate-tag" id="display-currency-rate-tag" style="display:none;"></span>
+      `;
+      container.insertBefore(pill, container.firstChild);
+      selectEl = pill.querySelector('#display-currency-select');
+    }
+  }
+
+  const savedCode = typeof localStorage !== 'undefined'
+    ? normalizeCurrencyCode(localStorage.getItem(DISPLAY_CURRENCY_STORAGE_KEY) || 'INR')
+    : 'INR';
+
+  if (selectEl) {
+    if (!selectEl.dataset.invozaBound) {
+      selectEl.innerHTML = _buildDisplayCurrencyOptionsHtml(savedCode);
+      selectEl.addEventListener('change', (e) => {
+        setDisplayCurrency(e.target.value);
+      });
+      selectEl.dataset.invozaBound = '1';
+    }
+  }
+
+  if (savedCode !== 'INR' && _displayCurrencyState.code !== savedCode) {
+    setDisplayCurrency(savedCode);
+  } else {
+    _syncDisplayCurrencyPills();
+  }
+
+  return {
+    getState: getDisplayCurrencyState,
+    setCurrency: setDisplayCurrency
+  };
+}
+
+window.getDisplayCurrencyState = getDisplayCurrencyState;
+window.convertFromInr = convertFromInr;
+window.formatDisplayCurrency = formatDisplayCurrency;
+window.formatAmountDisplayMeta = formatAmountDisplayMeta;
+window.formatInvoiceDisplayMeta = formatInvoiceDisplayMeta;
+window.formatCompactDisplayAxis = formatCompactDisplayAxis;
+window.setDisplayCurrency = setDisplayCurrency;
+window.initDisplayCurrencySwitcher = initDisplayCurrencySwitcher;
 
 function formatDate(dateStr) {
   if (!dateStr) return '';

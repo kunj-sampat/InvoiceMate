@@ -3,8 +3,20 @@
 
 let currentEstPage = 0;
 let estPageSize = 10;
+let lastEstimatesPaged = null;
+
+function fmtEstCurrency(inrVal) {
+  return typeof formatDisplayCurrency === 'function'
+    ? formatDisplayCurrency(inrVal)
+    : formatCurrency(inrVal);
+}
 
 document.addEventListener('DOMContentLoaded', () => {
+  if (typeof initDisplayCurrencySwitcher === 'function') {
+    initDisplayCurrencySwitcher(() => {
+      if (lastEstimatesPaged) renderEstimatesView(lastEstimatesPaged);
+    }, '.invoza-page-header .invoza-toolbar-actions');
+  }
   loadEstimates();
 
   const searchInput = document.getElementById('estimate-search');
@@ -45,6 +57,14 @@ async function loadEstimates() {
 
   try {
     const paged = await apiRequest('GET', `/api/invoices/paged?${params.toString()}`);
+    lastEstimatesPaged = paged;
+    renderEstimatesView(paged);
+  } catch (error) {
+    if (typeof showToast === 'function') showToast('Failed to load estimates', 'error');
+  }
+}
+
+function renderEstimatesView(paged) {
     const data = paged?.content || [];
     const tbody = document.getElementById('estimates-body');
     if (!tbody) return;
@@ -73,14 +93,24 @@ async function loadEstimates() {
         ? `<a href="invoice-detail.html?id=${Number(est.convertedInvoiceId)}" style="color:#059669;font-size:13px;font-weight:600;">View Invoice &rarr;</a>`
         : `<button onclick="convertToInvoice('${Number(est.id)}')" style="color:#059669; background:none; border:none; font-size:13px; cursor:pointer; font-weight:600;">Convert to Invoice</button>`;
 
+      const estCurr = est.currency || 'INR';
+      const amtMeta = typeof formatInvoiceDisplayMeta === 'function'
+        ? formatInvoiceDisplayMeta(est)
+        : {
+            primary: formatCurrency(est.grandTotal, estCurr),
+            secondary: estCurr !== 'INR'
+              ? formatCurrency(est.inrGrandTotal || ((est.grandTotal || 0) * (est.exchangeRate || 1)), 'INR')
+              : ''
+          };
+
       tr.innerHTML = `
         <td><a href="invoice-detail.html?id=${Number(est.id)}" style="font-weight:600;">${esc(est.invoiceNumber)}</a></td>
         <td>${esc(est.customerName || 'N/A')}</td>
         <td>${formatDate(est.invoiceDate)}</td>
         <td>${formatDate(est.dueDate)}</td>
         <td style="text-align:right;font-weight:600;">
-          <div>${formatCurrency(est.grandTotal, est.currency || 'INR')}</div>
-          ${(est.currency && est.currency !== 'INR') ? `<div style="font-size:11px;font-weight:500;color:#64748b;">&approx; ${formatCurrency(est.inrGrandTotal || ((est.grandTotal || 0) * (est.exchangeRate || 1)), 'INR')}</div>` : ''}
+          <div>${amtMeta.primary}</div>
+          ${amtMeta.secondary ? `<div style="font-size:11px;font-weight:500;color:#64748b;">&approx; ${amtMeta.secondary}</div>` : ''}
         </td>
         <td style="text-align:center;"><span class="badge ${getEstimateBadgeClass(est.status)}">${esc(est.status || 'DRAFT')}</span></td>
         <td>
@@ -102,9 +132,6 @@ async function loadEstimates() {
         (newSize) => { estPageSize = newSize; currentEstPage = 0; loadEstimates(); }
       );
     }
-  } catch (error) {
-    if (typeof showToast === 'function') showToast('Failed to load estimates', 'error');
-  }
 }
 
 function getEstimateBadgeClass(status) {
@@ -120,7 +147,7 @@ function updateSummaryFromServer(summary) {
   if (el('est-total-count')) el('est-total-count').textContent = summary.totalCount ?? 0;
   if (el('est-accepted-count')) el('est-accepted-count').textContent = summary.acceptedCount ?? 0;
   if (el('est-pending-count')) el('est-pending-count').textContent = summary.pendingCount ?? 0;
-  if (el('est-total-value')) el('est-total-value').textContent = formatCurrency(summary.totalValue || 0);
+  if (el('est-total-value')) el('est-total-value').textContent = fmtEstCurrency(summary.totalValue || 0);
 }
 
 function updateSummary(estimates) {

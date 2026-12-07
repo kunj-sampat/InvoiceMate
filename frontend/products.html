@@ -237,7 +237,7 @@
                         <h1>Product &amp; Service Catalog</h1>
                         <p>Manage inventory stock levels, HSN/SAC statutory codes, and unit rates.</p>
                     </div>
-                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <div class="invoza-toolbar-actions">
                         <button id="export-products-csv-btn" class="btn btn-secondary"
                             title="Export catalog items to CSV">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -399,17 +399,11 @@
 
             <div class="form-row">
                 <div class="form-group">
-                    <label for="modal-prod-price">Selling Price (&#8377;) *</label>
-                    <input type="number" id="modal-prod-price" step="0.01" min="0" placeholder="0.00" required>
+                    <label for="modal-prod-currency">Price Currency</label>
+                    <select id="modal-prod-currency">
+                        <option value="INR" selected>INR (&#8377;) &mdash; Indian Rupee</option>
+                    </select>
                 </div>
-                <div class="form-group">
-                    <label for="modal-prod-cost-price">Cost / Purchase Price (&#8377;)</label>
-                    <input type="number" id="modal-prod-cost-price" step="0.01" min="0"
-                        placeholder="For Est. Restock Cost">
-                </div>
-            </div>
-
-            <div class="form-row">
                 <div class="form-group">
                     <label for="modal-prod-unit">Unit Measure</label>
                     <select id="modal-prod-unit">
@@ -420,6 +414,32 @@
                         <option value="project">Project</option>
                         <option value="month">Monthly Retainer</option>
                     </select>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="modal-prod-price" id="modal-prod-price-label">Selling Price (&#8377;) *</label>
+                    <input type="number" id="modal-prod-price" step="0.01" min="0" placeholder="0.00" required>
+                </div>
+                <div class="form-group">
+                    <label for="modal-prod-cost-price" id="modal-prod-cost-label">Cost / Purchase Price
+                        (&#8377;)</label>
+                    <input type="number" id="modal-prod-cost-price" step="0.01" min="0"
+                        placeholder="For Est. Restock Cost">
+                </div>
+            </div>
+
+            <div id="modal-prod-fx-bar"
+                style="display:none; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; background:var(--color-bg-secondary); border:1px solid var(--color-border); border-radius:10px; padding:8px 12px; margin:-4px 0 14px; font-size:12px;">
+                <span id="modal-prod-fx-status" style="color:var(--color-text-secondary); font-weight:600;">Fetching ECB
+                    rate...</span>
+                <div style="display:flex; align-items:center; gap:6px;">
+                    <label for="modal-prod-fx-rate"
+                        style="margin:0; font-size:11.5px; color:var(--color-text-secondary);">1 <span
+                            id="modal-prod-fx-code">USD</span> = &#8377;</label>
+                    <input type="number" id="modal-prod-fx-rate" step="0.0001" min="0.0001"
+                        style="width:92px; padding:4px 8px; font-size:12px; font-weight:600;">
                 </div>
             </div>
 

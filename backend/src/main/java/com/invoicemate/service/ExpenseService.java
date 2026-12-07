@@ -124,26 +124,34 @@ public class ExpenseService {
         ProfitSummaryDto summary = new ProfitSummaryDto();
 
         // 1. Fetch Invoices in Scope (excluding estimates and drafts)
-        List<Invoice> allInvoices = (from != null && to != null)
-                ? invoiceRepository.findByUserIdAndInvoiceDateBetween(userId, from, to)
-                : invoiceRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        List<Invoice> allUserInvoices = invoiceRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        Map<Long, Invoice> invById = new HashMap<>();
+        for (Invoice inv : allUserInvoices) {
+            if (inv.getId() != null) {
+                invById.put(inv.getId(), inv);
+            }
+        }
 
-        List<Invoice> validInvoices = allInvoices.stream()
+        List<Invoice> validInvoices = allUserInvoices.stream()
                 .filter(i -> !i.isEstimate() && !i.isDraft())
+                .filter(i -> from == null || to == null || (i.getInvoiceDate() != null
+                        && !i.getInvoiceDate().isBefore(from) && !i.getInvoiceDate().isAfter(to)))
                 .collect(Collectors.toList());
 
-        double totalInvoiced = validInvoices.stream().mapToDouble(Invoice::getGrandTotal).sum();
+        double totalInvoiced = validInvoices.stream()
+                .mapToDouble(i -> i.toInr(Math.max(0.0, i.getGrandTotal() - i.getCreditedAmount())))
+                .sum();
 
-        // 2. Fetch Actual Collected Payments (Money Received)
-        double totalCollected;
-        double invoicePaidSum = validInvoices.stream().mapToDouble(Invoice::getAmountPaid).sum();
-        if (from != null && to != null) {
-            double paymentSum = paymentRepository.sumAmountByUserIdAndPaymentDateBetween(userId, from, to);
-            totalCollected = Math.max(paymentSum, invoicePaidSum);
-        } else {
-            double paymentSum = paymentRepository.sumAmountByUserId(userId);
-            totalCollected = Math.max(paymentSum, invoicePaidSum);
-        }
+        // 2. Fetch Actual Collected Payments (Money Received, normalized to INR)
+        List<Payment> allPayments = paymentRepository.findByUserId(userId);
+        double invoicePaidSum = validInvoices.stream().mapToDouble(i -> i.toInr(i.getAmountPaid())).sum();
+        double paymentSum = allPayments.stream()
+                .filter(p -> p.getPaymentDate() != null
+                        && (from == null || !p.getPaymentDate().isBefore(from))
+                        && (to == null || !p.getPaymentDate().isAfter(to)))
+                .mapToDouble(p -> paymentToInr(p, invById))
+                .sum();
+        double totalCollected = Math.max(paymentSum, invoicePaidSum);
 
         // 3. Fetch Expenses
         List<Expense> expenses = (from != null && to != null)
@@ -177,7 +185,6 @@ public class ExpenseService {
         // 6. Monthly Breakdown for Last 6 Months (Revenue vs Expenses vs Profit)
         LocalDate today = LocalDate.now();
         List<ProfitSummaryDto.MonthlyPoint> monthlyList = new ArrayList<>();
-        List<com.invoicemate.model.Payment> allPayments = paymentRepository.findByUserId(userId);
 
         for (int i = 5; i >= 0; i--) {
             LocalDate mStart = today.minusMonths(i).withDayOfMonth(1);
@@ -188,15 +195,18 @@ public class ExpenseService {
             // Monthly Invoiced
             double mInvoiced = validInvoices.stream()
                     .filter(inv -> inv.getInvoiceDate() != null && !inv.getInvoiceDate().isBefore(mStart) && !inv.getInvoiceDate().isAfter(mEnd))
-                    .mapToDouble(Invoice::getGrandTotal).sum();
+                    .mapToDouble(inv -> inv.toInr(Math.max(0.0, inv.getGrandTotal() - inv.getCreditedAmount())))
+                    .sum();
 
-            // Monthly Collected (from preloaded payments and invoices)
+            // Monthly Collected (from preloaded payments and invoices, normalized to INR)
             double mPaymentSum = allPayments.stream()
                     .filter(p -> p.getPaymentDate() != null && !p.getPaymentDate().isBefore(mStart) && !p.getPaymentDate().isAfter(mEnd))
-                    .mapToDouble(com.invoicemate.model.Payment::getAmount).sum();
+                    .mapToDouble(p -> paymentToInr(p, invById))
+                    .sum();
             double mInvoicePaid = validInvoices.stream()
                     .filter(inv -> inv.getInvoiceDate() != null && !inv.getInvoiceDate().isBefore(mStart) && !inv.getInvoiceDate().isAfter(mEnd))
-                    .mapToDouble(Invoice::getAmountPaid).sum();
+                    .mapToDouble(inv -> inv.toInr(inv.getAmountPaid()))
+                    .sum();
             double mCollected = Math.max(mPaymentSum, mInvoicePaid);
 
             // Monthly Expenses (from preloaded expenses list)
@@ -213,5 +223,11 @@ public class ExpenseService {
         summary.setMonthlyBreakdown(monthlyList);
 
         return summary;
+    }
+
+    private double paymentToInr(Payment p, Map<Long, Invoice> invById) {
+        if (p == null) return 0.0;
+        Invoice inv = p.getInvoiceId() != null ? invById.get(p.getInvoiceId()) : null;
+        return inv != null ? inv.toInr(p.getAmount()) : p.getAmount();
     }
 }

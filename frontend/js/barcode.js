@@ -95,7 +95,10 @@ function renderShelfLabelHTML(prod) {
   if (!prod) return '';
   const bizName = localStorage.getItem('businessName') || localStorage.getItem('companyName') || 'InvoiceMate';
   const sku = prod.sku || ('PRD-' + String(prod.id || 1).padStart(3, '0'));
-  const price = Number(prod.price || 0).toFixed(2);
+  const prodCurr = prod.currency || 'INR';
+  const priceText = typeof formatCurrency === 'function'
+    ? formatCurrency(prod.price || 0, prodCurr)
+    : ('₹' + Number(prod.price || 0).toFixed(2));
   const barcodeSvg = generateBarcodeSVG(sku, { barWidth: 1.8, height: 48, showText: true });
 
   return `
@@ -116,7 +119,7 @@ function renderShelfLabelHTML(prod) {
           ${escapeHtml(prod.name)}
         </div>
         <div style="font-size: 16px; font-weight: 900; color: #205646; white-space: nowrap; text-align: right;">
-          ₹${price}
+          ${escapeHtml(priceText)}
         </div>
       </div>
     </div>

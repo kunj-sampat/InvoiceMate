@@ -419,20 +419,22 @@ public class AiController {
                 .limit(30)
                 .map(p -> {
                     Map<String, Object> m = new LinkedHashMap<>();
-                    double sell = p.getPrice();
-                    Double cost = p.getCostPrice();
-                    boolean hasCost = cost != null && cost > 0;
-                    double unitVal = hasCost ? cost : sell;
+                    double sell = p.toInr(p.getPrice());
+                    Double rawCost = p.getCostPrice();
+                    boolean hasCost = rawCost != null && rawCost > 0;
+                    Double costInr = hasCost ? p.toInr(rawCost) : null;
+                    double unitVal = hasCost ? costInr : sell;
                     m.put("id", p.getId());
                     m.put("name", p.getName());
                     m.put("sku", p.getSku());
                     m.put("unit", p.getUnit());
+                    m.put("nativeCurrency", p.getCurrency());
                     m.put("stockQuantity", p.getStockQuantity());
                     m.put("lowStockThreshold", p.getLowStockThreshold());
                     m.put("sellingPrice", sell);
-                    m.put("costPrice", hasCost ? cost : null);
+                    m.put("costPrice", costInr);
                     if (hasCost && sell > 0) {
-                        double marginPct = ((sell - cost) / sell) * 100.0;
+                        double marginPct = ((sell - costInr) / sell) * 100.0;
                         m.put("marginPct", Math.round(marginPct * 10.0) / 10.0);
                     } else {
                         m.put("marginPct", null);

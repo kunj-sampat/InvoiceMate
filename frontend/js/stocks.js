@@ -4,8 +4,44 @@ let allProducts = [];
 let activeTab = 'ATTENTION';
 let activeRestockProduct = null;
 let debounceTimer;
+let lastStockAiResult = null;
+let lastStockAiBudget = null;
+
+function stockProdToInr(p, amount) {
+  const num = Number(amount || 0);
+  if (!Number.isFinite(num)) return 0;
+  const curr = typeof normalizeCurrencyCode === 'function'
+    ? normalizeCurrencyCode(p?.currency || 'INR')
+    : String(p?.currency || 'INR').toUpperCase();
+  const rate = (curr !== 'INR' && Number(p?.exchangeRate) > 0) ? Number(p.exchangeRate) : 1.0;
+  return curr === 'INR' ? num : num * rate;
+}
+
+function fmtStockDisplay(inrVal) {
+  return typeof formatDisplayCurrency === 'function'
+    ? formatDisplayCurrency(inrVal)
+    : formatCurrency(inrVal);
+}
+
+function syncStockBudgetSymbol() {
+  const el = document.getElementById('ai-stock-budget-sym');
+  if (!el) return;
+  const st = typeof getDisplayCurrencyState === 'function' ? getDisplayCurrencyState() : { symbol: '₹' };
+  el.textContent = st.symbol || '₹';
+}
 
 document.addEventListener('DOMContentLoaded', () => {
+  if (typeof initDisplayCurrencySwitcher === 'function') {
+    initDisplayCurrencySwitcher(() => {
+      syncStockBudgetSymbol();
+      renderRadarTable();
+      if (lastStockAiResult) {
+        const resEl = document.getElementById('ai-stock-results');
+        if (resEl) renderStockAiResults(resEl, lastStockAiResult, lastStockAiBudget);
+      }
+    }, '.invoza-page-header .invoza-toolbar-actions');
+  }
+  syncStockBudgetSymbol();
   loadRadarData();
 
   // Tab buttons
@@ -172,7 +208,18 @@ function renderRadarTable() {
     }
 
     const restockCostHtml = hasCost
-      ? `<div style="font-weight:700;color:#205646;">${formatCurrency(estCost)}</div><div style="font-size:11px;color:#64748b;">@ ${formatCurrency(costRate)} cost</div>`
+      ? (() => {
+          const prodCurr = p.currency || 'INR';
+          const prodRate = (prodCurr !== 'INR' && Number(p.exchangeRate) > 0) ? Number(p.exchangeRate) : 1.0;
+          const totalMeta = typeof formatAmountDisplayMeta === 'function'
+            ? formatAmountDisplayMeta(estCost, prodCurr, prodRate)
+            : { primary: formatCurrency(estCost, prodCurr), secondary: '' };
+          const rateMeta = typeof formatAmountDisplayMeta === 'function'
+            ? formatAmountDisplayMeta(costRate, prodCurr, prodRate)
+            : { primary: formatCurrency(costRate, prodCurr), secondary: '' };
+          const secLine = totalMeta.secondary ? `<div style="font-size:10.5px;color:#64748b;">&approx; ${totalMeta.secondary}</div>` : '';
+          return `<div style="font-weight:700;color:#205646;">${totalMeta.primary}</div>${secLine}<div style="font-size:11px;color:#64748b;">@ ${rateMeta.primary} cost</div>`;
+        })()
       : `<div style="font-weight:600;color:#94a3b8;">Cost not set</div><a href="products.html?search=${encodeURIComponent(p.name)}" style="font-size:11px;color:#2563eb;text-decoration:underline;">Set cost price</a>`;
 
     const tr = document.createElement('tr');
@@ -592,8 +639,12 @@ function printPurchaseOrder() {
   const notes = document.getElementById('restock-notes')?.value.trim() || 'Please enclose delivery challan and GST invoice.';
   const bizName = localStorage.getItem('businessName') || 'InvoiceMate Merchant';
   const poNumber = `PO-${Math.floor(1000 + Math.random() * 9000)}`;
+  const prodCurr = p.currency || 'INR';
   const rate = p.costPrice != null && Number(p.costPrice) > 0 ? Number(p.costPrice) : 0;
   const estTotal = qty * rate;
+  const fmtPo = (v) => typeof window.formatCurrency === 'function'
+    ? window.formatCurrency(v, prodCurr)
+    : ('₹' + Number(v || 0).toFixed(2));
 
   const poHtml = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:24px;color:#0f172a;max-width:700px;margin:0 auto;background:#fff;">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #205646;padding-bottom:16px;">
@@ -619,8 +670,8 @@ function printPurchaseOrder() {
         <td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;font-weight:600;">${escapeHtml(p.name)}</td>
         <td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;font-family:monospace;font-size:12px;">${escapeHtml(p.sku || '—')}</td>
         <td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:center;font-weight:700;">${qty} ${escapeHtml(p.unit || 'pcs')}</td>
-        <td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${rate.toFixed(2)}</td>
-        <td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">₹${estTotal.toFixed(2)}</td>
+        <td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;">${fmtPo(rate)}</td>
+        <td style="padding:12px 10px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;">${fmtPo(estTotal)}</td>
       </tr></tbody>
     </table>
     <div style="margin-top:24px;font-size:12.5px;color:#475569;border-left:3px solid #205646;padding-left:12px;"><strong>Instructions:</strong> ${escapeHtml(notes)}</div>
@@ -734,11 +785,15 @@ function initStockAiIntelligence() {
   runBtn.addEventListener('click', async () => {
     if (syncStockAiLockUi()) return;
     const rawBudget = budgetInput?.value?.trim();
-    const maxBudget = rawBudget ? Number(rawBudget) : null;
-    if (rawBudget && (isNaN(maxBudget) || maxBudget <= 0)) {
+    const enteredBudget = rawBudget ? Number(rawBudget) : null;
+    if (rawBudget && (isNaN(enteredBudget) || enteredBudget <= 0)) {
       if (typeof showToast === 'function') showToast('Please enter a valid positive budget amount (or leave blank)', 'warning');
       return;
     }
+    const dispState = typeof getDisplayCurrencyState === 'function' ? getDisplayCurrencyState() : { isForeign: false, rate: 1.0 };
+    const maxBudgetInr = enteredBudget
+      ? (dispState.isForeign && Number(dispState.rate) > 0 ? Math.round(enteredBudget * Number(dispState.rate) * 100) / 100 : enteredBudget)
+      : null;
 
     const span = runBtn.querySelector('span');
     runBtn.disabled = true;
@@ -754,9 +809,11 @@ function initStockAiIntelligence() {
     `;
 
     try {
-      const res = await apiRequest('POST', '/api/ai/stock-intelligence', maxBudget ? { maxBudget } : {});
+      const res = await apiRequest('POST', '/api/ai/stock-intelligence', maxBudgetInr ? { maxBudget: maxBudgetInr } : {});
       if (!res) throw new Error('No response from AI Stock Intelligence');
-      renderStockAiResults(resultsEl, res, maxBudget);
+      lastStockAiResult = res;
+      lastStockAiBudget = maxBudgetInr;
+      renderStockAiResults(resultsEl, res, maxBudgetInr);
       if (typeof showToast === 'function') showToast('AI Restock Plan & Margin Audit ready!', 'success');
     } catch (err) {
       if (err?.status === 429 || err?.data?.aiLocked) {
@@ -800,8 +857,8 @@ function renderStockAiResults(container, data, requestedBudget) {
             </div>
             <div style="font-size:12px;color:#475569;margin-top:5px;line-height:1.45;">${escapeHtml(item.reason || '')}</div>
             <div style="font-size:11.5px;color:#047857;font-weight:700;margin-top:5px;">
-              Order +${Number(item.recommendedQty || 0)} &bull; Est. ${formatCurrency(item.estimatedSpend || 0)}
-              ${item.unitCost ? ` <span style="color:#64748b;font-weight:500;">(@ ${formatCurrency(item.unitCost)}/unit)</span>` : ''}
+              Order +${Number(item.recommendedQty || 0)} &bull; Est. ${fmtStockDisplay(item.estimatedSpend || 0)}
+              ${item.unitCost ? ` <span style="color:#64748b;font-weight:500;">(@ ${fmtStockDisplay(item.unitCost)}/unit)</span>` : ''}
             </div>
           </div>
           ${item.productId ? `<button type="button" class="btn btn-sm btn-primary" onclick="openRestockModal(${Number(item.productId)}, ${Number(item.recommendedQty || 10)})" style="padding:5px 10px;font-size:11.5px;flex-shrink:0;">Restock &rarr;</button>` : ''}
@@ -842,13 +899,13 @@ function renderStockAiResults(container, data, requestedBudget) {
     <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
       <div style="flex:1;min-width:170px;background:#ffffff;border:1px solid #e2ebe6;border-radius:12px;padding:10px 14px;">
         <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:#64748b;">Capital Tied Up</div>
-        <div style="font-size:18px;font-weight:800;color:#0f172a;margin-top:2px;">${formatCurrency(totalCapital)}</div>
+        <div style="font-size:18px;font-weight:800;color:#0f172a;margin-top:2px;">${fmtStockDisplay(totalCapital)}</div>
       </div>
       <div style="flex:1;min-width:170px;background:#ffffff;border:1px solid #e2ebe6;border-radius:12px;padding:10px 14px;">
         <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:#64748b;">Recommended Restock Spend</div>
         <div style="font-size:18px;font-weight:800;color:#205646;margin-top:2px;">
-          ${formatCurrency(totalSpend)}
-          ${requestedBudget ? `<span style="font-size:11.5px;font-weight:600;color:#64748b;"> / ${formatCurrency(requestedBudget)} budget</span>` : ''}
+          ${fmtStockDisplay(totalSpend)}
+          ${requestedBudget ? `<span style="font-size:11.5px;font-weight:600;color:#64748b;"> / ${fmtStockDisplay(requestedBudget)} budget</span>` : ''}
         </div>
       </div>
       <div style="flex:1;min-width:150px;background:#ffffff;border:1px solid #e2ebe6;border-radius:12px;padding:10px 14px;">

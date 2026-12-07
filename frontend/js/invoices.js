@@ -7,9 +7,16 @@ let invPageSize = 10;
 let currentCnPage = 0;
 let cnPageSize = 10;
 let currentLoadedInvoices = [];
+let lastInvoicesPaged = null;
 const selectedInvoices = new Map();
 
 document.addEventListener('DOMContentLoaded', () => {
+  if (typeof initDisplayCurrencySwitcher === 'function') {
+    initDisplayCurrencySwitcher(() => {
+      if (lastInvoicesPaged) renderInvoicesTable(lastInvoicesPaged);
+      updateBulkBarUI();
+    }, '.invoza-page-header > div:last-child');
+  }
   const urlParams = new URLSearchParams(window.location.search);
   const initialSearch = urlParams.get('search');
   const searchInput = document.getElementById('invoice-search');
@@ -204,6 +211,16 @@ async function loadInvoices() {
 
   try {
     const paged = await apiRequest('GET', `/api/invoices/paged?${params.toString()}`);
+    lastInvoicesPaged = paged;
+    renderInvoicesTable(paged);
+  } catch (error) {
+    if (typeof showToast === 'function') showToast('Failed to load invoices', 'error');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="8" class="text-center" style="padding:32px;color:#94a3b8;">Failed to load invoices. Please check your connection.</td></tr>';
+  }
+}
+
+function renderInvoicesTable(paged) {
+    const tbody = document.getElementById('invoices-body');
     const data = paged?.content || [];
     currentLoadedInvoices = data;
     if (!tbody) return;
@@ -225,9 +242,16 @@ async function loadInvoices() {
 
       const esc = window.escapeHtml || ((s) => String(s ?? ''));
       const invCurr = inv.currency || 'INR';
-      const isForeign = invCurr !== 'INR';
-      const fxNote = isForeign
-        ? `<div style="font-size:11px;color:#64748b;">&approx; ${formatCurrency(inv.inrGrandTotal || ((inv.grandTotal || 0) * (inv.exchangeRate || 1)), 'INR')}</div>`
+      const amtMeta = typeof formatInvoiceDisplayMeta === 'function'
+        ? formatInvoiceDisplayMeta(inv)
+        : {
+            primary: formatCurrency(inv.grandTotal, invCurr),
+            secondary: invCurr !== 'INR'
+              ? formatCurrency(inv.inrGrandTotal || ((inv.grandTotal || 0) * (inv.exchangeRate || 1)), 'INR')
+              : ''
+          };
+      const fxNote = amtMeta.secondary
+        ? `<div style="font-size:11px;color:#64748b;">&approx; ${amtMeta.secondary}</div>`
         : '';
       const creditedNote = inv.creditedAmount > 0
         ? `<div style="font-size:11px;color:#7c3aed;font-weight:600;">Credited: -${formatCurrency(inv.creditedAmount, invCurr)}</div>`
@@ -241,7 +265,7 @@ async function loadInvoices() {
         <td>${formatDate(inv.invoiceDate)}</td>
         <td>${formatDate(inv.dueDate)}</td>
         <td style="text-align:right">
-          <div>${formatCurrency(inv.grandTotal, invCurr)}</div>
+          <div>${amtMeta.primary}</div>
           ${fxNote}
           ${creditedNote}
         </td>
@@ -284,10 +308,6 @@ async function loadInvoices() {
         (newSize) => { invPageSize = newSize; currentInvPage = 0; loadInvoices(); }
       );
     }
-  } catch (error) {
-    if (typeof showToast === 'function') showToast('Failed to load invoices', 'error');
-    if (tbody) tbody.innerHTML = '<tr><td colspan="8" class="text-center" style="padding:32px;color:#94a3b8;">Failed to load invoices. Please check your connection.</td></tr>';
-  }
 }
 
 function syncSelectAllCheckbox() {
@@ -322,7 +342,11 @@ function updateBulkBarUI() {
   });
 
   if (countEl) countEl.textContent = String(count);
-  if (totalEl) totalEl.textContent = formatCurrency(totalSum);
+  if (totalEl) {
+    totalEl.textContent = typeof formatDisplayCurrency === 'function'
+      ? formatDisplayCurrency(totalSum)
+      : formatCurrency(totalSum);
+  }
   bar.classList.add('active');
 }
 

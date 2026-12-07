@@ -31,9 +31,24 @@ let debounceTimer;
 let editingCustomerId = null;
 let currentCustPage = 0;
 let custPageSize = 10;
+let lastCustomersPaged = null;
+let lastViewedCustomer = null;
+let lastViewedCustomerInvoices = null;
 const customerRiskMap = new Map();
 
+function fmtCustCurrency(inrVal) {
+  return typeof formatDisplayCurrency === 'function'
+    ? formatDisplayCurrency(inrVal)
+    : formatCurrency(inrVal);
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+  if (typeof initDisplayCurrencySwitcher === 'function') {
+    initDisplayCurrencySwitcher(() => {
+      if (lastCustomersPaged) renderCustomersTable(lastCustomersPaged, document.getElementById('customer-search')?.value || '');
+      if (lastViewedCustomer) renderCustomerDetailCard(lastViewedCustomer, lastViewedCustomerInvoices);
+    }, '.invoza-page-header .invoza-toolbar-actions');
+  }
   loadCustomers();
   loadPortfolioRiskMap();
 
@@ -103,6 +118,14 @@ async function loadCustomers(search) {
     if (q && q.trim()) params.append('search', q.trim());
 
     const paged = await apiRequest('GET', `/api/customers/paged?${params.toString()}`);
+    lastCustomersPaged = paged;
+    renderCustomersTable(paged, q);
+  } catch (error) {
+    if (typeof showToast === 'function') showToast('Failed to load customers', 'error');
+  }
+}
+
+function renderCustomersTable(paged, q = '') {
     const data = paged?.content || [];
     const tbody = document.getElementById('customers-body');
     if (!tbody) return;
@@ -129,8 +152,8 @@ async function loadCustomers(search) {
         <td onclick="viewCustomer('${c.id}')">${c.email ? escapeHtml(c.email) : '<span style="color:var(--color-text-tertiary);">—</span>'}</td>
         <td onclick="viewCustomer('${c.id}')">${c.phone ? escapeHtml(c.phone) : '<span style="color:var(--color-text-tertiary);">—</span>'}</td>
         <td onclick="analyzeCustomerRiskModal('${c.id}', '${escapeHtml(c.name).replace(/'/g, "\\'")}', event)" style="text-align:center;">${riskBadge}</td>
-        <td onclick="viewCustomer('${c.id}')" style="text-align:right;font-weight:700;">${formatCurrency(billed)}</td>
-        <td onclick="viewCustomer('${c.id}')" style="text-align:right;font-weight:700;color:${out > 0 ? '#dc2626' : 'var(--color-text)'};">${formatCurrency(out)}</td>
+        <td onclick="viewCustomer('${c.id}')" style="text-align:right;font-weight:700;">${fmtCustCurrency(billed)}</td>
+        <td onclick="viewCustomer('${c.id}')" style="text-align:right;font-weight:700;color:${out > 0 ? '#dc2626' : 'var(--color-text)'};">${fmtCustCurrency(out)}</td>
         <td style="text-align:center;white-space:nowrap;">
           <button class="btn btn-sm btn-secondary" onclick="analyzeCustomerRiskModal('${c.id}', '${escapeHtml(c.name).replace(/'/g, "\\'")}', event)" title="Run MateAI Payment-Risk Analysis">AI Risk</button>
           <button class="btn btn-sm btn-secondary" onclick="editCustomer('${c.id}', event)">Edit</button>
@@ -149,21 +172,11 @@ async function loadCustomers(search) {
         (newSize) => { custPageSize = newSize; currentCustPage = 0; loadCustomers(q); }
       );
     }
-  } catch (error) {
-    if (typeof showToast === 'function') showToast('Failed to load customers', 'error');
-  }
 }
 
-async function viewCustomer(id) {
-  try {
-    const c = await apiRequest('GET', `/api/customers/${id}`);
-    const listView = document.getElementById('customers-list-view');
-    const detailView = document.getElementById('customer-detail');
-    if (listView) listView.style.display = 'none';
-    if (detailView) detailView.style.display = 'block';
-
+function renderCustomerDetailCard(c, custInvs) {
     const infoDiv = document.getElementById('cust-detail-info');
-    if (infoDiv) {
+    if (infoDiv && c) {
       const billed = Number(c.totalBilled || 0);
       const out = Number(c.outstanding != null ? c.outstanding : (c.totalOutstanding || 0));
       infoDiv.innerHTML = `
@@ -177,11 +190,11 @@ async function viewCustomer(id) {
         <div style="border-top:1px solid var(--color-border);padding-top:14px;margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:12px;">
           <div>
             <span style="font-size:11px;color:var(--color-text-tertiary);text-transform:uppercase;font-weight:700;">Total Billed</span>
-            <div style="font-size:16px;font-weight:800;color:var(--color-text);">${formatCurrency(billed)}</div>
+            <div style="font-size:16px;font-weight:800;color:var(--color-text);">${fmtCustCurrency(billed)}</div>
           </div>
           <div>
             <span style="font-size:11px;color:var(--color-text-tertiary);text-transform:uppercase;font-weight:700;">Outstanding</span>
-            <div style="font-size:16px;font-weight:800;color:${out > 0 ? '#dc2626' : 'var(--color-text)'};">${formatCurrency(out)}</div>
+            <div style="font-size:16px;font-weight:800;color:${out > 0 ? '#dc2626' : 'var(--color-text)'};">${fmtCustCurrency(out)}</div>
           </div>
         </div>
         <div style="margin-top:20px;display:flex;gap:8px;flex-wrap:wrap;">
@@ -191,6 +204,40 @@ async function viewCustomer(id) {
       `;
     }
 
+    const invTbody = document.getElementById('customer-invoices-body');
+    if (invTbody && Array.isArray(custInvs)) {
+      if (custInvs.length === 0) {
+        invTbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:24px;color:var(--color-text-tertiary);">No invoices created for this client yet.</td></tr>';
+      } else {
+        invTbody.innerHTML = custInvs.map(inv => {
+          const amtMeta = typeof formatInvoiceDisplayMeta === 'function'
+            ? formatInvoiceDisplayMeta(inv)
+            : { primary: formatCurrency(inv.grandTotal || 0, inv.currency || 'INR'), secondary: '' };
+          return `
+            <tr>
+              <td><a href="invoice-detail.html?id=${inv.id}" style="font-weight:700;color:var(--color-primary);text-decoration:none;">${escapeHtml(inv.invoiceNumber)}</a></td>
+              <td>${inv.invoiceDate || '—'}</td>
+              <td style="text-align:right;font-weight:700;"><div>${amtMeta.primary}</div>${amtMeta.secondary ? `<div style="font-size:11px;font-weight:500;color:#64748b;">&approx; ${amtMeta.secondary}</div>` : ''}</td>
+              <td style="text-align:center;"><span class="badge ${getStatusBadgeClass(inv.status)}">${escapeHtml(inv.status || 'PENDING')}</span></td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+}
+
+async function viewCustomer(id) {
+  try {
+    const c = await apiRequest('GET', `/api/customers/${id}`);
+    lastViewedCustomer = c;
+    lastViewedCustomerInvoices = null;
+    const listView = document.getElementById('customers-list-view');
+    const detailView = document.getElementById('customer-detail');
+    if (listView) listView.style.display = 'none';
+    if (detailView) detailView.style.display = 'block';
+
+    renderCustomerDetailCard(c, null);
+
     // Populate invoice history
     const invTbody = document.getElementById('customer-invoices-body');
     if (invTbody) {
@@ -198,18 +245,8 @@ async function viewCustomer(id) {
       try {
         const invoices = await apiRequest('GET', '/api/invoices');
         const custInvs = (Array.isArray(invoices) ? invoices : []).filter(inv => Number(inv.customerId) === Number(id));
-        if (custInvs.length === 0) {
-          invTbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:24px;color:var(--color-text-tertiary);">No invoices created for this client yet.</td></tr>';
-        } else {
-          invTbody.innerHTML = custInvs.map(inv => `
-            <tr>
-              <td><a href="invoice-detail.html?id=${inv.id}" style="font-weight:700;color:var(--color-primary);text-decoration:none;">${escapeHtml(inv.invoiceNumber)}</a></td>
-              <td>${inv.invoiceDate || '—'}</td>
-              <td style="text-align:right;font-weight:700;">${formatCurrency(inv.grandTotal || 0)}</td>
-              <td style="text-align:center;"><span class="badge ${getStatusBadgeClass(inv.status)}">${escapeHtml(inv.status || 'PENDING')}</span></td>
-            </tr>
-          `).join('');
-        }
+        lastViewedCustomerInvoices = custInvs;
+        renderCustomerDetailCard(c, custInvs);
       } catch (err) {
         invTbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:20px;color:#ef4444;">Failed to load invoices.</td></tr>';
       }

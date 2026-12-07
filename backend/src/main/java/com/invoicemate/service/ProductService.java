@@ -1,5 +1,6 @@
 package com.invoicemate.service;
 
+import com.invoicemate.config.CurrencyUtil;
 import com.invoicemate.dto.PagedResponse;
 import com.invoicemate.dto.ProductRequest;
 import com.invoicemate.dto.StockMovementDto;
@@ -9,11 +10,13 @@ import com.invoicemate.model.Product;
 import com.invoicemate.model.StockMovement;
 import com.invoicemate.repository.ProductRepository;
 import com.invoicemate.repository.StockMovementRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
@@ -25,11 +28,20 @@ public class ProductService {
 
     private final ProductRepository productRepository;
     private final StockMovementRepository stockMovementRepository;
+    private final ForexService forexService;
 
     public ProductService(ProductRepository productRepository,
                           StockMovementRepository stockMovementRepository) {
+        this(productRepository, stockMovementRepository, null);
+    }
+
+    @Autowired
+    public ProductService(ProductRepository productRepository,
+                          StockMovementRepository stockMovementRepository,
+                          @Autowired(required = false) ForexService forexService) {
         this.productRepository = productRepository;
         this.stockMovementRepository = stockMovementRepository;
+        this.forexService = forexService;
     }
 
     public List<Product> getProducts(Long userId) {
@@ -73,7 +85,7 @@ public class ProductService {
                 prodCount++;
                 totalUnits += p.getStockQuantity();
                 double unitCost = (p.getCostPrice() != null && p.getCostPrice() > 0) ? p.getCostPrice() : p.getPrice();
-                totalStockValue += p.getStockQuantity() * unitCost;
+                totalStockValue += p.toInr(p.getStockQuantity() * unitCost);
                 if (p.getStockQuantity() <= p.getLowStockThreshold()) {
                     lowStockCount++;
                 }
@@ -224,6 +236,22 @@ public class ProductService {
         p.setDefaultGstPercent(req.getDefaultGstPercent() > 0 ? req.getDefaultGstPercent() : 18.0);
         p.setPrice(req.getPrice());
         p.setCostPrice(req.getCostPrice() != null && req.getCostPrice() > 0 ? req.getCostPrice() : null);
+        String curr = CurrencyUtil.normalizeCurrency(req.getCurrency());
+        p.setCurrency(curr);
+        if ("INR".equals(curr)) {
+            p.setExchangeRate(1.0);
+        } else if (req.getExchangeRate() != null && req.getExchangeRate() > 0) {
+            p.setExchangeRate(CurrencyUtil.roundRate(req.getExchangeRate()));
+        } else if (forexService != null) {
+            try {
+                ForexService.ForexQuote q = forexService.fetchRateToInr(curr, LocalDate.now());
+                p.setExchangeRate(q != null && q.rate() > 0 ? CurrencyUtil.roundRate(q.rate()) : 1.0);
+            } catch (Exception ignored) {
+                p.setExchangeRate(1.0);
+            }
+        } else {
+            p.setExchangeRate(1.0);
+        }
         boolean track = !"SERVICE".equals(cat) && (req.getTrackInventory() == null || req.getTrackInventory());
         p.setTrackInventory(track);
         p.setStockQuantity(req.getStockQuantity() != null ? Math.max(0, req.getStockQuantity()) : 0);

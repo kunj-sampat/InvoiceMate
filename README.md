@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/OpenPDF-2.0.3-D92B2B?style=flat-square&logo=adobeacrobatreader&logoColor=white" alt="OpenPDF 2.0.3" />
   <img src="https://img.shields.io/badge/Tesseract.js-v5%20OCR-4B32C3?style=flat-square" alt="Tesseract.js v5 OCR" />
   <img src="https://img.shields.io/badge/Docker-Multi--Stage-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker" />
-  <img src="https://img.shields.io/badge/Tests-44%20JUnit%205%20Passing-205646?style=flat-square&logo=junit5&logoColor=white" alt="44 JUnit 5 Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-47%20JUnit%205%20Passing-205646?style=flat-square&logo=junit5&logoColor=white" alt="47 JUnit 5 Tests Passing" />
 </p>
 
 <p>
@@ -126,7 +126,7 @@ Indian freelancers, digital agencies, exporters, and SMB merchants routinely fra
 | **Forex & Export Billing** | **Frankfurter / ECB REST API** (`ForexService`, `CurrencyUtil`) | Live & historical FX quotes to INR with 30-minute in-memory cache and per-invoice locked rate snapshots |
 | **Mail & OAuth2** | **Spring Boot Starter Mail** (`STARTTLS`), **Google Identity Services**, **LinkedIn OAuth2** | Async OTP auth, welcome onboarding, PDF invoice dispatch, 3-stage dunning reminders |
 | **Security** | **JJWT 0.12.6**, **BCrypt**, **Spring Security 6**, custom `RateLimitFilter` | Stateless JWT, sliding-window rate limits, CSP headers, magic-byte file checks, multi-tenant IDOR prevention |
-| **Testing** | **JUnit 5**, **Spring Boot Test (`MockMvc`)**, **Mockito**, embedded H2 | **44 passing tests across 15 suites** covering security, IDOR, OTP, FX locking, PDF generation, AI, and Hibernate SQL count |
+| **Testing** | **JUnit 5**, **Spring Boot Test (`MockMvc`)**, **Mockito**, embedded H2 | **47 passing tests across 15 suites** covering security, IDOR, OTP, FX locking, PDF generation, AI, and Hibernate SQL count |
 | **Deployment** | **Docker** (Multi-stage `maven:3.9.9` &rarr; `eclipse-temurin:21-jre-jammy`), **Render (`render.yaml`)** | Containerized `-Xmx384m` runtime with `fonts-dejavu-core` (Unicode `₹`/`€`/`£` PDF glyphs) & `/api/public/health` check |
 
 ### System Architecture
@@ -299,18 +299,18 @@ No external PostgreSQL, SMTP, LLM, or Frankfurter network dependency is needed t
 | **Browser & Content Hardening** | Strict `Content-Security-Policy` headers (`object-src 'none'`, `frame-ancestors 'self'`, `base-uri 'self'`), HTML-escaped template/chart/UI rendering, and server-side edge blocking on `/.env`, `/.git`, `.sql`, `.properties`, `.yaml`, `/hosts.txt`, `Dockerfile`, and production `/h2-console`. |
 | **Upload & Calculation Integrity** | Uploaded company logos and authorized signatures are inspected via binary magic bytes (`PNG`/`JPG`/`WEBP`), written under sanitized UUID paths, backed up as Base64 in DB for ephemeral disk resilience, and delivered via [LogoController](backend/src/main/java/com/invoicemate/controller/LogoController.java) with `nosniff`. Tax, GST, FX, and balance math is recalculated server-side. |
 
-### Verified Automated Test Suite (**44 Passing Tests across 15 Suites**)
+### Verified Automated Test Suite (**47 Passing Tests across 15 Suites**)
 
-Latest verified `mvn test` run: **Tests run: 44, Failures: 0, Errors: 0, Skipped: 0**.
+Latest verified `mvn test` run: **Tests run: 47, Failures: 0, Errors: 0, Skipped: 0**.
 
 | Test Suite | Tests | Scope Verified |
 | :--- | :---: | :--- |
-| `SecurityServicesTest` | 6 | Public `shareToken` anti-IDOR, cross-tenant ownership rejection, PNG/JPG magic-byte upload checks, failed-login lockout, AI URL guardrails, Google ID token verification |
+| `SecurityServicesTest` | 7 | Public `shareToken` anti-IDOR, cross-tenant ownership rejection, PNG/JPG magic-byte upload checks, failed-login lockout, AI URL guardrails, Google ID token verification, per-user UPI settings isolation |
 | `SecurityWebMvcTest` | 6 | Sensitive file edge blocking (`/.env`, `/.git`, `.sql`), `Content-Security-Policy` verification, admin RBAC, legacy role migration, DB logo fallback across disk resets, payments &amp; recurring billing |
 | `AiFeaturesTest` | 5 | Copilot workspace grounding, Restock &amp; Margin JSON audit, deterministic quota lockout behavior |
 | `AuthOtpAndWelcomeTest` | 4 | OTP generation/verification/expiry, forgot-password reset flow, one-time welcome SMTP trigger |
 | `InvoiceServiceTest` | 4 | GST CGST/SGST vs. IGST math, partial payments, manual-only inventory integrity, estimate conversion |
-| `MultiCurrencyForexTest` | 4 | Frankfurter HTTP 301 redirect &amp; 30-min cache, auto FX lock &amp; estimate carryover, INR dashboard/aging/GST conversion, 4-template OpenPDF USD &amp; QR rendering |
+| `MultiCurrencyForexTest` | 6 | Frankfurter HTTP 301 redirect &amp; 30-min cache, auto FX lock &amp; estimate carryover, INR dashboard/expense/product/aging/GST conversion, 4-template OpenPDF USD &amp; QR rendering |
 | `FallbackHostsResolverTest` | 2 | Custom Java 21 `hosts.txt` DNS SPI overrides and transparent OS resolver fallback |
 | `RateLimitFilterTest` | 2 | HTTP `429` enforcement and `Retry-After` / `X-RateLimit-Limit` headers on `/api/auth/**` &amp; `/api/**` |
 | `BulkAndSearchTest` | 2 | Global `Ctrl+K` fuzzy command search and bulk invoice operations |

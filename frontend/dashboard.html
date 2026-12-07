@@ -170,6 +170,11 @@
                     <p style="margin: 4px 0 0; font-size: 13.5px; color: #64748b;">Manage invoices, cashflow collections, and customer billing.</p>
                 </div>
                 <div class="invoza-toolbar-actions">
+                    <div class="invoza-currency-pill" title="Switch display currency (converted via live ECB FX rates)">
+                        <span class="invoza-curr-badge" id="display-currency-symbol">&#8377;</span>
+                        <select id="display-currency-select" class="invoza-curr-select" aria-label="Display Currency"></select>
+                        <span class="invoza-curr-rate-tag" id="display-currency-rate-tag" style="display:none;"></span>
+                    </div>
                     <button id="btn-open-copilot" class="btn btn-secondary" style="display:inline-flex;align-items:center;gap:7px;border-color:#a7f3d0;background:#ecfdf5;color:#047857;font-weight:700;" title="Open MateAI (Ctrl+.)">
                         <img src="assets/mateai-logo.png?v=2" alt="MateAI" style="width:19px;height:19px;border-radius:5px;object-fit:cover;">
                         <span>MateAI</span>

@@ -1,10 +1,25 @@
 // js/reports.js — Sales Analytics & GST Tax Summary / CA Filing Preparation
 
 let currentGstData = null;
+let currentSalesData = null;
+let currentAgingData = null;
 let selectedQuarter = 'Q1';
 let selectedMode = 'QUARTER'; // 'QUARTER', 'MONTH', 'FY'
 
+function fmtReportCurr(inrVal) {
+  return typeof formatDisplayCurrency === 'function'
+    ? formatDisplayCurrency(inrVal)
+    : formatCurrency(inrVal);
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
+  if (typeof initDisplayCurrencySwitcher === 'function') {
+    initDisplayCurrencySwitcher(() => {
+      if (currentGstData) renderGstReport(currentGstData);
+      if (currentSalesData) renderSalesReport(currentSalesData);
+      if (currentAgingData) renderArAging(currentAgingData);
+    }, '.invoza-page-header > div:last-child');
+  }
   setupTabs();
   setupFilterModes();
   setupQuarterButtons();
@@ -166,7 +181,13 @@ async function loadGstReport() {
     const data = await apiRequest('GET', url);
     if (!data) return;
     currentGstData = data;
+    renderGstReport(data);
+  } catch (error) {
+    if (typeof showToast === 'function') showToast('Failed to load GST tax report', 'error');
+  }
+}
 
+function renderGstReport(data) {
     // Period label
     const labelEl = document.getElementById('gst-period-label');
     if (labelEl) labelEl.textContent = `Showing filing data for ${data.dateRangeLabel || ''}`;
@@ -177,11 +198,11 @@ async function loadGstReport() {
       if (el) el.textContent = val;
     };
 
-    setEl('gst-taxable-val', formatCurrency(data.totalTaxableAmount || 0));
-    setEl('gst-total-tax', formatCurrency(data.totalGstAmount || 0));
-    setEl('gst-cgst-val', formatCurrency(data.totalCgstAmount || 0));
-    setEl('gst-sgst-val', formatCurrency(data.totalSgstAmount || 0));
-    setEl('gst-igst-val', formatCurrency(data.totalIgstAmount || 0));
+    setEl('gst-taxable-val', fmtReportCurr(data.totalTaxableAmount || 0));
+    setEl('gst-total-tax', fmtReportCurr(data.totalGstAmount || 0));
+    setEl('gst-cgst-val', fmtReportCurr(data.totalCgstAmount || 0));
+    setEl('gst-sgst-val', fmtReportCurr(data.totalSgstAmount || 0));
+    setEl('gst-igst-val', fmtReportCurr(data.totalIgstAmount || 0));
     setEl('gst-invoice-count', `${data.totalInvoiceCount || 0} filed invoices`);
 
     // Slabs table
@@ -194,11 +215,11 @@ async function loadGstReport() {
           tr.innerHTML = `
             <td><strong>${s.rate}% GST Slab</strong></td>
             <td>${s.invoiceCount || 0}</td>
-            <td style="text-align: right;">${formatCurrency(s.taxableAmount || 0)}</td>
-            <td style="text-align: right; color: var(--color-text-secondary);">${formatCurrency(s.cgstAmount || 0)}</td>
-            <td style="text-align: right; color: var(--color-text-secondary);">${formatCurrency(s.sgstAmount || 0)}</td>
-            <td style="text-align: right; color: var(--color-text-secondary);">${formatCurrency(s.igstAmount || 0)}</td>
-            <td style="text-align: right; font-weight: 700; color: #205646;">${formatCurrency(s.totalTaxAmount || 0)}</td>
+            <td style="text-align: right;">${fmtReportCurr(s.taxableAmount || 0)}</td>
+            <td style="text-align: right; color: var(--color-text-secondary);">${fmtReportCurr(s.cgstAmount || 0)}</td>
+            <td style="text-align: right; color: var(--color-text-secondary);">${fmtReportCurr(s.sgstAmount || 0)}</td>
+            <td style="text-align: right; color: var(--color-text-secondary);">${fmtReportCurr(s.igstAmount || 0)}</td>
+            <td style="text-align: right; font-weight: 700; color: #205646;">${fmtReportCurr(s.totalTaxAmount || 0)}</td>
           `;
           slabsBody.appendChild(tr);
         });
@@ -234,12 +255,12 @@ async function loadGstReport() {
             <td style="color: #64748b;">${formatDate(inv.invoiceDate)}</td>
             <td><strong>${esc(inv.customerName || 'N/A')}</strong></td>
             <td>${gstinDisplay}</td>
-            <td style="text-align: right;">${formatCurrency(inv.taxableAmount)}</td>
+            <td style="text-align: right;">${fmtReportCurr(inv.taxableAmount)}</td>
             <td style="text-align: center;"><span class="badge badge-info" style="font-size: 11px;">${Number(inv.gstPercent || 0)}%</span></td>
-            <td style="text-align: right; color: #64748b;">${formatCurrency(inv.cgstAmount)}</td>
-            <td style="text-align: right; color: #64748b;">${formatCurrency(inv.sgstAmount)}</td>
-            <td style="text-align: right; color: #64748b;">${formatCurrency(inv.igstAmount || 0)}</td>
-            <td style="text-align: right; font-weight: 700; color: #0f172a;"><div>${formatCurrency(inv.grandTotal)}</div>${foreignGstSub}</td>
+            <td style="text-align: right; color: #64748b;">${fmtReportCurr(inv.cgstAmount)}</td>
+            <td style="text-align: right; color: #64748b;">${fmtReportCurr(inv.sgstAmount)}</td>
+            <td style="text-align: right; color: #64748b;">${fmtReportCurr(inv.igstAmount || 0)}</td>
+            <td style="text-align: right; font-weight: 700; color: #0f172a;"><div>${fmtReportCurr(inv.grandTotal)}</div>${foreignGstSub}</td>
             <td style="text-align: center;"><span class="badge ${getStatusBadgeClass(inv.status)}">${esc(inv.status)}</span></td>
           `;
           invBody.appendChild(tr);
@@ -248,10 +269,6 @@ async function loadGstReport() {
         invBody.innerHTML = '<tr><td colspan="11" class="text-center" style="padding: 36px; color: var(--color-text-tertiary);">No outward supplies in this selected filing period.</td></tr>';
       }
     }
-
-  } catch (error) {
-    if (typeof showToast === 'function') showToast('Failed to load GST tax report', 'error');
-  }
 }
 
 // Backward-compatible alias
@@ -351,15 +368,23 @@ async function loadSalesReport() {
 
   try {
     const summary = await apiRequest('GET', `/api/reports?${params.toString()}`);
+    currentSalesData = summary;
+    renderSalesReport(summary);
+  } catch (e) {
+    if (typeof showToast === 'function') showToast('Failed to load sales report', 'error');
+  }
+}
+
+function renderSalesReport(summary) {
     if (summary) {
       const setEl = (id, val) => {
         const el = document.getElementById(id);
         if (el) el.textContent = val;
       };
       setEl('report-invoices', summary.totalInvoices || 0);
-      setEl('report-revenue', formatCurrency(summary.totalRevenue || 0));
-      setEl('report-paid', formatCurrency(summary.totalPaid || 0));
-      setEl('report-outstanding', formatCurrency(summary.outstanding || 0));
+      setEl('report-revenue', fmtReportCurr(summary.totalRevenue || 0));
+      setEl('report-paid', fmtReportCurr(summary.totalPaid || 0));
+      setEl('report-outstanding', fmtReportCurr(summary.outstanding || 0));
     }
 
     const invTbody = document.getElementById('report-invoices-body');
@@ -369,16 +394,20 @@ async function loadSalesReport() {
         const esc = window.escapeHtml || ((s) => String(s ?? ''));
         summary.invoices.forEach(inv => {
           const tr = document.createElement('tr');
-          const invCurr = inv.currency || 'INR';
-          const foreignSalesSub = (invCurr !== 'INR')
-            ? `<div style="font-size:11px;font-weight:500;color:#64748b;">&approx; ${formatCurrency(inv.inrGrandTotal || ((inv.grandTotal || 0) * (inv.exchangeRate || 1)), 'INR')}</div>`
-            : '';
+          const amtMeta = typeof formatInvoiceDisplayMeta === 'function'
+            ? formatInvoiceDisplayMeta(inv)
+            : {
+                primary: formatCurrency(inv.grandTotal, inv.currency || 'INR'),
+                secondary: (inv.currency && inv.currency !== 'INR')
+                  ? formatCurrency(inv.inrGrandTotal || ((inv.grandTotal || 0) * (inv.exchangeRate || 1)), 'INR')
+                  : ''
+              };
           tr.innerHTML = `
             <td><a href="invoice-detail.html?id=${Number(inv.id)}" style="font-weight:700; color:#205646; text-decoration:none;">${esc(inv.invoiceNumber)}</a></td>
             <td style="color:#64748b;">${formatDate(inv.invoiceDate)}</td>
             <td><strong>${esc(inv.customerName || 'N/A')}</strong></td>
             <td><span class="badge ${getStatusBadgeClass(inv.status)}">${esc(inv.status)}</span></td>
-            <td style="text-align: right; font-weight:700; color:#0f172a;"><div>${formatCurrency(inv.grandTotal, invCurr)}</div>${foreignSalesSub}</td>
+            <td style="text-align: right; font-weight:700; color:#0f172a;"><div>${amtMeta.primary}</div>${amtMeta.secondary ? `<div style="font-size:11px;font-weight:500;color:#64748b;">&approx; ${amtMeta.secondary}</div>` : ''}</td>
           `;
           invTbody.appendChild(tr);
         });
@@ -386,9 +415,6 @@ async function loadSalesReport() {
         invTbody.innerHTML = '<tr><td colspan="5" class="text-center" style="padding:32px; color:var(--color-text-tertiary);">No sales in this period.</td></tr>';
       }
     }
-  } catch (e) {
-    if (typeof showToast === 'function') showToast('Failed to load sales report', 'error');
-  }
 }
 
 async function downloadBackup(type) {
@@ -448,11 +474,20 @@ async function loadArAging(forceRefresh = false) {
     }
     const data = await apiRequest('GET', '/api/reports/aging');
     if (!data) return;
+    currentAgingData = data;
+    renderArAging(data);
+  } catch (err) {
+    console.error('AR Aging error:', err);
+    if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#ef4444;padding:32px;">Failed to load aging data. Please try again.</td></tr>';
+  }
+}
+
+function renderArAging(data) {
+    const tbody = document.getElementById('aging-table-body');
+    if (!tbody || !data) return;
 
     const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    const fmt = v => typeof formatCurrency === 'function'
-      ? formatCurrency(v || 0)
-      : '₹' + (v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
+    const fmt = v => fmtReportCurr(v || 0);
     const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
 
     setEl('aging-current',       fmt(data.current));
@@ -497,11 +532,6 @@ async function loadArAging(forceRefresh = false) {
         </td>
       </tr>`;
     }).join('');
-
-  } catch (err) {
-    console.error('AR Aging error:', err);
-    if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#ef4444;padding:32px;">Failed to load aging data. Please try again.</td></tr>';
-  }
 }
 
 window.loadArAging = loadArAging;

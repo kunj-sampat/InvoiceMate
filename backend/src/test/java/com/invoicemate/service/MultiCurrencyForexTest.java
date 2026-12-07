@@ -6,15 +6,23 @@ import com.invoicemate.dto.GstQuarterlyResponse;
 import com.invoicemate.dto.InvoiceItemRequest;
 import com.invoicemate.dto.InvoiceRequest;
 import com.invoicemate.dto.InvoiceResponse;
+import com.invoicemate.dto.PagedResponse;
+import com.invoicemate.dto.ProductRequest;
+import com.invoicemate.dto.ProfitSummaryDto;
 import com.invoicemate.exception.BadRequestException;
 import com.invoicemate.model.Customer;
+import com.invoicemate.model.Expense;
 import com.invoicemate.model.Invoice;
 import com.invoicemate.model.InvoiceItem;
+import com.invoicemate.model.Payment;
+import com.invoicemate.model.Product;
 import com.invoicemate.model.User;
 import com.invoicemate.repository.CustomerRepository;
+import com.invoicemate.repository.ExpenseRepository;
 import com.invoicemate.repository.InvoiceActivityRepository;
 import com.invoicemate.repository.InvoiceItemRepository;
 import com.invoicemate.repository.InvoiceRepository;
+import com.invoicemate.repository.PaymentRepository;
 import com.invoicemate.repository.ProductRepository;
 import com.invoicemate.repository.StockMovementRepository;
 import com.invoicemate.repository.UserRepository;
@@ -25,6 +33,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.OutputStream;
@@ -51,6 +61,8 @@ class MultiCurrencyForexTest {
     @Mock private InvoiceActivityRepository activityRepository;
     @Mock private ProductRepository productRepository;
     @Mock private StockMovementRepository stockMovementRepository;
+    @Mock private ExpenseRepository expenseRepository;
+    @Mock private PaymentRepository paymentRepository;
     @Mock private PdfService mockPdfService;
 
     @Test
@@ -337,5 +349,87 @@ class MultiCurrencyForexTest {
 
         assertEquals("$1,000.00", CurrencyUtil.formatAmount(1000.0, "USD", true));
         assertEquals("€1,000.00", CurrencyUtil.formatAmount(1000.0, "EUR", true));
+    }
+
+    @Test
+    void expenseServiceNormalizesForeignInvoicesAndPaymentsToInr() {
+        ExpenseService expenseService = new ExpenseService(expenseRepository, invoiceRepository, paymentRepository);
+
+        Invoice usdInv = new Invoice();
+        usdInv.setId(55L);
+        usdInv.setUserId(1L);
+        usdInv.setCurrency("USD");
+        usdInv.setExchangeRate(85.0);
+        usdInv.setGrandTotal(100.0);
+        usdInv.setAmountPaid(100.0);
+        usdInv.setDraft(false);
+        usdInv.setInvoiceDate(LocalDate.now());
+
+        Payment usdPayment = new Payment();
+        usdPayment.setId(77L);
+        usdPayment.setUserId(1L);
+        usdPayment.setInvoiceId(55L);
+        usdPayment.setAmount(100.0);
+        usdPayment.setPaymentDate(LocalDate.now());
+
+        Expense inrExpense = new Expense();
+        inrExpense.setAmount(1500.0);
+        inrExpense.setCategory("Software");
+        inrExpense.setExpenseDate(LocalDate.now());
+
+        when(invoiceRepository.findByUserIdOrderByCreatedAtDesc(1L)).thenReturn(List.of(usdInv));
+        when(paymentRepository.findByUserId(1L)).thenReturn(List.of(usdPayment));
+        when(expenseRepository.findByUserIdOrderByExpenseDateDesc(1L)).thenReturn(List.of(inrExpense));
+
+        ProfitSummaryDto dto = expenseService.getProfitSummary(1L, null, null);
+        assertEquals(8500.0, dto.getTotalInvoiced(), 0.01);
+        assertEquals(8500.0, dto.getTotalCollected(), 0.01);
+        assertEquals(1500.0, dto.getTotalExpenses(), 0.01);
+        assertEquals(7000.0, dto.getNetProfit(), 0.01);
+        assertFalse(dto.getMonthlyBreakdown().isEmpty());
+        assertEquals(8500.0, dto.getMonthlyBreakdown().get(dto.getMonthlyBreakdown().size() - 1).getCollected(), 0.01);
+    }
+
+    @Test
+    void productServicePersistsCurrencyAndNormalizesTotalStockValueToInr() {
+        ProductService productService = new ProductService(productRepository, stockMovementRepository, null);
+
+        ProductRequest req = new ProductRequest();
+        req.setName("Cloud API Seat");
+        req.setSku("API-USD-1");
+        req.setCategory("PRODUCT");
+        req.setCurrency("usd");
+        req.setExchangeRate(86.5);
+        req.setPrice(100.0);
+        req.setCostPrice(40.0);
+        req.setStockQuantity(3);
+
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
+            Product p = inv.getArgument(0);
+            p.setId(901L);
+            return p;
+        });
+
+        Product saved = productService.createProduct(1L, req);
+        assertEquals("USD", saved.getCurrency());
+        assertEquals(86.5, saved.getExchangeRate(), 0.0001);
+        assertEquals(8650.0, saved.toInr(saved.getPrice()), 0.01);
+
+        Product inrProd = new Product();
+        inrProd.setId(902L);
+        inrProd.setUserId(1L);
+        inrProd.setName("Cable");
+        inrProd.setCategory("PRODUCT");
+        inrProd.setPrice(500.0);
+        inrProd.setCostPrice(200.0);
+        inrProd.setStockQuantity(5);
+
+        when(productRepository.findPagedFiltered(1L, "", "ALL", "ALL", PageRequest.of(0, 12)))
+                .thenReturn(new PageImpl<>(List.of(saved, inrProd)));
+        when(productRepository.findByUserId(1L)).thenReturn(List.of(saved, inrProd));
+
+        PagedResponse<Product> paged = productService.getProductsPaged(1L, "", "ALL", "ALL", 0, 12);
+        // USD stock value = 3 * 40 * 86.5 = 10,380; INR stock value = 5 * 200 = 1,000; Total = 11,380 INR
+        assertEquals(11380.0, ((Number) paged.getSummary().get("totalStockValue")).doubleValue(), 0.01);
     }
 }

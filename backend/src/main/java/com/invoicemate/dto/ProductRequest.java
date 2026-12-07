@@ -4,6 +4,7 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
@@ -29,6 +30,12 @@ public class ProductRequest {
 
     @PositiveOrZero(message = "Cost price cannot be negative")
     private Double costPrice;
+
+    @Size(max = 8, message = "Currency code must not exceed 8 characters")
+    private String currency = "INR";
+
+    @Positive(message = "Exchange rate must be greater than zero")
+    private Double exchangeRate;
 
     private Boolean trackInventory = true;
 
@@ -58,6 +65,10 @@ public class ProductRequest {
     public void setPrice(double price) { this.price = price; }
     public Double getCostPrice() { return costPrice; }
     public void setCostPrice(Double costPrice) { this.costPrice = costPrice; }
+    public String getCurrency() { return currency; }
+    public void setCurrency(String currency) { this.currency = currency; }
+    public Double getExchangeRate() { return exchangeRate; }
+    public void setExchangeRate(Double exchangeRate) { this.exchangeRate = exchangeRate; }
     public Boolean getTrackInventory() { return trackInventory; }
     public void setTrackInventory(Boolean trackInventory) { this.trackInventory = trackInventory; }
     public Integer getStockQuantity() { return stockQuantity; }
