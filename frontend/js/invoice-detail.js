@@ -166,7 +166,7 @@ function renderInvoice(data) {
     logoUrl: data.logoUrl !== undefined ? (data.logoUrl || '') : (bizSettings.logoPath || ''),
     signatureUrl: data.signatureUrl !== undefined ? (data.signatureUrl || '') : (bizSettings.signaturePath || ''),
     upiId: data.estimate ? '' : (data.upiId || ''),
-    customerName: data.customerName || 'Client',
+    customerName: typeof getClientDisplayName === 'function' ? getClientDisplayName(data) : (data.customerName || 'Customer Deleted'),
     customerEmail: data.customerEmail || '',
     customerPhone: data.customerPhone || '',
     customerAddress: data.customerAddress || '',

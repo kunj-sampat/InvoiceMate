@@ -10,13 +10,6 @@ function escapeHtml(str) {
     .replace(/'/g, '&#039;');
 }
 
-function formatCurrency(amount) {
-  if (typeof window.formatCurrency === 'function' && window.formatCurrency !== formatCurrency) {
-    return window.formatCurrency(amount);
-  }
-  return '₹' + Number(amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
 function getStatusBadgeClass(status) {
   switch ((status || '').toUpperCase()) {
     case 'PAID': return 'badge-success';

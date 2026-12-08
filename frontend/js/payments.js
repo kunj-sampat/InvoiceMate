@@ -69,7 +69,7 @@ function renderPayments(payments) {
         <a href="invoice-detail.html?id=${Number(p.invoiceId)}">${esc(p.invoiceNumber || p.invoiceId)}</a>
         ${paidBadge}
       </td>
-      <td>${esc(p.customerName || 'N/A')}</td>
+      <td>${typeof renderClientNameHtml === 'function' ? renderClientNameHtml(p) : esc(p.customerName || 'Customer Deleted')}</td>
       <td style="text-align:right;">
         <div style="font-weight:700;">${amtMeta.primary}</div>
         ${secHtml}
@@ -166,7 +166,8 @@ async function loadInvoicesForDropdown() {
     invoices.forEach(inv => {
       const isPaid = inv.status === 'PAID' ||
         (inv.grandTotal && inv.amountPaid && Number(inv.amountPaid) >= Number(inv.grandTotal));
-      const label = `${inv.invoiceNumber || inv.id} — ${inv.customerName || 'Unknown'}${isPaid ? ' (Paid in Full)' : ''}`;
+      const clientLabel = typeof getClientDisplayName === 'function' ? getClientDisplayName(inv) : (inv.customerName || 'Customer Deleted');
+      const label = `${inv.invoiceNumber || inv.id} — ${clientLabel}${isPaid ? ' (Paid in Full)' : ''}`;
       const option = document.createElement('option');
       option.value = inv.id;
       option.textContent = label;

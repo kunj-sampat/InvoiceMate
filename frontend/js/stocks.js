@@ -715,11 +715,6 @@ function exportRadarCSV() {
   if (typeof showToast === 'function') showToast('Stock Radar exported successfully!', 'success');
 }
 
-function formatCurrency(amount) {
-  if (typeof window.formatCurrency === 'function' && window.formatCurrency !== formatCurrency) return window.formatCurrency(amount);
-  return '₹' + Number(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
 function escapeHtml(str) {
   if (!str) return '';
   return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');

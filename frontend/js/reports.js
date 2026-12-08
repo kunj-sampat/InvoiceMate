@@ -253,7 +253,7 @@ function renderGstReport(data) {
           tr.innerHTML = `
             <td><a href="invoice-detail.html?id=${Number(inv.id)}" style="font-weight:700; color:#205646; text-decoration: none;">${esc(inv.invoiceNumber)}</a></td>
             <td style="color: #64748b;">${formatDate(inv.invoiceDate)}</td>
-            <td><strong>${esc(inv.customerName || 'N/A')}</strong></td>
+            <td><strong>${typeof renderClientNameHtml === 'function' ? renderClientNameHtml(inv) : esc(inv.customerName || 'Customer Deleted')}</strong></td>
             <td>${gstinDisplay}</td>
             <td style="text-align: right;">${fmtReportCurr(inv.taxableAmount)}</td>
             <td style="text-align: center;"><span class="badge badge-info" style="font-size: 11px;">${Number(inv.gstPercent || 0)}%</span></td>
@@ -405,7 +405,7 @@ function renderSalesReport(summary) {
           tr.innerHTML = `
             <td><a href="invoice-detail.html?id=${Number(inv.id)}" style="font-weight:700; color:#205646; text-decoration:none;">${esc(inv.invoiceNumber)}</a></td>
             <td style="color:#64748b;">${formatDate(inv.invoiceDate)}</td>
-            <td><strong>${esc(inv.customerName || 'N/A')}</strong></td>
+            <td><strong>${typeof renderClientNameHtml === 'function' ? renderClientNameHtml(inv) : esc(inv.customerName || 'Customer Deleted')}</strong></td>
             <td><span class="badge ${getStatusBadgeClass(inv.status)}">${esc(inv.status)}</span></td>
             <td style="text-align: right; font-weight:700; color:#0f172a;"><div>${amtMeta.primary}</div>${amtMeta.secondary ? `<div style="font-size:11px;font-weight:500;color:#64748b;">&approx; ${amtMeta.secondary}</div>` : ''}</td>
           `;

@@ -253,9 +253,7 @@ async function apiRequest(method, url, body = null) {
     } else if (response.status === 401 || response.status === 403) {
       // If unauthorized or forbidden on protected APIs (token missing, invalid, or expired)
       clearAuthSessionStorage();
-      const isPublicPage = ['login.html', 'register.html', 'index.html', 'terms.html', 'privacy.html']
-        .some(p => window.location.pathname.endsWith(p));
-      if (!isPublicPage) {
+      if (!_isPublicUnauthenticatedPage()) {
         window.location.href = 'login.html';
       }
       return null;
@@ -389,13 +387,18 @@ function ensureSessionOwnerConsistency() {
   }
 }
 
+function _isPublicUnauthenticatedPage(rawPath) {
+  const p = String(rawPath || (typeof window !== 'undefined' ? window.location.pathname : '') || '').toLowerCase();
+  if (p === '' || p === '/' || p.endsWith('/')) return true;
+  return ['login.html', 'register.html', 'index.html', 'terms.html', 'privacy.html', 'pay.html', 'oauth-callback.html', 'ai-tools.html']
+    .some(name => p.endsWith('/' + name) || p === name || p.includes(name));
+}
+
 function checkAuth() {
   ensureSessionOwnerConsistency();
   const token = localStorage.getItem('token');
   if (!token) {
-    const isPublicPage = ['login.html', 'register.html', 'index.html', 'terms.html', 'privacy.html']
-      .some(p => window.location.pathname.endsWith(p));
-    if (!isPublicPage) {
+    if (!_isPublicUnauthenticatedPage()) {
       window.location.href = 'login.html';
     }
     return null;
@@ -1040,6 +1043,21 @@ function initDisplayCurrencySwitcher(onChangeCallback, mountSelector) {
   };
 }
 
+function getClientDisplayName(record, fallback = 'Customer Deleted') {
+  const name = record && typeof record === 'object' ? record.customerName : record;
+  const trimmed = name != null ? String(name).trim() : '';
+  return trimmed || fallback;
+}
+
+function renderClientNameHtml(record, fallback = 'Customer Deleted') {
+  const name = record && typeof record === 'object' ? record.customerName : record;
+  const trimmed = name != null ? String(name).trim() : '';
+  if (trimmed) return _safeEscapeHtml(trimmed);
+  return `<span style="color:#64748b;font-style:italic;" title="This customer record was deleted">${_safeEscapeHtml(fallback)}</span>`;
+}
+
+window.getClientDisplayName = getClientDisplayName;
+window.renderClientNameHtml = renderClientNameHtml;
 window.getDisplayCurrencyState = getDisplayCurrencyState;
 window.convertFromInr = convertFromInr;
 window.formatDisplayCurrency = formatDisplayCurrency;
@@ -1140,10 +1158,9 @@ function renderPaginationBar(containerId, pageData, onPageChange, onSizeChange) 
 }
 window.renderPaginationBar = renderPaginationBar;
 
-// Check auth on load unless on login/register page
+// Check auth on load unless on public page
 document.addEventListener('DOMContentLoaded', () => {
-  const path = window.location.pathname;
-  if (!path.includes('login.html') && !path.includes('register.html') && !path.includes('index.html')) {
+  if (!_isPublicUnauthenticatedPage()) {
     checkAuth();
   }
 });

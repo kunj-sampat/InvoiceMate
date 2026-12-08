@@ -93,7 +93,7 @@ function renderInvoicePaper(data) {
     logoUrl: data.logoUrl || '',
     signatureUrl: data.signatureUrl || '',
     upiId: data.estimate ? '' : (data.upiId || ''),
-    customerName: data.customerName || 'Valued Client',
+    customerName: typeof getClientDisplayName === 'function' ? getClientDisplayName(data) : (data.customerName || 'Customer Deleted'),
     customerEmail: data.customerEmail || '',
     customerPhone: data.customerPhone || '',
     customerAddress: data.customerAddress || '',

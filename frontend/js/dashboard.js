@@ -328,7 +328,8 @@ function renderRecentInvoices(invoices) {
   invoices.forEach(inv => {
     const tr = document.createElement('tr');
 
-    const clientInitials = getInitials(inv.customerName || 'Client');
+    const resolvedClient = typeof getClientDisplayName === 'function' ? getClientDisplayName(inv) : (inv.customerName || 'Customer Deleted');
+    const clientInitials = getInitials(resolvedClient);
     const dateFormatted = inv.invoiceDate ? formatDate(inv.invoiceDate) : '-';
     const dueFormatted = inv.dueDate ? formatDate(inv.dueDate) : '-';
 
@@ -363,7 +364,7 @@ function renderRecentInvoices(invoices) {
           <div style="width: 26px; height: 26px; border-radius: 50%; background: #e2e8f0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #475569;">
             ${esc(clientInitials)}
           </div>
-          <span style="font-weight: 600;">${esc(inv.customerName || 'N/A')}</span>
+          <span style="font-weight: 600;">${typeof renderClientNameHtml === 'function' ? renderClientNameHtml(inv) : esc(inv.customerName || 'Customer Deleted')}</span>
         </div>
       </td>
       <td style="color: #64748b;">${dateFormatted}</td>
@@ -412,7 +413,7 @@ function initExportCSV() {
       const inrVal = (inv.inrGrandTotal || ((inv.grandTotal || 0) * fx));
       return [
         `"${inv.invoiceNumber || inv.id}"`,
-        `"${(inv.customerName || 'N/A').replace(/"/g, '""')}"`,
+        `"${(typeof getClientDisplayName === 'function' ? getClientDisplayName(inv) : (inv.customerName || 'Customer Deleted')).replace(/"/g, '""')}"`,
         `"${inv.invoiceDate || ''}"`,
         `"${inv.dueDate || ''}"`,
         `"${inv.currency || 'INR'}"`,

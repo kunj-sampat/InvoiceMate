@@ -153,7 +153,7 @@ async function exportInvoicesToCSV() {
       const inrEq = inv.inrGrandTotal || ((inv.grandTotal || 0) * fx);
       return [
         `"${inv.invoiceNumber || inv.id}"`,
-        `"${(inv.customerName || '').replace(/"/g, '""')}"`,
+        `"${(typeof getClientDisplayName === 'function' ? getClientDisplayName(inv) : (inv.customerName || 'Customer Deleted')).replace(/"/g, '""')}"`,
         `"${inv.invoiceDate || ''}"`,
         `"${inv.dueDate || ''}"`,
         `"${inv.currency || 'INR'}"`,
@@ -261,7 +261,7 @@ function renderInvoicesTable(paged) {
           <input type="checkbox" class="inv-row-checkbox" data-inv-id="${Number(inv.id)}" ${isSelected ? 'checked' : ''} aria-label="Select invoice ${esc(inv.invoiceNumber)}">
         </td>
         <td><a href="invoice-detail.html?id=${Number(inv.id)}">${esc(inv.invoiceNumber)}</a></td>
-        <td>${esc(inv.customerName || 'N/A')}</td>
+        <td>${typeof renderClientNameHtml === 'function' ? renderClientNameHtml(inv) : esc(inv.customerName || 'Customer Deleted')}</td>
         <td>${formatDate(inv.invoiceDate)}</td>
         <td>${formatDate(inv.dueDate)}</td>
         <td style="text-align:right">

@@ -105,7 +105,7 @@ function renderEstimatesView(paged) {
 
       tr.innerHTML = `
         <td><a href="invoice-detail.html?id=${Number(est.id)}" style="font-weight:600;">${esc(est.invoiceNumber)}</a></td>
-        <td>${esc(est.customerName || 'N/A')}</td>
+        <td>${typeof renderClientNameHtml === 'function' ? renderClientNameHtml(est) : esc(est.customerName || 'Customer Deleted')}</td>
         <td>${formatDate(est.invoiceDate)}</td>
         <td>${formatDate(est.dueDate)}</td>
         <td style="text-align:right;font-weight:600;">

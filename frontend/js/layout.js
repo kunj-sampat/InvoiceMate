@@ -351,8 +351,8 @@ function initCommandPalette() {
     }
   }
 
-  function formatAmt(val) {
-    if (typeof formatCurrency === 'function') return formatCurrency(val || 0);
+  function formatAmt(val, currency = 'INR') {
+    if (typeof formatCurrency === 'function') return formatCurrency(val || 0, currency);
     return '₹' + Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
@@ -375,7 +375,7 @@ function initCommandPalette() {
             sub: `${inv.customerName || 'Client'} · ${inv.invoiceDate || ''}`,
             url: `invoice-detail.html?id=${inv.id}`,
             icon: 'doc',
-            amount: formatAmt(inv.grandTotal),
+            amount: formatAmt(inv.grandTotal, inv.currency || 'INR'),
             badge: inv.status || 'PENDING'
           }))
         });
@@ -403,7 +403,7 @@ function initCommandPalette() {
             sub: `${inv.customerName || 'Client'} · ${inv.invoiceDate || ''}`,
             url: `invoice-detail.html?id=${inv.id}`,
             icon: 'doc',
-            amount: formatAmt(inv.grandTotal),
+            amount: formatAmt(inv.grandTotal, inv.currency || 'INR'),
             badge: inv.status || 'PENDING'
           }))
         });
@@ -416,7 +416,7 @@ function initCommandPalette() {
             sub: `${est.customerName || 'Client'} · ${est.invoiceDate || ''}`,
             url: `invoice-detail.html?id=${est.id}`,
             icon: 'check-doc',
-            amount: formatAmt(est.grandTotal),
+            amount: formatAmt(est.grandTotal, est.currency || 'INR'),
             badge: est.status || 'SENT'
           }))
         });
