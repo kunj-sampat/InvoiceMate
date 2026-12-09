@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Terms of Service | InvoiceMate</title>
-    <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
     <link rel="stylesheet" href="css/variables.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,21 +14,28 @@
             --primary: #059669;
             --primary-dark: #047857;
             --bg-page: #0b0f17;
-            --card-bg: rgba(22, 30, 46, 0.7);
+            --card-bg: rgba(22, 30, 46, 0.72);
             --card-border: rgba(255, 255, 255, 0.08);
             --text-main: #f8fafc;
             --text-muted: #94a3b8;
         }
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
         body {
             font-family: 'Plus Jakarta Sans', sans-serif;
-            background-color: var(--bg-page);
+            background:
+                radial-gradient(circle at 12% 0%, rgba(16, 185, 129, 0.12) 0%, transparent 45%),
+                radial-gradient(circle at 88% 100%, rgba(37, 99, 235, 0.1) 0%, transparent 45%),
+                var(--bg-page);
+            background-attachment: fixed;
             color: var(--text-main);
             margin: 0;
             padding: 0;
-            line-height: 1.7;
+            line-height: 1.72;
         }
         .header {
-            padding: 24px 32px;
+            padding: 20px 32px;
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -47,50 +54,128 @@
             color: #fff;
             font-weight: 800;
             font-size: 19px;
+            letter-spacing: -0.4px;
         }
+        .brand-mate { color: #34d399; }
+        .header-nav {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+        .header-nav a {
+            color: #94a3b8;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 14px;
+            transition: color 0.15s;
+        }
+        .header-nav a:hover { color: #f8fafc; }
+        .header-nav a.nav-cta { color: #34d399; }
+        .header-nav a.nav-cta:hover { color: #6ee7b7; }
         .container {
-            max-width: 860px;
+            max-width: 880px;
             margin: 48px auto;
-            padding: 40px;
+            padding: 42px 44px;
             background: var(--card-bg);
             border: 1px solid var(--card-border);
-            border-radius: 20px;
+            border-radius: 22px;
             backdrop-filter: blur(16px);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
         }
-        h1 {
-            font-size: 32px;
-            font-weight: 800;
-            margin-top: 0;
-            background: linear-gradient(135deg, #fff 0%, #34d399 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-        h2 {
-            font-size: 20px;
-            color: #34d399;
-            margin-top: 32px;
-            margin-bottom: 12px;
-            font-weight: 700;
-        }
-        p, li {
-            color: var(--text-muted);
-            font-size: 15px;
-        }
-        ul {
-            padding-left: 20px;
-        }
-        li {
-            margin-bottom: 8px;
+        .meta-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 16px;
         }
         .badge {
             display: inline-block;
             padding: 4px 12px;
             background: rgba(5, 150, 105, 0.2);
+            border: 1px solid rgba(52, 211, 153, 0.25);
             color: #34d399;
             border-radius: 20px;
             font-size: 12px;
             font-weight: 600;
-            margin-bottom: 16px;
+        }
+        .updated-tag {
+            font-size: 12.5px;
+            color: #94a3b8;
+            font-weight: 500;
+        }
+        h1 {
+            font-size: 34px;
+            font-weight: 800;
+            margin: 0 0 12px 0;
+            letter-spacing: -0.6px;
+            background: linear-gradient(135deg, #ffffff 0%, #34d399 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        h2 {
+            font-size: 19px;
+            color: #34d399;
+            margin-top: 34px;
+            margin-bottom: 12px;
+            font-weight: 700;
+            letter-spacing: -0.2px;
+        }
+        p, li {
+            color: var(--text-muted);
+            font-size: 15px;
+        }
+        strong {
+            color: #e2e8f0;
+        }
+        code {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 13px;
+            background: rgba(15, 23, 42, 0.75);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: #a7f3d0;
+            padding: 1px 6px;
+            border-radius: 5px;
+        }
+        ul {
+            padding-left: 20px;
+            margin: 10px 0 16px;
+        }
+        li {
+            margin-bottom: 9px;
+        }
+        .summary-callout {
+            margin: 22px 0 8px;
+            padding: 18px 20px;
+            background: rgba(16, 185, 129, 0.08);
+            border: 1px solid rgba(52, 211, 153, 0.22);
+            border-radius: 14px;
+        }
+        .summary-callout strong {
+            color: #6ee7b7;
+        }
+        .summary-callout p {
+            margin: 0;
+            font-size: 14.5px;
+            color: #cbd5e1;
+        }
+        a.inline-link {
+            color: #34d399;
+            text-decoration: none;
+            font-weight: 600;
+        }
+        a.inline-link:hover {
+            text-decoration: underline;
+        }
+        .doc-footer-nav {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            margin-top: 38px;
+            padding-top: 24px;
+            border-top: 1px solid var(--card-border);
         }
         .back-link {
             display: inline-flex;
@@ -100,10 +185,21 @@
             text-decoration: none;
             font-size: 14px;
             font-weight: 600;
-            margin-top: 32px;
         }
         .back-link:hover {
             text-decoration: underline;
+        }
+        @media (max-width: 640px) {
+            .header {
+                padding: 16px 20px;
+            }
+            .container {
+                margin: 24px 16px;
+                padding: 26px 22px;
+            }
+            h1 {
+                font-size: 27px;
+            }
         }
     </style>
 </head>
@@ -111,39 +207,86 @@
     <header class="header">
         <a href="index.html" class="logo-wrap">
             <img src="assets/logo.svg" alt="InvoiceMate Logo" width="28" height="28">
-            <span>InvoiceMate.</span>
+            <span>Invoice<span class="brand-mate">Mate.</span></span>
         </a>
-        <a href="login.html" style="color: #34d399; text-decoration: none; font-weight: 600; font-size: 14px;">Sign In &rarr;</a>
+        <div class="header-nav">
+            <a href="privacy.html">Privacy</a>
+            <a href="login.html" class="nav-cta">Sign In &rarr;</a>
+        </div>
     </header>
 
     <div class="container">
-        <span class="badge">Legal Document</span>
+        <div class="meta-row">
+            <span class="badge">Legal Document</span>
+            <span class="updated-tag">Last Updated: December 9, 2026</span>
+        </div>
         <h1>Terms of Service</h1>
-        <p><strong>Effective Date:</strong> October 10, 2026</p>
-        <p>Welcome to <strong>InvoiceMate</strong>. By creating an account, signing in through email or third-party authentication (Google or LinkedIn), or using our financial and invoicing application, you agree to comply with and be bound by the following terms.</p>
+        <p><strong>Effective Date:</strong> December 9, 2026</p>
+        <p>Welcome to <strong>InvoiceMate</strong>. By registering an account, signing in with email/password, 6-digit Email OTP, or Google Sign-In, or accessing any part of our GST invoicing, multi-currency billing, inventory, expense, or client portal workspace, you agree to be bound by these Terms of Service and our <a href="privacy.html" class="inline-link">Privacy Policy</a>.</p>
 
-        <h2>1. Acceptance of Terms</h2>
-        <p>By accessing InvoiceMate, you agree that you are at least 18 years of age or operating on behalf of a legitimate commercial enterprise, agency, or freelance consultancy, and have the full authority to enter into these terms.</p>
+        <div class="summary-callout">
+            <p><strong>Summary at a glance:</strong> You own the business records, logos, signatures, and invoices you create. InvoiceMate provides workflow software, AI drafting assistance, and reference exchange rates &mdash; you remain responsible for reviewing AI outputs, verifying FX/GST figures, securing shared payment links, and maintaining formal tax compliance.</p>
+        </div>
 
-        <h2>2. Permitted Use</h2>
-        <p>InvoiceMate provides software tools for generating client estimates, drafting invoices, calculating Indian Goods and Services Tax (GST) schedules, and recording payment settlements. You agree not to use the service for fraudulent invoicing, deceptive billing, or prohibited money laundering schemes.</p>
+        <h2>1. Eligibility &amp; Acceptance of Terms</h2>
+        <p>By creating or accessing an InvoiceMate workspace, you confirm that you are at least 18 years of age (or the age of legal majority in your jurisdiction) and are authorized to act for yourself or on behalf of the business, freelance practice, or organization you represent.</p>
 
-        <h2>3. Account Security</h2>
-        <p>You are solely responsible for safeguarding your login credentials, authentication tokens, and API secret keys. Any activity conducted under your account is your responsibility.</p>
+        <h2>2. Permitted Use &amp; Workspace Responsibilities</h2>
+        <p>InvoiceMate provides tools for creating estimates, GST/HSN invoices, credit notes, recurring schedules, multi-currency billing, product inventory &amp; low-stock alerts, expense tracking, client statements, payment tracking, and PDF/CSV exports. You agree that you will <strong>not</strong>:</p>
+        <ul>
+            <li>Create fraudulent, forged, or deceptive invoices, tax records, or payment confirmations, or use InvoiceMate for unlawful financial activity.</li>
+            <li>Send unsolicited bulk spam or abusive communications via InvoiceMate's SMTP invoice dispatch or WhatsApp draft integrations.</li>
+            <li>Attempt to bypass authentication, per-IP rate limits, upload validation checks, or tenant isolation boundaries, or probe/disrupt underlying infrastructure.</li>
+        </ul>
 
-        <h2>4. Data Ownership & Intellectual Property</h2>
-        <p>You own all proprietary intellectual property in the invoices, client names, branding logos, and custom templates you generate within your workspace. InvoiceMate retains all rights, titles, and interests in the underlying software platform, code, and interfaces.</p>
+        <h2>3. Account Security &amp; Access Methods</h2>
+        <ul>
+            <li><strong>Credentials &amp; Sessions:</strong> You are responsible for maintaining the confidentiality of your password, one-time 6-digit Email OTP codes, Google account access, and active browser JWT sessions.</li>
+            <li><strong>Remember Me on Shared Devices:</strong> Selecting "Remember me" stores credentials locally in that browser (<code>invoza_remembered_login</code>) and extends session lifetime; avoid enabling it on shared or public computers and sign out after use.</li>
+            <li><strong>Rate Limits &amp; Lockouts:</strong> To protect workspaces from brute-force attacks, InvoiceMate enforces temporary account lockouts after repeated failed login/OTP attempts and IP-based rate limits on API requests.</li>
+        </ul>
 
-        <h2>5. Service Availability & Disclaimers</h2>
-        <p>While InvoiceMate strives for continuous 99.9% uptime and high-reliability cloud database connectivity, the software is provided "as is". InvoiceMate is an administrative operating tool and does not replace formal legal or Chartered Accountant consultation for final statutory tax compliance.</p>
+        <h2>4. Client Portals, UPI QR, Email &amp; WhatsApp Sharing</h2>
+        <ul>
+            <li><strong>Shareable Invoice Links (<code>pay.html</code>):</strong> Finalized invoices and estimates include a unique token link allowing recipients to inspect the document, scan your configured UPI QR code, and download the PDF without signing in. You are solely responsible for verifying invoice accuracy and sharing those links only with intended recipients.</li>
+            <li><strong>Payment Settlement:</strong> InvoiceMate facilitates UPI QR code rendering and manual payment recording; it is not a bank, payment aggregator, or escrow service and does not directly process or settle funds between you and your clients.</li>
+            <li><strong>Email &amp; WhatsApp Dispatch:</strong> Delivery of SMTP emails depends on configured mail relay availability, and WhatsApp dispatch prepares a draft in <code>wa.me</code> that you review and send in your own WhatsApp account.</li>
+        </ul>
 
-        <h2>6. Termination</h2>
-        <p>You may terminate your account at any time. InvoiceMate reserves the right to suspend accounts engaged in abusive, illegal, or disruptive conduct.</p>
+        <h2>5. MateAI Features, Receipt OCR &amp; Multi-Currency Rates</h2>
+        <ul>
+            <li><strong>Informational AI Assistance:</strong> Features powered by <strong>MateAI</strong> (natural-language invoice parsing, reminder drafts, business insights, client payment-risk scores, terms generation, inventory restock suggestions, financial copilot answers, and OCR receipt extraction) use automated language models and heuristics that can occasionally make errors or omissions. Always verify extracted figures, tax rates, and generated text before finalizing invoices, expenses, or client correspondence.</li>
+            <li><strong>Foreign-Exchange Reference Rates:</strong> Live and historical currency conversion rates (fetched via the Frankfurter / European Central Bank API) are provided strictly as indicative reference rates. When legally or contractually required, you may enter or override custom exchange rates manually before issuing invoices.</li>
+        </ul>
 
-        <h2>7. Contact</h2>
-        <p>For inquiries regarding these Terms of Service, contact support at <strong>support@invoicemate.com</strong>.</p>
+        <h2>6. Intellectual Property &amp; Uploaded Content</h2>
+        <ul>
+            <li><strong>Your Workspace Data:</strong> You retain 100% ownership and intellectual property rights in your invoices, client lists, financial figures, custom notes, uploaded business logos, and authorized signatures. You represent that you have all rights necessary to upload and display any logo or signature files (<code>PNG</code>, <code>JPG</code>, or <code>WEBP</code>, up to 2 MB) on your documents.</li>
+            <li><strong>Platform Rights:</strong> InvoiceMate retains all rights, title, and interest in the application architecture, interface design, templates, and source code (subject to any applicable open-source licenses).</li>
+        </ul>
 
-        <a href="index.html" class="back-link">&larr; Return to Home</a>
+        <h2>7. No Legal, Tax, or Financial Advice &amp; Service Availability</h2>
+        <p>InvoiceMate is provided on an <strong>"as is"</strong> and <strong>"as available"</strong> basis without warranties of any kind. Automated GST summaries (including GSTR-1 views), ITC expense estimates, currency conversions, payment-risk scores, and inventory projections are administrative productivity aids and do <strong>not</strong> constitute formal accounting, Chartered Accountant, tax, or legal advice. Always consult a qualified tax professional or Chartered Accountant before submitting statutory tax filings.</p>
+        <p>Availability of third-party services—including Google Sign-In, external AI inference providers, SMTP mail relays, and Frankfurter ECB rate APIs—may experience rate limits or downtime outside InvoiceMate's control.</p>
+
+        <h2>8. Data Export, Account Termination &amp; Deletion</h2>
+        <ul>
+            <li><strong>Customer Record Removal:</strong> Deleting an individual customer deletes their contact profile while retaining historical invoice totals cleanly under <code>Customer Deleted</code> for accounting continuity.</li>
+            <li><strong>Self-Service Account Deletion:</strong> You may stop using InvoiceMate at any time and permanently delete your entire account, uploaded logos/signatures, customers, products, recurring schedules, expenses, payments, and invoices via <strong>Settings &rarr; Delete Account</strong>.</li>
+            <li><strong>Suspension:</strong> We reserve the right to suspend or terminate workspaces used for fraud, abuse, security violations, or conduct that risks platform stability or third-party integrations.</li>
+        </ul>
+
+        <h2>9. Limitation of Liability</h2>
+        <p>To the maximum extent permitted by applicable law, InvoiceMate and its developer/operators shall not be liable for any indirect, incidental, special, consequential, or punitive damages, or any loss of profits, revenue, taxes, penalties, exchange-rate variances, or data arising from your use of (or inability to use) the platform, AI outputs, or third-party integrations.</p>
+
+        <h2>10. Changes to Terms &amp; Contact</h2>
+        <p>We may update these Terms of Service from time to time as new features or deployment changes are introduced, updating the Effective Date and Last Updated stamp at the top of this page. Continued use of InvoiceMate after updates constitutes acceptance of the revised terms.</p>
+        <p>For questions regarding these Terms of Service, contact us at <strong>support@invoicemate.com</strong> or visit <a href="index.html" class="inline-link">https://invoicemate.com</a>.</p>
+
+        <div class="doc-footer-nav">
+            <a href="index.html" class="back-link">&larr; Return to Home</a>
+            <a href="privacy.html" class="back-link">Read Privacy Policy &rarr;</a>
+        </div>
     </div>
 </body>
 </html>
