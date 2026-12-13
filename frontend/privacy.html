@@ -261,7 +261,7 @@
         <h2>4. Public Invoice Portal, Email &amp; WhatsApp Sharing</h2>
         <ul>
             <li><strong>Shareable Client Links (<code>pay.html</code>):</strong> Finalized invoices and estimates include a unique random share token URL (<code>/pay.html?token=...</code>) so clients can review the invoice, scan your UPI QR code, or download the PDF without signing in. Anyone holding that link can view that document's business contact details, logo/signature, billing line items, and totals, so handle shared links with the same care as an emailed PDF.</li>
-            <li><strong>SMTP Email Dispatch:</strong> Security OTPs, welcome emails, and client invoice/estimate emails you send are transmitted through the configured SMTP relay (for example, Gmail SMTP over TLS). When you dispatch an invoice email, your configured business or account email is included as the <code>Reply-To</code> header.</li>
+            <li><strong>Email Dispatch (SMTP / HTTPS Relay):</strong> Security OTPs, welcome emails, and client invoice/estimate emails you send are transmitted through the configured mail provider (such as Gmail via SMTP or an HTTPS Apps Script mail relay). When you dispatch an invoice email, your configured business or account email is included as the <code>Reply-To</code> header.</li>
             <li><strong>1-Click WhatsApp Handoff (<code>wa.me</code>):</strong> Clicking WhatsApp buttons for invoices, reminders, statements, or low-stock restock alerts composes a pre-filled <code>https://wa.me/</code> URL locally in your browser. Data leaves your browser to WhatsApp only if and when you choose to proceed inside WhatsApp.</li>
         </ul>
 
@@ -288,7 +288,7 @@
         <ul>
             <li><strong>Google Identity Services:</strong> Optional OAuth 2.0 sign-in and identity verification.</li>
             <li><strong>Configured AI Provider (Groq / Google Gemini / OpenAI-compatible):</strong> On-demand MateAI generation, analysis, and copilot replies.</li>
-            <li><strong>Configured SMTP Mail Provider (e.g., Gmail SMTP):</strong> Delivery of OTP verification codes, welcome messages, and user-initiated invoice emails.</li>
+            <li><strong>Configured Email Provider (Gmail SMTP / HTTPS Relay):</strong> Delivery of OTP verification codes, welcome messages, and user-initiated invoice emails.</li>
             <li><strong>Frankfurter (ECB) API:</strong> Live and historical currency conversion rates to INR.</li>
             <li><strong>Browser CDNs (Google Fonts, jsDelivr, Project Naptha Tessdata) &amp; WhatsApp (<code>wa.me</code>):</strong> Font loading, client-side PDF/QR/Chart/OCR libraries, and user-initiated WhatsApp message drafts.</li>
         </ul>

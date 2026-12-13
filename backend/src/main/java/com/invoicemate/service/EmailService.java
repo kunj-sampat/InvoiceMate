@@ -1,5 +1,7 @@
 package com.invoicemate.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.invoicemate.config.CurrencyUtil;
 import com.invoicemate.dto.EmailDispatchRequest;
 import com.invoicemate.dto.InvoiceResponse;
@@ -16,10 +18,17 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.text.NumberFormat;
+import java.time.Duration;
 import java.time.format.DateTimeFormatter;
+import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 
 @Service
 public class EmailService {
@@ -27,6 +36,11 @@ public class EmailService {
     private static final Logger log = LoggerFactory.getLogger(EmailService.class);
 
     private final JavaMailSender mailSender;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .connectTimeout(Duration.ofSeconds(12))
+            .build();
 
     @Value("${spring.mail.username:}")
     private String mailUsername;
@@ -37,11 +51,111 @@ public class EmailService {
     @Value("${mail.enabled:true}")
     private boolean mailEnabled;
 
+    @Value("${mail.relay.url:${MAIL_RELAY_URL:}}")
+    private String mailRelayUrl = "";
+
+    @Value("${mail.relay.secret:${MAIL_RELAY_SECRET:}}")
+    private String mailRelaySecret = "";
+
     @Value("${app.base-url:http://localhost:8080}")
     private String appBaseUrl;
 
     public EmailService(@Autowired(required = false) JavaMailSender mailSender) {
         this.mailSender = mailSender;
+    }
+
+    private boolean isRelayConfigured() {
+        if (mailRelayUrl == null) return false;
+        String lower = mailRelayUrl.trim().toLowerCase(Locale.ROOT);
+        return lower.startsWith("https://") || lower.startsWith("http://");
+    }
+
+    private boolean isSmtpConfigured() {
+        return mailSender != null && mailUsername != null && !mailUsername.trim().isEmpty();
+    }
+
+    private void dispatchEmailMessage(String toEmail, String fromName, String replyTo,
+                                      String subject, String htmlBody,
+                                      String attachmentName, byte[] attachmentBytes) throws Exception {
+        if (isRelayConfigured()) {
+            dispatchViaRelay(toEmail, fromName, replyTo, subject, htmlBody, attachmentName, attachmentBytes);
+            return;
+        }
+        dispatchViaSmtp(toEmail, fromName, replyTo, subject, htmlBody, attachmentName, attachmentBytes);
+    }
+
+    private void dispatchViaSmtp(String toEmail, String fromName, String replyTo,
+                                 String subject, String htmlBody,
+                                 String attachmentName, byte[] attachmentBytes) throws Exception {
+        MimeMessage message = mailSender.createMimeMessage();
+        boolean hasAttachment = attachmentBytes != null && attachmentBytes.length > 0
+                && attachmentName != null && !attachmentName.isBlank();
+        MimeMessageHelper helper = new MimeMessageHelper(message, hasAttachment, StandardCharsets.UTF_8.name());
+
+        String senderAddress = (mailUsername != null && mailUsername.contains("@")) ? mailUsername : mailFrom;
+        helper.setFrom(senderAddress, (fromName != null && !fromName.isBlank()) ? fromName : "InvoiceMate");
+        helper.setTo(toEmail);
+        if (replyTo != null && !replyTo.isBlank()) {
+            helper.setReplyTo(replyTo);
+        }
+        helper.setSubject(subject);
+        helper.setText(htmlBody, true);
+
+        if (hasAttachment) {
+            helper.addAttachment(attachmentName, new ByteArrayResource(attachmentBytes), "application/pdf");
+        }
+        mailSender.send(message);
+    }
+
+    private void dispatchViaRelay(String toEmail, String fromName, String replyTo,
+                                  String subject, String htmlBody,
+                                  String attachmentName, byte[] attachmentBytes) throws Exception {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        if (mailRelaySecret != null && !mailRelaySecret.isBlank()) {
+            payload.put("secret", mailRelaySecret.trim());
+        }
+        payload.put("to", toEmail);
+        payload.put("subject", subject);
+        payload.put("htmlBody", htmlBody);
+        payload.put("fromName", (fromName != null && !fromName.isBlank()) ? fromName : "InvoiceMate");
+        if (replyTo != null && !replyTo.isBlank()) {
+            payload.put("replyTo", replyTo);
+        }
+        if (attachmentBytes != null && attachmentBytes.length > 0 && attachmentName != null && !attachmentName.isBlank()) {
+            payload.put("attachmentBase64", Base64.getEncoder().encodeToString(attachmentBytes));
+            payload.put("attachmentName", attachmentName);
+            payload.put("attachmentMimeType", "application/pdf");
+        }
+
+        String jsonBody = objectMapper.writeValueAsString(payload);
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(mailRelayUrl.trim()))
+                .timeout(Duration.ofSeconds(25))
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8))
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new IllegalStateException("HTTPS email relay returned HTTP " + response.statusCode());
+        }
+
+        String raw = response.body() != null ? response.body().trim() : "";
+        if (raw.isEmpty()) {
+            throw new IllegalStateException("HTTPS email relay returned an empty response");
+        }
+        if (raw.startsWith("<")) {
+            throw new IllegalStateException("HTTPS email relay returned HTML instead of JSON. Ensure Google Apps Script Web App access is set to 'Anyone'.");
+        }
+
+        JsonNode root = objectMapper.readTree(raw);
+        boolean ok = root.path("ok").asBoolean(false)
+                || "success".equalsIgnoreCase(root.path("status").asText(""));
+        if (!ok) {
+            String err = root.path("error").asText(root.path("message").asText("Unknown relay failure"));
+            throw new IllegalStateException("HTTPS email relay error: " + err);
+        }
     }
 
     private String getNormalizedBaseUrl() {
@@ -56,38 +170,27 @@ public class EmailService {
 
     @Async
     public void sendWelcomeEmail(String toEmail, String fullName, String businessName) {
+        if (toEmail == null || toEmail.isBlank()) {
+            return;
+        }
         if (!mailEnabled) {
             log.info("Email service is disabled (mail.enabled=false). Skipping welcome email for {}", toEmail);
             return;
         }
 
-        if (mailSender == null) {
-            log.warn("JavaMailSender bean is not available. Skipping welcome email for {}", toEmail);
-            return;
-        }
-
-        if (mailUsername == null || mailUsername.trim().isEmpty()) {
-            log.info("SMTP credentials not configured (MAIL_USERNAME is empty). Welcome email for {} skipped safely.", toEmail);
+        if (!isRelayConfigured() && !isSmtpConfigured()) {
+            log.info("Neither MAIL_RELAY_URL nor SMTP MAIL_USERNAME is configured. Welcome email for {} skipped safely.", toEmail);
             return;
         }
 
         try {
             String displayName = (fullName != null && !fullName.trim().isEmpty()) ? fullName.trim() : "there";
             String biz = (businessName != null && !businessName.trim().isEmpty()) ? businessName.trim() : null;
-
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
-
-            String senderAddress = (mailUsername != null && mailUsername.contains("@")) ? mailUsername : mailFrom;
-            helper.setFrom(senderAddress, "InvoiceMate");
-            helper.setTo(toEmail);
-            helper.setSubject("Welcome to InvoiceMate, " + displayName + " — Your Workspace is Ready");
-
+            String subject = "Welcome to InvoiceMate, " + displayName + " — Your Workspace is Ready";
             String htmlBody = buildWelcomeEmailHtml(displayName, biz);
-            helper.setText(htmlBody, true);
 
-            mailSender.send(message);
-            log.info("One-time welcome email sent successfully to {}", toEmail);
+            dispatchEmailMessage(toEmail.trim(), "InvoiceMate", null, subject, htmlBody, null, null);
+            log.info("One-time welcome email sent successfully to {} via {}", toEmail, isRelayConfigured() ? "HTTPS relay" : "SMTP");
         } catch (Exception e) {
             log.error("Failed to send welcome email to {}: {}. Continuing without blocking registration.", toEmail, e.getMessage());
         }
@@ -97,11 +200,14 @@ public class EmailService {
      * Dispatches a 6-digit OTP verification email synchronously for passwordless login or password reset.
      */
     public void sendOtpEmail(String toEmail, String code, String purpose) {
+        if (toEmail == null || toEmail.isBlank()) {
+            throw new BadRequestException("Recipient email is required.");
+        }
         if (!mailEnabled) {
             throw new BadRequestException("Email service is disabled (mail.enabled=false).");
         }
-        if (mailSender == null || mailUsername == null || mailUsername.trim().isEmpty()) {
-            throw new BadRequestException("SMTP email service is not configured on the server.");
+        if (!isRelayConfigured() && !isSmtpConfigured()) {
+            throw new BadRequestException("Email service is not configured on the server (configure SMTP or MAIL_RELAY_URL).");
         }
 
         String normPurpose = purpose != null ? purpose.trim().toUpperCase(Locale.ROOT) : "LOGIN";
@@ -112,17 +218,8 @@ public class EmailService {
         };
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
-
-            String senderAddress = mailUsername.contains("@") ? mailUsername : mailFrom;
-            helper.setFrom(senderAddress, "InvoiceMate Security");
-            helper.setTo(toEmail.trim());
-            helper.setSubject(subject);
-            helper.setText(buildOtpEmailHtml(code, normPurpose), true);
-
-            mailSender.send(message);
-            log.info("Dispatched {} OTP email to {}", purpose, toEmail);
+            dispatchEmailMessage(toEmail.trim(), "InvoiceMate Security", null, subject, buildOtpEmailHtml(code, normPurpose), null, null);
+            log.info("Dispatched {} OTP email to {} via {}", purpose, toEmail, isRelayConfigured() ? "HTTPS relay" : "SMTP");
         } catch (BadRequestException bre) {
             throw bre;
         } catch (Exception e) {
@@ -268,11 +365,14 @@ public class EmailService {
      * with optional PDF attachment and public pay-portal link.
      */
     public void sendInvoiceEmail(InvoiceResponse inv, User user, byte[] pdfBytes, EmailDispatchRequest req) {
+        if (req == null || req.getToEmail() == null || req.getToEmail().isBlank()) {
+            throw new BadRequestException("Recipient email is required.");
+        }
         if (!mailEnabled) {
             throw new BadRequestException("Email service is disabled (mail.enabled=false).");
         }
-        if (mailSender == null || mailUsername == null || mailUsername.trim().isEmpty()) {
-            throw new BadRequestException("SMTP credentials are not configured on the server.");
+        if (!isRelayConfigured() && !isSmtpConfigured()) {
+            throw new BadRequestException("Email credentials are not configured on the server (configure SMTP or MAIL_RELAY_URL).");
         }
 
         String bizName = (user != null && user.getBusinessName() != null && !user.getBusinessName().trim().isEmpty())
@@ -286,23 +386,14 @@ public class EmailService {
         subject = subject.replace("\r", " ").replace("\n", " ");
 
         try {
-            MimeMessage message = mailSender.createMimeMessage();
-            boolean multipart = req.isAttachPdf() && pdfBytes != null && pdfBytes.length > 0;
-            MimeMessageHelper helper = new MimeMessageHelper(message, multipart, StandardCharsets.UTF_8.name());
-
-            String senderAddress = mailUsername.contains("@") ? mailUsername : mailFrom;
-            helper.setFrom(senderAddress, bizName);
-            helper.setTo(req.getToEmail().trim());
             String ownerReplyEmail = null;
             if (user != null) {
                 String candidate = (user.getBusinessEmail() != null && !user.getBusinessEmail().isBlank())
                         ? user.getBusinessEmail().trim() : user.getEmail();
                 if (candidate != null && candidate.contains("@")) {
                     ownerReplyEmail = candidate;
-                    helper.setReplyTo(ownerReplyEmail);
                 }
             }
-            helper.setSubject(subject);
 
             String baseUrl = (req.getPublicBaseUrl() != null && req.getPublicBaseUrl().startsWith("http"))
                     ? req.getPublicBaseUrl().replaceAll("/+$", "")
@@ -312,16 +403,18 @@ public class EmailService {
             String payUrl = baseUrl + "/pay.html?token=" + token;
 
             String html = buildInvoiceEmailHtml(inv, bizName, mode, req.getMessage(), payUrl, ownerReplyEmail);
-            helper.setText(html, true);
 
-            if (multipart) {
+            boolean hasPdf = req.isAttachPdf() && pdfBytes != null && pdfBytes.length > 0;
+            String attachmentName = null;
+            if (hasPdf) {
                 String safeNum = docNum.replaceAll("[^a-zA-Z0-9._-]", "_");
                 String prefix = inv.isEstimate() ? "Estimate_" : "Invoice_";
-                helper.addAttachment(prefix + safeNum + ".pdf", new ByteArrayResource(pdfBytes), "application/pdf");
+                attachmentName = prefix + safeNum + ".pdf";
             }
 
-            mailSender.send(message);
-            log.info("Dispatched {} email for {} to {} (pdfAttached={})", mode, docNum, req.getToEmail(), multipart);
+            dispatchEmailMessage(req.getToEmail().trim(), bizName, ownerReplyEmail, subject, html, attachmentName, hasPdf ? pdfBytes : null);
+            log.info("Dispatched {} email for {} to {} via {} (pdfAttached={})",
+                    mode, docNum, req.getToEmail(), isRelayConfigured() ? "HTTPS relay" : "SMTP", hasPdf);
         } catch (BadRequestException bre) {
             throw bre;
         } catch (Exception e) {
