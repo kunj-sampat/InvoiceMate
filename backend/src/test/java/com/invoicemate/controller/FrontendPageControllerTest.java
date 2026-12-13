@@ -40,7 +40,11 @@ class FrontendPageControllerTest {
                 .andExpect(content().string(containsString(
                         "name=\"twitter:image\" content=\"https://invoicemate-demo.onrender.com/assets/og-preview.png\"")))
                 .andExpect(content().string(containsString(
-                        "property=\"og:url\" content=\"https://invoicemate-demo.onrender.com/\"")));
+                        "property=\"og:url\" content=\"https://invoicemate-demo.onrender.com/\"")))
+                .andExpect(content().string(containsString(
+                        "name=\"author\" content=\"Kunj Sampat\"")))
+                .andExpect(content().string(containsString(
+                        "property=\"article:published_time\" content=\"2026-12-13T11:30:00+05:30\"")));
     }
 
     @Test
