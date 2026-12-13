@@ -25,6 +25,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.Optional;
@@ -57,6 +58,9 @@ public class AuthService {
     private final JwtUtil jwtUtil;
     private final EmailService emailService;
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(15))
+            .build();
 
     public AuthService(UserRepository userRepository, EmailOtpRepository emailOtpRepository,
                        PasswordEncoder passwordEncoder, JwtUtil jwtUtil, EmailService emailService) {
@@ -330,18 +334,17 @@ public class AuthService {
 
         try {
             String trimmedCredential = credential.trim();
-            HttpClient client = HttpClient.newHttpClient();
             JsonNode profileNode;
 
             if (isGoogleJwtIdToken(trimmedCredential)) {
                 String encodedToken = URLEncoder.encode(trimmedCredential, StandardCharsets.UTF_8);
-                profileNode = fetchGoogleJson(client, googleOAuth2BaseUrl + "/tokeninfo?id_token=" + encodedToken, null);
+                profileNode = fetchGoogleJson(httpClient, googleOAuth2BaseUrl + "/tokeninfo?id_token=" + encodedToken, null);
                 verifyGoogleClientAudience(profileNode);
             } else {
                 String encodedToken = URLEncoder.encode(trimmedCredential, StandardCharsets.UTF_8);
-                JsonNode tokenInfo = fetchGoogleJson(client, googleOAuth2BaseUrl + "/tokeninfo?access_token=" + encodedToken, null);
+                JsonNode tokenInfo = fetchGoogleJson(httpClient, googleOAuth2BaseUrl + "/tokeninfo?access_token=" + encodedToken, null);
                 verifyGoogleClientAudience(tokenInfo);
-                profileNode = fetchGoogleJson(client, googleApiBaseUrl + "/oauth2/v3/userinfo", trimmedCredential);
+                profileNode = fetchGoogleJson(httpClient, googleApiBaseUrl + "/oauth2/v3/userinfo", trimmedCredential);
             }
 
             JsonNode verifiedNode = profileNode.get("email_verified");
@@ -391,7 +394,6 @@ public class AuthService {
         }
 
         try {
-            HttpClient client = HttpClient.newHttpClient();
             String formBody = "grant_type=authorization_code" +
                     "&code=" + URLEncoder.encode(code, StandardCharsets.UTF_8) +
                     "&redirect_uri=" + URLEncoder.encode(redirectUri, StandardCharsets.UTF_8) +
@@ -404,7 +406,7 @@ public class AuthService {
                     .POST(HttpRequest.BodyPublishers.ofString(formBody))
                     .build();
 
-            HttpResponse<String> tokenRes = client.send(tokenReq, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> tokenRes = httpClient.send(tokenReq, HttpResponse.BodyHandlers.ofString());
             if (tokenRes.statusCode() != 200) {
                 throw new UnauthorizedException("LinkedIn token exchange failed: " + tokenRes.body());
             }
@@ -418,7 +420,7 @@ public class AuthService {
                     .GET()
                     .build();
 
-            HttpResponse<String> userRes = client.send(userReq, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> userRes = httpClient.send(userReq, HttpResponse.BodyHandlers.ofString());
             if (userRes.statusCode() != 200) {
                 throw new UnauthorizedException("Failed to fetch LinkedIn profile");
             }
