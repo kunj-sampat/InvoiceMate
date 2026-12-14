@@ -44,8 +44,12 @@ public class RecurringInvoiceService {
 
     public List<RecurringInvoiceResponse> getRecurringInvoices(Long userId) {
         List<RecurringInvoice> list = recurringRepo.findByUserIdOrderByCreatedAtDesc(userId);
+        if (list.isEmpty()) return List.of();
+        java.util.Map<Long, Customer> custMap = customerRepo.findByUserId(userId).stream()
+                .filter(c -> c.getId() != null)
+                .collect(java.util.stream.Collectors.toMap(Customer::getId, c -> c, (a, b) -> a));
         return list.stream().map(r -> {
-            Customer c = customerRepo.findById(r.getCustomerId()).orElse(null);
+            Customer c = r.getCustomerId() != null ? custMap.get(r.getCustomerId()) : null;
             return RecurringInvoiceResponse.from(r, c);
         }).toList();
     }

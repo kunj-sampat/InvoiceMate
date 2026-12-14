@@ -3,9 +3,11 @@ package com.invoicemate.controller;
 import com.invoicemate.dto.CustomerResponse;
 import com.invoicemate.dto.DashboardResponse;
 import com.invoicemate.dto.InvoiceResponse;
+import com.invoicemate.model.Customer;
 import com.invoicemate.model.Expense;
 import com.invoicemate.model.Invoice;
 import com.invoicemate.model.Product;
+import com.invoicemate.repository.CustomerRepository;
 import com.invoicemate.repository.ExpenseRepository;
 import com.invoicemate.repository.InvoiceItemRepository;
 import com.invoicemate.repository.InvoiceRepository;
@@ -15,6 +17,7 @@ import com.invoicemate.service.DashboardService;
 import com.invoicemate.service.GrokAiService;
 import com.invoicemate.service.InvoiceService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -34,6 +37,7 @@ public class AiController {
     private final DashboardService dashboardService;
     private final ExpenseRepository expenseRepository;
     private final CustomerService customerService;
+    private final CustomerRepository customerRepository;
     private final InvoiceRepository invoiceRepository;
     private final InvoiceItemRepository invoiceItemRepository;
     private final ProductRepository productRepository;
@@ -46,11 +50,26 @@ public class AiController {
                         InvoiceRepository invoiceRepository,
                         InvoiceItemRepository invoiceItemRepository,
                         ProductRepository productRepository) {
+        this(grokAiService, invoiceService, dashboardService, expenseRepository, customerService,
+                null, invoiceRepository, invoiceItemRepository, productRepository);
+    }
+
+    @Autowired
+    public AiController(GrokAiService grokAiService,
+                        InvoiceService invoiceService,
+                        DashboardService dashboardService,
+                        ExpenseRepository expenseRepository,
+                        CustomerService customerService,
+                        @Autowired(required = false) CustomerRepository customerRepository,
+                        InvoiceRepository invoiceRepository,
+                        InvoiceItemRepository invoiceItemRepository,
+                        ProductRepository productRepository) {
         this.grokAiService = grokAiService;
         this.invoiceService = invoiceService;
         this.dashboardService = dashboardService;
         this.expenseRepository = expenseRepository;
         this.customerService = customerService;
+        this.customerRepository = customerRepository;
         this.invoiceRepository = invoiceRepository;
         this.invoiceItemRepository = invoiceItemRepository;
         this.productRepository = productRepository;
@@ -236,50 +255,89 @@ public class AiController {
                 ? (List<Map<String, String>>) rawHist
                 : Collections.emptyList();
 
-        DashboardResponse stats = dashboardService.getSummary(userId);
-        double totalExpenses = expenseRepository.sumAmountByUserId(userId);
+        // Single-pass load of invoices, customers, expenses, and products (4 SQL queries total instead of 9+)
+        List<Invoice> allInvoices = invoiceRepository.findByUserIdOrderByCreatedAtDesc(userId);
+        List<Expense> allExpenses = expenseRepository.findByUserIdOrderByExpenseDateDesc(userId);
+        Map<Long, String> customerNames = new HashMap<>();
+        if (customerRepository != null) {
+            for (Customer c : customerRepository.findByUserId(userId)) {
+                if (c.getId() != null) customerNames.put(c.getId(), c.getName());
+            }
+        }
+
+        double totalRevenue = 0.0, totalPaid = 0.0;
+        long totalInvoices = 0L, paidCount = 0L, pendingCount = 0L, overdueCount = 0L;
+        LocalDate today = LocalDate.now();
+        List<Map<String, Object>> invContext = new ArrayList<>();
+        Map<Long, double[]> custTotals = new HashMap<>();
+
+        for (Invoice i : allInvoices) {
+            if (i.isEstimate() || i.isDraft()) continue;
+            double billedInr = i.toInr(Math.max(0.0, i.getGrandTotal() - i.getCreditedAmount()));
+            double paidInr = i.toInr(i.getAmountPaid());
+            totalRevenue += billedInr;
+            totalPaid += paidInr;
+            totalInvoices++;
+
+            String st = i.getStatus() != null ? i.getStatus().toUpperCase(Locale.ROOT) : "PENDING";
+            if (!"PAID".equals(st) && !"CREDITED".equals(st) && i.getDueDate() != null && i.getDueDate().isBefore(today)) {
+                st = "OVERDUE";
+            }
+            if ("PAID".equals(st)) paidCount++;
+            else if ("OVERDUE".equals(st)) overdueCount++;
+            else if ("PENDING".equals(st) || "PARTIALLY_PAID".equals(st)) pendingCount++;
+
+            if (i.getCustomerId() != null) {
+                double[] ct = custTotals.computeIfAbsent(i.getCustomerId(), k -> new double[2]);
+                ct[0] += billedInr;
+                ct[1] += paidInr;
+            }
+
+            if (!"PAID".equals(st) && !"CREDITED".equals(st) && invContext.size() < 8) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", i.getId());
+                m.put("invoiceNumber", i.getInvoiceNumber());
+                String cName = i.getCustomerId() != null
+                        ? customerNames.getOrDefault(i.getCustomerId(), i.getCustomerName() != null ? i.getCustomerName() : "Customer Deleted")
+                        : (i.getCustomerName() != null ? i.getCustomerName() : "Customer Deleted");
+                m.put("customerName", cName);
+                m.put("grandTotal", i.getGrandTotal());
+                m.put("amountPaid", i.getAmountPaid());
+                m.put("dueDate", i.getDueDate() != null ? i.getDueDate().toString() : null);
+                m.put("status", st);
+                invContext.add(m);
+            }
+        }
+
+        double totalExpenses = allExpenses.stream().mapToDouble(e -> e.getAmount() != null ? e.getAmount() : 0.0).sum();
 
         Map<String, Object> summaryMap = new LinkedHashMap<>();
-        summaryMap.put("totalRevenue", stats.getTotalRevenue());
-        summaryMap.put("totalPaid", stats.getTotalPaid());
-        summaryMap.put("totalOutstanding", stats.getTotalOutstanding());
-        summaryMap.put("netProfit", stats.getTotalPaid() - totalExpenses);
+        summaryMap.put("totalRevenue", totalRevenue);
+        summaryMap.put("totalPaid", totalPaid);
+        summaryMap.put("totalOutstanding", Math.max(0.0, totalRevenue - totalPaid));
+        summaryMap.put("netProfit", totalPaid - totalExpenses);
         summaryMap.put("totalExpenses", totalExpenses);
-        summaryMap.put("totalInvoices", stats.getTotalInvoices());
-        summaryMap.put("paidCount", stats.getPaidCount());
-        summaryMap.put("pendingCount", stats.getPendingCount());
-        summaryMap.put("overdueCount", stats.getOverdueCount());
+        summaryMap.put("totalInvoices", totalInvoices);
+        summaryMap.put("paidCount", paidCount);
+        summaryMap.put("pendingCount", pendingCount);
+        summaryMap.put("overdueCount", overdueCount);
 
-        List<InvoiceResponse> openInvoices = invoiceService.getInvoices(userId, null, null, null, null, false).stream()
-                .filter(i -> !"PAID".equalsIgnoreCase(i.getStatus()) && !"CREDITED".equalsIgnoreCase(i.getStatus()))
-                .limit(8)
+        List<Map<String, Object>> customerBalances = custTotals.entrySet().stream()
+                .map(entry -> {
+                    double billed = entry.getValue()[0];
+                    double out = Math.max(0.0, billed - entry.getValue()[1]);
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", entry.getKey());
+                    m.put("name", customerNames.getOrDefault(entry.getKey(), "Client #" + entry.getKey()));
+                    m.put("totalBilled", billed);
+                    m.put("outstanding", out);
+                    return m;
+                })
+                .sorted((a, b) -> Double.compare(((Number) b.get("outstanding")).doubleValue(), ((Number) a.get("outstanding")).doubleValue()))
+                .limit(6)
                 .collect(Collectors.toList());
 
-        List<Map<String, Object>> invContext = openInvoices.stream().map(i -> {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("id", i.getId());
-            m.put("invoiceNumber", i.getInvoiceNumber());
-            m.put("customerName", i.getCustomerName());
-            m.put("grandTotal", i.getGrandTotal());
-            m.put("amountPaid", i.getAmountPaid());
-            m.put("dueDate", i.getDueDate() != null ? i.getDueDate().toString() : null);
-            m.put("status", i.getStatus());
-            return m;
-        }).collect(Collectors.toList());
-
-        List<Map<String, Object>> customerBalances = customerService.getCustomers(userId).stream()
-                .sorted((a, b) -> Double.compare(b.getTotalOutstanding(), a.getTotalOutstanding()))
-                .limit(6)
-                .map(c -> {
-                    Map<String, Object> m = new LinkedHashMap<>();
-                    m.put("id", c.getId());
-                    m.put("name", c.getName());
-                    m.put("totalBilled", c.getTotalBilled());
-                    m.put("outstanding", c.getTotalOutstanding());
-                    return m;
-                }).collect(Collectors.toList());
-
-        List<Map<String, Object>> recentExpenses = expenseRepository.findByUserIdOrderByExpenseDateDesc(userId).stream()
+        List<Map<String, Object>> recentExpenses = allExpenses.stream()
                 .limit(5)
                 .map(e -> {
                     Map<String, Object> m = new LinkedHashMap<>();

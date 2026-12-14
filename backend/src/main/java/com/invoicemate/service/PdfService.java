@@ -7,6 +7,7 @@ import com.google.zxing.qrcode.QRCodeWriter;
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
 import com.invoicemate.config.CurrencyUtil;
 import com.invoicemate.dto.InvoiceResponse;
+import com.invoicemate.model.Expense;
 import com.invoicemate.model.InvoiceItem;
 import com.invoicemate.model.User;
 import com.lowagie.text.Document;
@@ -249,16 +250,35 @@ public class PdfService {
             }
         }
 
+        private static final Map<String, byte[]> FONT_BYTES_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
         private static BaseFont findUnicodeBaseFont(String[] candidates) {
             for (String path : candidates) {
                 try {
-                    if (path.startsWith("/fonts/")) {
-                        if (PdfService.class.getResource(path) != null) {
-                            BaseFont bf = BaseFont.createFont(path, BaseFont.IDENTITY_H, BaseFont.EMBEDDED);
-                            if (bf.charExists('\u20B9')) return bf;
+                    byte[] fontBytes = FONT_BYTES_CACHE.get(path);
+                    if (fontBytes == null && !FONT_BYTES_CACHE.containsKey(path + "::MISS")) {
+                        if (path.startsWith("/fonts/")) {
+                            try (java.io.InputStream is = PdfService.class.getResourceAsStream(path)) {
+                                if (is != null) {
+                                    fontBytes = is.readAllBytes();
+                                }
+                            }
+                        } else {
+                            Path p = Paths.get(path);
+                            if (Files.isRegularFile(p)) {
+                                fontBytes = Files.readAllBytes(p);
+                            }
                         }
-                    } else if (Files.isRegularFile(Paths.get(path))) {
-                        BaseFont bf = BaseFont.createFont(path, BaseFont.IDENTITY_H, BaseFont.EMBEDDED);
+                        if (fontBytes != null) {
+                            FONT_BYTES_CACHE.put(path, fontBytes);
+                        } else {
+                            FONT_BYTES_CACHE.put(path + "::MISS", new byte[0]);
+                        }
+                    }
+                    if (fontBytes != null && fontBytes.length > 0) {
+                        String logicalName = path.endsWith(".ttf") ? path : (path + ".ttf");
+                        BaseFont bf = BaseFont.createFont(
+                                logicalName, BaseFont.IDENTITY_H, BaseFont.EMBEDDED, false, fontBytes, null);
                         if (bf.charExists('\u20B9')) return bf;
                     }
                 } catch (Exception ignored) {}
@@ -1268,9 +1288,12 @@ public class PdfService {
         return Image.getInstance(tpl);
     }
 
+    private static final Color INVOICEMATE_BRAND_GREEN = new Color(5, 150, 105);   // #059669
+    private static final Color INVOICEMATE_FOOTER_MUTED = new Color(100, 116, 139); // #64748B
+
     private void addFooterSection(Document document, User user, ThemePalette theme, FontBundle fonts,
                                   String bizAddress, String bizPhone, String bizEmail, boolean isEstimate) throws Exception {
-        addVerticalSpacer(document, 14f);
+        addVerticalSpacer(document, 12f);
         String customFooter = (user != null && user.getFooterText() != null && !user.getFooterText().isBlank())
                 ? user.getFooterText().trim()
                 : null;
@@ -1290,7 +1313,8 @@ public class PdfService {
             footer.setWidthPercentage(100);
             footer.setWidths(new float[]{64f, 36f});
             String leftText = joinNonBlank("  •  ", bizPhone, bizEmail, bizAddress);
-            PdfPCell left = new PdfPCell(new Phrase(leftText.isBlank() ? "Powered by InvoiceMate" : leftText,
+            PdfPCell left = new PdfPCell(new Phrase(
+                    leftText.isBlank() ? (isEstimate ? "Official Estimate Document" : "Authorized Billing Document") : leftText,
                     fonts.regular(7.8f, new Color(148, 163, 184))));
             left.setBackgroundColor(theme.tableHeaderBg);
             left.setBorder(Rectangle.NO_BORDER);
@@ -1310,10 +1334,7 @@ public class PdfService {
             fWrapCell.addElement(footer);
             footerWrap.addCell(fWrapCell);
             document.add(footerWrap);
-            return;
-        }
-
-        if (theme.kind == TemplateKind.MODERN) {
+        } else if (theme.kind == TemplateKind.MODERN) {
             PdfPTable footer = new PdfPTable(1);
             footer.setWidthPercentage(100);
             String msg = customFooter != null ? customFooter
@@ -1323,14 +1344,159 @@ public class PdfService {
             cell.setBorder(Rectangle.TOP);
             cell.setBorderWidthTop(0.7f);
             cell.setBorderColorTop(new Color(226, 232, 240));
-            cell.setPaddingTop(10f);
+            cell.setPaddingTop(9f);
+            cell.setPaddingBottom(4f);
             cell.setHorizontalAlignment(Element.ALIGN_CENTER);
             footer.addCell(cell);
             document.add(footer);
         } else if (customFooter != null) {
             Paragraph footer = new Paragraph(customFooter, fonts.regular(8f, theme.mutedText));
             footer.setAlignment(Element.ALIGN_CENTER);
+            footer.setSpacingAfter(4f);
             document.add(footer);
+        }
+
+        // Universal InvoiceMate Branded Watermark Footer across all templates
+        appendBrandedFooterBar(document, fonts);
+    }
+
+    private void appendBrandedFooterBar(Document document, FontBundle fonts) throws Exception {
+        PdfPTable brandBar = new PdfPTable(1);
+        brandBar.setWidthPercentage(100);
+        brandBar.setSpacingBefore(6f);
+
+        Phrase brandPhrase = new Phrase();
+        brandPhrase.add(new Phrase("Powered by ", fonts.regular(8f, INVOICEMATE_FOOTER_MUTED)));
+        brandPhrase.add(new Phrase("InvoiceMate", fonts.bold(8.5f, INVOICEMATE_BRAND_GREEN)));
+
+        PdfPCell brandCell = new PdfPCell(brandPhrase);
+        brandCell.setUseVariableBorders(true);
+        brandCell.setBorder(Rectangle.TOP);
+        brandCell.setBorderWidthTop(0.6f);
+        brandCell.setBorderColorTop(new Color(209, 250, 229));
+        brandCell.setPaddingTop(7f);
+        brandCell.setPaddingBottom(2f);
+        brandCell.setHorizontalAlignment(Element.ALIGN_CENTER);
+        brandBar.addCell(brandCell);
+        document.add(brandBar);
+    }
+
+    /**
+     * Generates a green-and-white A4 Expense Ledger PDF ending with "Powered by InvoiceMate"
+     * (InvoiceMate highlighted in emerald green font).
+     */
+    public byte[] generateExpensesPdf(User user, List<Expense> expenses, String filterSummary) {
+        FontBundle fonts = FontBundle.load(false);
+        ThemePalette theme = ThemePalette.of(TemplateKind.MODERN);
+        String bizName = resolveBusinessName(null, user);
+        List<Expense> safeExpenses = expenses != null ? expenses : List.of();
+        double totalAmt = safeExpenses.stream().mapToDouble(e -> e.getAmount() != null ? e.getAmount() : 0.0).sum();
+
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Document document = new Document(PageSize.A4, 28f, 28f, 24f, 24f);
+            PdfWriter.getInstance(document, out);
+            document.open();
+
+            // Branded Forest-Green Banner (#205646)
+            PdfPTable banner = new PdfPTable(2);
+            banner.setWidthPercentage(100);
+            banner.setWidths(new float[]{68f, 32f});
+            PdfPCell leftB = new PdfPCell();
+            leftB.setBackgroundColor(new Color(32, 86, 70));
+            leftB.setBorder(Rectangle.NO_BORDER);
+            leftB.setPadding(14f);
+            leftB.addElement(new Paragraph("EXPENSE STATEMENT", fonts.bold(15f, Color.WHITE)));
+            leftB.addElement(new Paragraph(bizName, fonts.regular(9.5f, new Color(209, 250, 229))));
+
+            PdfPCell rightB = new PdfPCell();
+            rightB.setBackgroundColor(new Color(32, 86, 70));
+            rightB.setBorder(Rectangle.NO_BORDER);
+            rightB.setPadding(14f);
+            rightB.setHorizontalAlignment(Element.ALIGN_RIGHT);
+            addRightMetaLine(rightB, "Generated: ", formatDate(LocalDate.now()), fonts, new Color(167, 243, 208), Color.WHITE, 8.5f);
+            addRightMetaLine(rightB, "Entries: ", String.valueOf(safeExpenses.size()), fonts, new Color(167, 243, 208), Color.WHITE, 8.5f);
+            addRightMetaLine(rightB, "Total: ", formatMoney(totalAmt, "INR", fonts), fonts, new Color(167, 243, 208), Color.WHITE, 9.5f);
+
+            banner.addCell(leftB);
+            banner.addCell(rightB);
+            document.add(banner);
+
+            if (filterSummary != null && !filterSummary.isBlank()) {
+                Paragraph meta = new Paragraph(filterSummary, fonts.regular(8.5f, INVOICEMATE_FOOTER_MUTED));
+                meta.setSpacingBefore(6f);
+                document.add(meta);
+            }
+
+            addVerticalSpacer(document, 10f);
+
+            PdfPTable table = new PdfPTable(5);
+            table.setWidthPercentage(100);
+            table.setWidths(new float[]{14f, 28f, 16f, 24f, 18f});
+            table.setHeaderRows(1);
+
+            Color hdrBg = INVOICEMATE_BRAND_GREEN;
+            Color altBg = new Color(240, 253, 244);
+            Color rowDivider = new Color(226, 232, 240);
+
+            String[] cols = {"DATE", "TITLE / VENDOR", "CATEGORY", "METHOD / NOTES", "AMOUNT (INR)"};
+            int[] aligns = {Element.ALIGN_LEFT, Element.ALIGN_LEFT, Element.ALIGN_LEFT, Element.ALIGN_LEFT, Element.ALIGN_RIGHT};
+            for (int i = 0; i < cols.length; i++) {
+                PdfPCell hc = new PdfPCell(new Phrase(cols[i], fonts.bold(8f, Color.WHITE)));
+                hc.setBackgroundColor(hdrBg);
+                hc.setBorder(Rectangle.NO_BORDER);
+                hc.setPaddingTop(7f);
+                hc.setPaddingBottom(7f);
+                hc.setPaddingLeft(6f);
+                hc.setPaddingRight(6f);
+                hc.setHorizontalAlignment(aligns[i]);
+                table.addCell(hc);
+            }
+
+            if (safeExpenses.isEmpty()) {
+                PdfPCell empty = new PdfPCell(new Phrase("No recorded expenses in the selected range.", fonts.italic(9f, theme.mutedText)));
+                empty.setColspan(5);
+                empty.setPadding(16f);
+                empty.setHorizontalAlignment(Element.ALIGN_CENTER);
+                empty.setBorderColor(rowDivider);
+                table.addCell(empty);
+            } else {
+                for (int idx = 0; idx < safeExpenses.size(); idx++) {
+                    Expense e = safeExpenses.get(idx);
+                    Color rowBg = (idx % 2 == 0) ? Color.WHITE : altBg;
+                    String noteLine = joinNonBlank(" • ", e.getPaymentMethod(), e.getNotes());
+                    if (noteLine.isBlank()) noteLine = "Bank Transfer";
+                    double amt = e.getAmount() != null ? e.getAmount() : 0.0;
+
+                    addItemRowCell(table, formatDate(e.getExpenseDate()), fonts.regular(8.5f, theme.bodyText), rowBg, rowDivider, Element.ALIGN_LEFT);
+                    addItemRowCell(table, e.getTitle() != null ? e.getTitle() : "Expense", fonts.bold(8.5f, theme.bodyText), rowBg, rowDivider, Element.ALIGN_LEFT);
+                    addItemRowCell(table, e.getCategory() != null ? e.getCategory() : "Other", fonts.regular(8f, new Color(6, 95, 70)), rowBg, rowDivider, Element.ALIGN_LEFT);
+                    addItemRowCell(table, noteLine, fonts.regular(7.8f, theme.mutedText), rowBg, rowDivider, Element.ALIGN_LEFT);
+                    addItemRowCell(table, formatMoney(amt, "INR", fonts), fonts.bold(8.5f, new Color(32, 86, 70)), rowBg, rowDivider, Element.ALIGN_RIGHT);
+                }
+
+                PdfPCell totalLabel = new PdfPCell(new Phrase("TOTAL EXPENSES (" + safeExpenses.size() + ")", fonts.bold(9f, new Color(32, 86, 70))));
+                totalLabel.setColspan(4);
+                totalLabel.setBackgroundColor(new Color(236, 253, 245));
+                totalLabel.setBorderColor(new Color(167, 243, 208));
+                totalLabel.setPadding(8f);
+                table.addCell(totalLabel);
+
+                PdfPCell totalVal = new PdfPCell(new Phrase(formatMoney(totalAmt, "INR", fonts), fonts.bold(9.5f, new Color(32, 86, 70))));
+                totalVal.setBackgroundColor(new Color(236, 253, 245));
+                totalVal.setBorderColor(new Color(167, 243, 208));
+                totalVal.setHorizontalAlignment(Element.ALIGN_RIGHT);
+                totalVal.setPadding(8f);
+                table.addCell(totalVal);
+            }
+
+            document.add(table);
+            addVerticalSpacer(document, 10f);
+            appendBrandedFooterBar(document, fonts);
+
+            document.close();
+            return out.toByteArray();
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to generate expense PDF", e);
         }
     }
 

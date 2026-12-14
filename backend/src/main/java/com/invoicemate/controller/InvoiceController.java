@@ -9,11 +9,13 @@ import com.invoicemate.model.InvoiceActivity;
 import com.invoicemate.model.User;
 import com.invoicemate.repository.InvoiceActivityRepository;
 import com.invoicemate.service.EmailService;
+import com.invoicemate.service.ExportService;
 import com.invoicemate.service.InvoiceService;
 import com.invoicemate.service.PaymentService;
 import com.invoicemate.service.PdfService;
 import com.invoicemate.service.UserService;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -37,16 +39,26 @@ public class InvoiceController {
     private final UserService userService;
     private final PaymentService paymentService;
     private final EmailService emailService;
+    private final ExportService exportService;
 
     public InvoiceController(InvoiceService invoiceService, InvoiceActivityRepository activityRepository,
                              PdfService pdfService, UserService userService, PaymentService paymentService,
                              EmailService emailService) {
+        this(invoiceService, activityRepository, pdfService, userService, paymentService, emailService, null);
+    }
+
+    @Autowired
+    public InvoiceController(InvoiceService invoiceService, InvoiceActivityRepository activityRepository,
+                             PdfService pdfService, UserService userService, PaymentService paymentService,
+                             EmailService emailService,
+                             @Autowired(required = false) ExportService exportService) {
         this.invoiceService = invoiceService;
         this.activityRepository = activityRepository;
         this.pdfService = pdfService;
         this.userService = userService;
         this.paymentService = paymentService;
         this.emailService = emailService;
+        this.exportService = exportService;
     }
 
     private Long getUserId() {
@@ -117,8 +129,9 @@ public class InvoiceController {
     @GetMapping("/{id}/pdf")
     public ResponseEntity<byte[]> getPdf(@PathVariable Long id) {
         Long userId = getUserId();
-        InvoiceResponse inv = invoiceService.getInvoice(userId, id);
-        byte[] pdf = pdfService.generatePdf(inv, userService.getUserById(userId));
+        InvoiceService.InvoicePdfBundle bundle = invoiceService.getInvoicePdfBundle(userId, id);
+        InvoiceResponse inv = bundle.invoice();
+        byte[] pdf = pdfService.generatePdf(inv, bundle.user());
         
         String prefix = inv.isEstimate() ? "Estimate_" : "Invoice_";
         String safeNum = (inv.getInvoiceNumber() != null ? inv.getInvoiceNumber() : String.valueOf(id))
@@ -203,6 +216,19 @@ public class InvoiceController {
         return ResponseEntity.ok().headers(headers).body(data);
     }
 
+    @PostMapping("/bulk/xlsx")
+    public ResponseEntity<byte[]> bulkXlsx(@Valid @RequestBody BulkInvoiceRequest req) {
+        if (exportService == null) {
+            throw new IllegalStateException("ExportService unavailable");
+        }
+        byte[] data = exportService.exportInvoicesXlsxByIds(getUserId(), req.getIds());
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
+        headers.setContentDispositionFormData("filename", "InvoiceMate_Selected_Invoices_" + LocalDate.now() + ".xlsx");
+        return ResponseEntity.ok().headers(headers).body(data);
+    }
+
     private String csvCell(String val) {
         if (val == null) return "";
         String cleaned = val.replace("\"", "\"\"");
@@ -214,8 +240,9 @@ public class InvoiceController {
             @PathVariable Long id,
             @Valid @RequestBody EmailDispatchRequest req) {
         Long userId = getUserId();
-        InvoiceResponse inv = invoiceService.getInvoice(userId, id);
-        User user = userService.getUserById(userId);
+        InvoiceService.InvoicePdfBundle bundle = invoiceService.getInvoicePdfBundle(userId, id);
+        InvoiceResponse inv = bundle.invoice();
+        User user = bundle.user() != null ? bundle.user() : userService.getUserById(userId);
         byte[] pdfBytes = req.isAttachPdf() ? pdfService.generatePdf(inv, user) : null;
 
         emailService.sendInvoiceEmail(inv, user, pdfBytes, req);

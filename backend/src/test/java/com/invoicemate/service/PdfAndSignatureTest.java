@@ -2,6 +2,7 @@ package com.invoicemate.service;
 
 import com.invoicemate.config.JwtUtil;
 import com.invoicemate.dto.InvoiceResponse;
+import com.invoicemate.model.Expense;
 import com.invoicemate.model.InvoiceItem;
 import com.invoicemate.model.User;
 import com.invoicemate.repository.UserRepository;
@@ -179,10 +180,11 @@ class PdfAndSignatureTest {
                 assertTrue(text.contains("Scan & Pay via UPI"), "UPI widget missing on Invoice PDF for " + tpl);
                 assertTrue(text.contains("nexacloud@okhdfcbank"), "UPI ID missing on Invoice PDF for " + tpl);
                 assertTrue(text.contains("Annual Cloud Retainer"), "Line item missing for " + tpl);
+                assertTrue(text.contains("Powered by InvoiceMate"), "Branded footer missing on Invoice PDF for " + tpl);
             }
         }
 
-        // Estimates must exclude UPI Scan & Pay block and include ESTIMATE + Signature box label
+        // Estimates must exclude UPI Scan & Pay block and include ESTIMATE + Signature box label + branded footer
         InvoiceResponse est = new InvoiceResponse();
         est.setInvoiceNumber("EST-009");
         est.setTemplate("business");
@@ -202,8 +204,21 @@ class PdfAndSignatureTest {
             assertTrue(text.contains("ESTIMATE"));
             assertTrue(text.contains("Estimated Total:"));
             assertTrue(text.contains("For NexaCloud Solutions Pvt Ltd"));
+            assertTrue(text.contains("Powered by InvoiceMate"), "Branded footer missing on Estimate PDF");
             assertFalse(text.contains("Scan & Pay via UPI"), "Estimate PDF must NOT render UPI Scan & Pay");
             assertFalse(text.contains("nexacloud@okhdfcbank"), "Estimate PDF must NOT contain UPI VPA");
+        }
+
+        // Expenses PDF statement includes branded footer
+        Expense exp = new Expense(99L, "AWS Mumbai Hosting", "Software", 4250.0,
+                LocalDate.of(2026, 12, 5), "UPI", "Monthly cloud bill");
+        byte[] expPdf = pdfService.generateExpensesPdf(user, List.of(exp), "Category: All Categories");
+        assertTrue(expPdf.length > 1000);
+        try (PdfReader reader = new PdfReader(expPdf)) {
+            String text = new PdfTextExtractor(reader).getTextFromPage(1);
+            assertTrue(text.contains("EXPENSE STATEMENT"));
+            assertTrue(text.contains("AWS Mumbai Hosting"));
+            assertTrue(text.contains("Powered by InvoiceMate"));
         }
     }
 }

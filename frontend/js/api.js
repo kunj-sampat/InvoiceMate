@@ -326,6 +326,81 @@ async function apiRequest(method, url, body = null) {
   }
 }
 
+async function downloadAuthenticatedFile(endpoint, fallbackFilename, successMsg = 'Export downloaded successfully!', options = {}) {
+  const btn = options?.button || null;
+  const origHtml = btn ? btn.innerHTML : '';
+  try {
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = options?.loadingText || 'Preparing Excel...';
+    } else if (typeof showToast === 'function' && options?.announce) {
+      showToast(options.announce, 'info');
+    }
+    const token = localStorage.getItem('token');
+    const base = typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : '';
+    const fetchOpts = {
+      method: options?.method || 'GET',
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(options?.body ? { 'Content-Type': 'application/json' } : {})
+      }
+    };
+    if (options?.body !== undefined) {
+      fetchOpts.body = typeof options.body === 'string' ? options.body : JSON.stringify(options.body);
+    }
+
+    const res = await fetch(`${base}${endpoint}`, fetchOpts);
+    if (res.status === 401 || res.status === 403) {
+      clearAuthSessionStorage();
+      if (!_isPublicUnauthenticatedPage()) {
+        window.location.href = 'login.html';
+      }
+      return false;
+    }
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.message || errData.error || `Export failed (${res.status})`);
+    }
+
+    let filename = fallbackFilename;
+    const cd = res.headers.get('content-disposition') || '';
+    const match = cd.match(/filename\*?=(?:UTF-8''|")?([^";\n]+)/i);
+    if (match && match[1]) {
+      filename = decodeURIComponent(match[1].replace(/"/g, '').trim());
+    }
+
+    const blob = await res.blob();
+    const objUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(objUrl);
+
+    if (typeof showToast === 'function' && successMsg) {
+      showToast(successMsg, 'success');
+    }
+    return true;
+  } catch (err) {
+    console.error('Download error:', err);
+    if (typeof showToast === 'function') {
+      showToast(err.message || 'Failed to download file', 'error');
+    }
+    return false;
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.downloadAuthenticatedFile = downloadAuthenticatedFile;
+}
+
 function _parseJwtPayload(token) {
   if (!token || typeof token !== 'string') return null;
   try {
@@ -1251,7 +1326,11 @@ function renderInvoiceTemplate(previewEl, templateName, doc) {
   const balanceText = esc(formatCurrency(balanceDue, docCurrency));
   const logoUrl = _sanitizeLogoUrl(doc.logoUrl !== undefined ? doc.logoUrl : (localStorage.getItem('userLogo') || ''));
   const signatureUrl = _sanitizeLogoUrl(doc.signatureUrl !== undefined ? doc.signatureUrl : (localStorage.getItem('userSignature') || ''));
-  const watermarkHtml = '';
+  const watermarkHtml = `
+    <div class="inv-watermark-badge">
+      <span>Powered by <strong class="inv-watermark-brand">InvoiceMate</strong></span>
+    </div>
+  `;
   const signatureBoxHtml = `
     <div class="inv-signature-block">
       <div class="inv-signature-box${signatureUrl ? ' has-signature' : ''}">

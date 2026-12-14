@@ -814,7 +814,21 @@ async function saveInvoice(isDraft, isAutoSave = false) {
     }))
   };
 
+  const genBtn = !isAutoSave ? document.getElementById('generate-btn') : null;
+  const draftBtn = !isAutoSave ? document.getElementById('save-draft-btn') : null;
+  const origGenText = genBtn ? genBtn.textContent : '';
+  const origDraftText = draftBtn ? draftBtn.textContent : '';
+
   try {
+    if (genBtn) {
+      genBtn.disabled = true;
+      if (!isDraft) genBtn.textContent = editingInvoiceId ? 'Updating...' : 'Creating...';
+    }
+    if (draftBtn) {
+      draftBtn.disabled = true;
+      if (isDraft) draftBtn.textContent = 'Saving Draft...';
+    }
+
     let resp;
     if (editingInvoiceId) {
       resp = await apiRequest('PUT', `/api/invoices/${editingInvoiceId}`, payload);
@@ -829,10 +843,20 @@ async function saveInvoice(isDraft, isAutoSave = false) {
       if(typeof showToast === 'function') showToast(isDraft ? 'Draft saved' : (editingIsEstimate ? 'Estimate updated' : 'Invoice created'), 'success');
       if (!isDraft && resp && resp.id) {
         window.location.href = `invoice-detail.html?id=${resp.id}`;
+        return;
       }
     }
   } catch (error) {
     if(!isAutoSave && typeof showToast === 'function') showToast(error.message, 'error');
+  } finally {
+    if (genBtn) {
+      genBtn.disabled = false;
+      genBtn.textContent = origGenText;
+    }
+    if (draftBtn) {
+      draftBtn.disabled = false;
+      draftBtn.textContent = origDraftText;
+    }
   }
 }
 

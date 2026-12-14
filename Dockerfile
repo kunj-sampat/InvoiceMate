@@ -35,4 +35,4 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
   CMD curl -fsS http://localhost:${PORT:-8080}/api/public/health || exit 1
 
-ENTRYPOINT ["sh", "-c", "java -Dserver.port=${PORT:-8080} -Xms64m -Xmx220m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -Xss512k -XX:MaxDirectMemorySize=32m -XX:+UseSerialGC -jar /app/backend/app.jar"]
+ENTRYPOINT ["sh", "-c", "java -Dserver.port=${PORT:-8080} -Xms96m -Xmx260m -XX:MaxMetaspaceSize=108m -XX:ReservedCodeCacheSize=32m -XX:TieredStopAtLevel=1 -Xss256k -XX:MaxDirectMemorySize=32m -XX:+UseSerialGC -Djava.security.egd=file:/dev/./urandom -jar /app/backend/app.jar"]

@@ -275,67 +275,38 @@ function renderGstReport(data) {
 window.loadGstQuarterly = loadGstReport;
 
 // ==========================================================================
-// 2. EXPORT GST REPORT CSV (FORMATTED FOR CHARTERED ACCOUNTANT)
+// 2. EXPORT GST REPORT EXCEL (FORMATTED FOR CHARTERED ACCOUNTANT)
 // ==========================================================================
-function exportGstCsv() {
+async function exportGstCsv() {
   if (!currentGstData || !currentGstData.invoices || currentGstData.invoices.length === 0) {
     if (typeof showToast === 'function') showToast('No data to export for this period', 'warning');
     return;
   }
 
-  const rows = [
-    [
-      'Invoice Number',
-      'Invoice Date',
-      'Customer Name',
-      'Customer GSTIN',
-      'Taxable Value (INR)',
-      'GST Rate (%)',
-      'CGST (INR)',
-      'SGST (INR)',
-      'IGST (INR)',
-      'Total GST (INR)',
-      'Grand Total (INR)',
-      'Currency',
-      'Foreign Total',
-      'Filing Status'
-    ]
-  ];
+  const btn = document.getElementById('export-gst-csv-btn');
+  const year = document.getElementById('gst-year-select')?.value || currentGstData.year || 2026;
+  const month = document.getElementById('gst-month-select')?.value || currentGstData.month || 10;
+  const params = new URLSearchParams();
+  params.append('periodType', selectedMode || currentGstData.periodType || 'QUARTER');
+  params.append('year', year);
+  if ((selectedMode || currentGstData.periodType) === 'QUARTER') {
+    params.append('quarter', selectedQuarter || currentGstData.quarter || 'Q1');
+  } else if ((selectedMode || currentGstData.periodType) === 'MONTH') {
+    params.append('month', month);
+  } else {
+    params.append('quarter', 'ALL');
+  }
 
-  currentGstData.invoices.forEach(i => {
-    rows.push([
-      `"${i.invoiceNumber}"`,
-      `"${i.invoiceDate}"`,
-      `"${(i.customerName || '').replace(/"/g, '""')}"`,
-      `"${i.customerGstin && i.customerGstin !== 'N/A' ? i.customerGstin : ''}"`,
-      (i.taxableAmount || 0).toFixed(2),
-      i.gstPercent,
-      (i.cgstAmount || 0).toFixed(2),
-      (i.sgstAmount || 0).toFixed(2),
-      (i.igstAmount || 0).toFixed(2),
-      (i.totalGst || 0).toFixed(2),
-      (i.grandTotal || 0).toFixed(2),
-      `"${i.currency || 'INR'}"`,
-      (i.foreignGrandTotal || i.grandTotal || 0).toFixed(2),
-      `"${i.status}"`
-    ]);
-  });
+  let filenamePeriod = `${year}_${selectedMode}`;
+  if (selectedMode === 'QUARTER') filenamePeriod += `_${selectedQuarter}`;
+  if (selectedMode === 'MONTH') filenamePeriod += `_Month${month}`;
 
-  const csvContent = 'data:text/csv;charset=utf-8,' + rows.map(e => e.join(',')).join('\n');
-  const encodedUri = encodeURI(csvContent);
-  const link = document.createElement('a');
-  link.setAttribute('href', encodedUri);
-  
-  let filenamePeriod = `${currentGstData.year}_${currentGstData.periodType}`;
-  if (currentGstData.periodType === 'QUARTER') filenamePeriod += `_${currentGstData.quarter}`;
-  if (currentGstData.periodType === 'MONTH') filenamePeriod += `_Month${currentGstData.month}`;
-
-  link.setAttribute('download', `InvoiceMate_GST_Report_${filenamePeriod}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-
-  if (typeof showToast === 'function') showToast('GST Report CSV exported successfully for CA review', 'success');
+  await downloadAuthenticatedFile(
+    `/api/export/gst/xlsx?${params.toString()}`,
+    `InvoiceMate_GST_Report_${filenamePeriod}.xlsx`,
+    'Branded GST Excel report downloaded for CA review!',
+    { button: btn, loadingText: 'Exporting...' }
+  );
 }
 
 // ==========================================================================
@@ -422,11 +393,11 @@ async function downloadBackup(type) {
   let defaultFilename = `invoicemate_backup_${new Date().toISOString().split('T')[0]}.json`;
 
   if (type === 'invoices') {
-    endpoint = '/api/export/invoices/csv';
-    defaultFilename = `invoices_export_${new Date().toISOString().split('T')[0]}.csv`;
+    endpoint = '/api/export/invoices/xlsx';
+    defaultFilename = `InvoiceMate_Invoices_${new Date().toISOString().split('T')[0]}.xlsx`;
   } else if (type === 'customers') {
-    endpoint = '/api/export/customers/csv';
-    defaultFilename = `customers_export_${new Date().toISOString().split('T')[0]}.csv`;
+    endpoint = '/api/export/customers/xlsx';
+    defaultFilename = `InvoiceMate_Customers_${new Date().toISOString().split('T')[0]}.xlsx`;
   }
 
   try {

@@ -88,7 +88,6 @@ class InvoiceServiceTest {
             }
             return saved;
         });
-        when(invoiceRepository.findById(51L)).thenAnswer(inv -> Optional.of(createdHolder[0]));
 
         InvoiceResponse res = invoiceService.convertEstimateToInvoice(1L, 50L);
 
@@ -98,6 +97,7 @@ class InvoiceServiceTest {
         assertEquals(50L, res.getConvertedFromEstimateId());
         assertEquals("CONVERTED", est.getStatus());
         assertEquals(51L, est.getConvertedInvoiceId());
+        verify(invoiceRepository, never()).findById(51L);
         verifyNoInteractions(productRepository, stockMovementRepository);
     }
 
@@ -125,19 +125,18 @@ class InvoiceServiceTest {
 
         when(userRepository.findById(1L)).thenReturn(Optional.of(user));
         when(customerRepository.findById(2L)).thenReturn(Optional.of(cust));
-        final Invoice[] savedHolder = new Invoice[1];
         when(invoiceRepository.save(any(Invoice.class))).thenAnswer(inv -> {
             Invoice saved = inv.getArgument(0);
             if (saved.getId() == null) saved.setId(70L);
-            savedHolder[0] = saved;
             return saved;
         });
-        when(invoiceRepository.findById(70L)).thenAnswer(inv -> Optional.of(savedHolder[0]));
 
         InvoiceResponse res = invoiceService.createInvoice(1L, req);
 
         assertNotNull(res);
         assertEquals("INV0011", res.getInvoiceNumber());
+        verify(itemRepository).saveAll(anyList());
+        verify(invoiceRepository, never()).findById(70L);
         verifyNoInteractions(productRepository, stockMovementRepository);
     }
 

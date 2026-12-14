@@ -44,7 +44,7 @@ public class GrokAiService {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(15))
+            .connectTimeout(Duration.ofSeconds(8))
             .build();
 
     private volatile String lastError;
@@ -914,6 +914,12 @@ public class GrokAiService {
         Map<String, Object> reqBody = new LinkedHashMap<>();
         reqBody.put("model", model);
         reqBody.put("temperature", 0.2);
+        reqBody.put("max_completion_tokens", 1000);
+        String lowerModel = model != null ? model.toLowerCase(Locale.ROOT) : "";
+        if (lowerModel.contains("gpt-oss") || lowerModel.contains("qwen") || lowerModel.contains("deepseek-r1")) {
+            // Cut chain-of-thought latency spikes from ~10s+ down to <1s while preserving structured JSON quality
+            reqBody.put("reasoning_effort", "low");
+        }
 
         List<Map<String, String>> messages = new ArrayList<>();
         if (systemPrompt != null && !systemPrompt.isBlank()) {
@@ -929,7 +935,7 @@ public class GrokAiService {
                 .header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + apiKey)
                 .POST(HttpRequest.BodyPublishers.ofString(json))
-                .timeout(Duration.ofSeconds(20))
+                .timeout(Duration.ofSeconds(15))
                 .build();
 
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());

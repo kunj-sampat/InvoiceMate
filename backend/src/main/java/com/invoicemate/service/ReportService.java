@@ -177,7 +177,8 @@ public class ReportService {
             rec.setStatus(inv.getStatus());
 
             Customer c = inv.getCustomerId() != null ? customerCache.get(inv.getCustomerId()) : null;
-            rec.setCustomerName(c != null ? c.getName() : "Customer #" + inv.getCustomerId());
+            rec.setCustomerName(c != null ? c.getName()
+                    : (inv.getCustomerName() != null && !inv.getCustomerName().isBlank() ? inv.getCustomerName() : "Customer Deleted"));
             rec.setCustomerGstin(c != null && c.getGstin() != null && !c.getGstin().trim().isEmpty() ? c.getGstin().trim() : "N/A");
             records.add(rec);
         }

@@ -130,51 +130,24 @@ function setupSubTabs() {
 }
 
 async function exportInvoicesToCSV() {
-  try {
-    const search = document.getElementById('invoice-search')?.value.trim() || '';
-    const status = document.getElementById('status-filter')?.value || '';
-    const dateFrom = document.getElementById('date-from')?.value || '';
-    const dateTo = document.getElementById('date-to')?.value || '';
-    const params = new URLSearchParams({ isEstimate: 'false' });
-    if (search) params.append('search', search);
-    if (status) params.append('status', status);
-    if (dateFrom) params.append('from', dateFrom);
-    if (dateTo) params.append('to', dateTo);
+  const exportBtn = document.getElementById('export-csv-btn');
+  const search = document.getElementById('invoice-search')?.value.trim() || '';
+  const status = document.getElementById('status-filter')?.value || '';
+  const dateFrom = document.getElementById('date-from')?.value || '';
+  const dateTo = document.getElementById('date-to')?.value || '';
+  const params = new URLSearchParams({ isEstimate: 'false' });
+  if (search) params.append('search', search);
+  if (status) params.append('status', status);
+  if (dateFrom) params.append('from', dateFrom);
+  if (dateTo) params.append('to', dateTo);
 
-    const allData = await apiRequest('GET', `/api/invoices?${params.toString()}`);
-    const list = Array.isArray(allData) && allData.length > 0 ? allData : currentLoadedInvoices;
-    if (!list || list.length === 0) {
-      if (typeof showToast === 'function') showToast('No invoices to export', 'warning');
-      return;
-    }
-    const headers = ['Invoice #', 'Customer', 'Date', 'Due Date', 'Currency', 'Billed Amount', 'INR Equivalent', 'Credited', 'Status'];
-    const rows = list.map(inv => {
-      const fx = (inv.currency && inv.currency !== 'INR' && Number(inv.exchangeRate) > 0) ? Number(inv.exchangeRate) : 1.0;
-      const inrEq = inv.inrGrandTotal || ((inv.grandTotal || 0) * fx);
-      return [
-        `"${inv.invoiceNumber || inv.id}"`,
-        `"${(typeof getClientDisplayName === 'function' ? getClientDisplayName(inv) : (inv.customerName || 'Customer Deleted')).replace(/"/g, '""')}"`,
-        `"${inv.invoiceDate || ''}"`,
-        `"${inv.dueDate || ''}"`,
-        `"${inv.currency || 'INR'}"`,
-        (inv.grandTotal || 0).toFixed(2),
-        Number(inrEq).toFixed(2),
-        (inv.creditedAmount || 0).toFixed(2),
-        `"${inv.status || 'PENDING'}"`
-      ];
-    });
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `InvoiceMate_Invoices_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    if (typeof showToast === 'function') showToast('Invoices exported successfully!', 'success');
-  } catch (e) {
-    if (typeof showToast === 'function') showToast('Failed to export invoices', 'error');
-  }
+  const today = new Date().toISOString().split('T')[0];
+  await downloadAuthenticatedFile(
+    `/api/export/invoices/xlsx?${params.toString()}`,
+    `InvoiceMate_Invoices_${today}.xlsx`,
+    'Branded Invoices Excel downloaded!',
+    { button: exportBtn, loadingText: 'Exporting...' }
+  );
 }
 
 async function loadInvoices() {
@@ -489,11 +462,11 @@ async function bulkExportSelectedCsv() {
   if (ids.length === 0) return;
   const today = new Date().toISOString().split('T')[0];
   await downloadBinaryBulkEndpoint(
-    '/api/invoices/bulk/csv',
+    '/api/invoices/bulk/xlsx',
     ids,
-    `selected_invoices_${today}.csv`,
+    `InvoiceMate_Selected_Invoices_${today}.xlsx`,
     'bulk-csv-btn',
-    `Exported ${ids.length} selected invoice(s) to CSV!`
+    `Exported ${ids.length} selected invoice(s) to branded Excel!`
   );
 }
 

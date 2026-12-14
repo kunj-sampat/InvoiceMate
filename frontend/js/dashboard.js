@@ -395,44 +395,25 @@ window.quickWhatsApp = function(id) {
 };
 
 // ==========================================================================
-// 5. EXPORT CSV
+// 5. EXPORT BRANDED EXCEL (.XLSX)
 // ==========================================================================
 function initExportCSV() {
   const exportBtn = document.getElementById('btn-export-csv');
   if (!exportBtn) return;
 
-  exportBtn.addEventListener('click', () => {
+  exportBtn.addEventListener('click', async () => {
     if (!dashboardInvoices || dashboardInvoices.length === 0) {
       if (typeof showToast === 'function') showToast('No invoices to export', 'warning');
       return;
     }
 
-    const headers = ['Invoice Number', 'Client Name', 'Date', 'Due Date', 'Currency', 'Billed Amount', 'Grand Total (INR)', 'Status'];
-    const rows = dashboardInvoices.map(inv => {
-      const fx = (inv.currency && inv.currency !== 'INR' && Number(inv.exchangeRate) > 0) ? Number(inv.exchangeRate) : 1.0;
-      const inrVal = (inv.inrGrandTotal || ((inv.grandTotal || 0) * fx));
-      return [
-        `"${inv.invoiceNumber || inv.id}"`,
-        `"${(typeof getClientDisplayName === 'function' ? getClientDisplayName(inv) : (inv.customerName || 'Customer Deleted')).replace(/"/g, '""')}"`,
-        `"${inv.invoiceDate || ''}"`,
-        `"${inv.dueDate || ''}"`,
-        `"${inv.currency || 'INR'}"`,
-        Number(inv.grandTotal || 0).toFixed(2),
-        Number(inrVal).toFixed(2),
-        `"${inv.status || 'PENDING'}"`
-      ];
-    });
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `InvoiceMate_Invoices_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    if (typeof showToast === 'function') showToast('Invoices exported successfully!', 'success');
+    const today = new Date().toISOString().split('T')[0];
+    await downloadAuthenticatedFile(
+      '/api/export/invoices/xlsx?isEstimate=false',
+      `InvoiceMate_Invoices_${today}.xlsx`,
+      'Branded Invoices Excel downloaded!',
+      { button: exportBtn, loadingText: 'Exporting...' }
+    );
   });
 }
 

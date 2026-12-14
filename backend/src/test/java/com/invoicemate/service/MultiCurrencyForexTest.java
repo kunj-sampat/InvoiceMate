@@ -49,6 +49,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -174,11 +175,14 @@ class MultiCurrencyForexTest {
                 Long id = inv.getArgument(0);
                 return savedStore.stream().filter(i -> i.getId().equals(id)).findFirst();
             });
-            when(itemRepository.save(any(InvoiceItem.class))).thenAnswer(inv -> {
-                InvoiceItem it = inv.getArgument(0);
-                if (it.getId() == null) it.setId(idSeq.incrementAndGet());
-                savedItems.add(it);
-                return it;
+            when(itemRepository.saveAll(anyList())).thenAnswer(inv -> {
+                @SuppressWarnings("unchecked")
+                List<InvoiceItem> batch = inv.getArgument(0);
+                for (InvoiceItem it : batch) {
+                    if (it.getId() == null) it.setId(idSeq.incrementAndGet());
+                    savedItems.add(it);
+                }
+                return batch;
             });
             when(itemRepository.findByInvoiceId(any(Long.class))).thenAnswer(inv -> {
                 Long invId = inv.getArgument(0);

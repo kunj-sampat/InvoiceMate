@@ -690,29 +690,19 @@ function printPurchaseOrder() {
   }
 }
 
-function exportRadarCSV() {
+async function exportRadarCSV() {
   if (!allProducts || allProducts.length === 0) {
     if (typeof showToast === 'function') showToast('No inventory items to export', 'warning');
     return;
   }
-  const headers = ['Item Name', 'SKU', 'Category', 'Unit', 'Current Stock', 'Low Stock Threshold', 'Status', 'Suggested Reorder', 'Cost Price (INR)', 'Est Reorder Cost (INR)'];
-  const rows = allProducts.map(p => {
-    const qty = Number(p.stockQuantity || 0);
-    const threshold = Number(p.lowStockThreshold ?? 5);
-    const suggested = Math.max(10, (threshold * 2) - Math.max(0, qty));
-    const status = qty <= 0 ? 'OUT_OF_STOCK' : (qty <= threshold ? 'LOW_STOCK' : 'HEALTHY');
-    const unitCost = p.costPrice != null && Number(p.costPrice) > 0 ? Number(p.costPrice) : 0;
-    const cost = (suggested * unitCost).toFixed(2);
-    return [`"${(p.name || '').replace(/"/g, '""')}"`, `"${p.sku || ''}"`, `"${p.category || 'PRODUCT'}"`, `"${p.unit || 'pcs'}"`, qty, threshold, status, suggested, unitCost.toFixed(2), cost];
-  });
-  const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-  const link = document.createElement('a');
-  link.setAttribute('href', encodeURI(csvContent));
-  link.setAttribute('download', `InvoiceMate_LowStock_Radar_${new Date().toISOString().split('T')[0]}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  if (typeof showToast === 'function') showToast('Stock Radar exported successfully!', 'success');
+  const btn = document.getElementById('export-radar-btn');
+  const today = new Date().toISOString().split('T')[0];
+  await downloadAuthenticatedFile(
+    '/api/export/stocks/xlsx',
+    `InvoiceMate_LowStock_Radar_${today}.xlsx`,
+    'Branded Stock Radar Excel downloaded!',
+    { button: btn, loadingText: 'Exporting...' }
+  );
 }
 
 function escapeHtml(str) {

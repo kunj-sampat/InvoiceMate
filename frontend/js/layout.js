@@ -53,6 +53,17 @@ document.addEventListener('DOMContentLoaded', () => {
   // Global AI Financial Copilot Drawer (Ctrl+J / Cmd+J)
   initAiCopilotDrawer();
 
+  // Active-tab keepalive: keeps cloud container & DB pool warm only while user actively views the app
+  if (!window.__invozaKeepaliveInit) {
+    window.__invozaKeepaliveInit = true;
+    const base = typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : '';
+    setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetch(`${base}/api/public/health`, { method: 'GET', cache: 'no-store' }).catch(() => {});
+      }
+    }, 240000);
+  }
+
   // Notification Bell Popover Handler
   const bellBtns = document.querySelectorAll('.invoza-circle-btn[title="Notifications"], button[title="Notifications"]');
   bellBtns.forEach(btn => {
@@ -225,7 +236,7 @@ function initCommandPalette() {
     { id: 'act-exp', title: 'Add Business Expense', sub: 'Record operational spending & ITC', url: 'expenses.html', badge: 'Action', icon: 'receipt', tags: 'expense cost spend' },
     { id: 'act-cust', title: 'Add New Client', sub: 'Save a customer profile & GSTIN', url: 'customers.html', badge: 'Action', icon: 'user-plus', tags: 'client buyer customer party' },
     { id: 'act-prod', title: 'Add Product / Service', sub: 'Add catalog item with HSN & stock tracking', url: 'products.html', badge: 'Action', icon: 'box', tags: 'product item inventory sku' },
-    { id: 'act-export-csv', title: 'Export All Invoices (CSV)', sub: 'Download complete invoice ledger CSV', action: 'exportInvoicesCsv', badge: 'Export', icon: 'download', tags: 'export download csv backup invoices' }
+    { id: 'act-export-csv', title: 'Export All Invoices (Excel)', sub: 'Download branded green & white Excel ledger', action: 'exportInvoicesCsv', badge: 'Export', icon: 'download', tags: 'export download excel xlsx csv backup invoices' }
   ];
 
   const navPages = [
@@ -315,25 +326,34 @@ function initCommandPalette() {
       return;
     }
     if (actionName === 'exportInvoicesCsv') {
-      try {
-        const token = localStorage.getItem('token');
-        const base = typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : '';
-        const res = await fetch(`${base}/api/export/invoices/csv`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
-        });
-        if (!res.ok) throw new Error('Export failed');
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `invoices_export_${new Date().toISOString().split('T')[0]}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        if (typeof showToast === 'function') showToast('Invoices CSV exported!', 'success');
-      } catch (err) {
-        if (typeof showToast === 'function') showToast('Failed to export CSV', 'error');
+      const today = new Date().toISOString().split('T')[0];
+      if (typeof downloadAuthenticatedFile === 'function') {
+        await downloadAuthenticatedFile(
+          '/api/export/invoices/xlsx',
+          `InvoiceMate_Invoices_${today}.xlsx`,
+          'Branded Invoices Excel downloaded!'
+        );
+      } else {
+        try {
+          const token = localStorage.getItem('token');
+          const base = typeof API_BASE_URL !== 'undefined' ? API_BASE_URL : '';
+          const res = await fetch(`${base}/api/export/invoices/xlsx`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {}
+          });
+          if (!res.ok) throw new Error('Export failed');
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `InvoiceMate_Invoices_${today}.xlsx`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          if (typeof showToast === 'function') showToast('Invoices Excel exported!', 'success');
+        } catch (err) {
+          if (typeof showToast === 'function') showToast('Failed to export Excel', 'error');
+        }
       }
     }
   }

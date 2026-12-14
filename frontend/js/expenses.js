@@ -133,8 +133,9 @@ function setupEventListeners() {
     loadProfitSummary();
   });
 
-  // Export CSV
+  // Export Excel & PDF
   document.getElementById('export-expenses-csv')?.addEventListener('click', exportExpensesCsv);
+  document.getElementById('export-expenses-pdf')?.addEventListener('click', exportExpensesPdf);
 
   // Expense modal currency switcher
   const expCurrSel = document.getElementById('expense-input-currency');
@@ -727,34 +728,47 @@ function drawExpenseProfitBarChart(canvasId, monthlyPoints = []) {
 }
 
 // ==========================================================================
-// 5. EXPORT EXPENSES CSV
+// 5. EXPORT EXPENSES (BRANDED EXCEL & PDF)
 // ==========================================================================
-function exportExpensesCsv() {
+function _buildExpenseFilterQuery() {
+  const category = document.getElementById('expense-category-filter')?.value || '';
+  const from = document.getElementById('expense-from')?.value || '';
+  const to = document.getElementById('expense-to')?.value || '';
+  const search = document.getElementById('expense-search')?.value.trim() || '';
+  const params = new URLSearchParams();
+  if (category) params.append('category', category);
+  if (from) params.append('from', from);
+  if (to) params.append('to', to);
+  if (search) params.append('search', search);
+  return params.toString();
+}
+
+async function exportExpensesCsv() {
   if (!currentExpenses || currentExpenses.length === 0) {
     if (typeof showToast === 'function') showToast('No expenses to export', 'warning');
     return;
   }
+  const btn = document.getElementById('export-expenses-csv');
+  const q = _buildExpenseFilterQuery();
+  const today = new Date().toISOString().split('T')[0];
+  await downloadAuthenticatedFile(
+    `/api/export/expenses/xlsx${q ? '?' + q : ''}`,
+    `InvoiceMate_Expenses_${today}.xlsx`,
+    'Branded Expenses Excel downloaded!',
+    { button: btn, loadingText: 'Exporting...' }
+  );
+}
 
-  const headers = ['Date', 'Title', 'Category', 'Payment Method', 'Amount (INR)', 'Notes'];
-  const rows = currentExpenses.map(e => [
-    `"${e.expenseDate || ''}"`,
-    `"${(e.title || '').replace(/"/g, '""')}"`,
-    `"${(e.category || '').replace(/"/g, '""')}"`,
-    `"${(e.paymentMethod || '').replace(/"/g, '""')}"`,
-    (e.amount || 0).toFixed(2),
-    `"${(e.notes || '').replace(/"/g, '""')}"`
-  ]);
-
-  const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
-  const encodedUri = encodeURI(csvContent);
-  const link = document.createElement('a');
-  link.setAttribute('href', encodedUri);
-  link.setAttribute('download', `InvoiceMate_Expenses_${new Date().toISOString().split('T')[0]}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-
-  if (typeof showToast === 'function') showToast('Expenses exported successfully!', 'success');
+async function exportExpensesPdf() {
+  const btn = document.getElementById('export-expenses-pdf');
+  const q = _buildExpenseFilterQuery();
+  const today = new Date().toISOString().split('T')[0];
+  await downloadAuthenticatedFile(
+    `/api/export/expenses/pdf${q ? '?' + q : ''}`,
+    `InvoiceMate_Expenses_${today}.pdf`,
+    'Expenses PDF statement downloaded!',
+    { button: btn, loadingText: 'Generating PDF...' }
+  );
 }
 
 // ==========================================================================

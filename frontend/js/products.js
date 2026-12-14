@@ -644,36 +644,19 @@ function batchPrintBarcodes() {
   }
 }
 
-function exportProductsCSV() {
+async function exportProductsCSV() {
   if (!allProducts || allProducts.length === 0) {
     if (typeof showToast === 'function') showToast('No catalog items to export', 'warning');
     return;
   }
-
-  const headers = ['Name', 'SKU', 'Category', 'Unit', 'HSN/SAC', 'Currency', 'Price', 'StockQuantity', 'LowStockThreshold', 'GST%', 'Description'];
-  const rows = allProducts.map(p => [
-    `"${(p.name || '').replace(/"/g, '""')}"`,
-    `"${p.sku || ''}"`,
-    `"${p.category || 'PRODUCT'}"`,
-    `"${p.unit || 'pcs'}"`,
-    `"${p.hsnSacCode || ''}"`,
-    `"${p.currency || 'INR'}"`,
-    (p.price || 0).toFixed(2),
-    p.stockQuantity ?? 0,
-    p.lowStockThreshold ?? 5,
-    p.defaultGstPercent ?? 18,
-    `"${(p.description || '').replace(/"/g, '""')}"`
-  ]);
-
-  const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-  const encodedUri = encodeURI(csvContent);
-  const link = document.createElement('a');
-  link.setAttribute('href', encodedUri);
-  link.setAttribute('download', `InvoiceMate_ProductCatalog_${new Date().toISOString().split('T')[0]}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  if (typeof showToast === 'function') showToast('Catalog exported successfully!', 'success');
+  const btn = document.getElementById('export-products-csv-btn');
+  const today = new Date().toISOString().split('T')[0];
+  await downloadAuthenticatedFile(
+    '/api/export/products/xlsx',
+    `InvoiceMate_ProductCatalog_${today}.xlsx`,
+    'Branded Product Catalog Excel downloaded!',
+    { button: btn, loadingText: 'Exporting...' }
+  );
 }
 
 function downloadSampleProductCSV() {

@@ -233,7 +233,7 @@ public class InvoiceService {
             ir.setPrice(i.getPrice());
             return ir;
         }).collect(Collectors.toList());
-        saveItems(inv.getId(), itemReqs);
+        List<InvoiceItem> savedItems = saveItems(inv.getId(), itemReqs);
 
         est.setStatus("CONVERTED");
         est.setConvertedInvoiceId(inv.getId());
@@ -242,10 +242,13 @@ public class InvoiceService {
         logActivity(est.getId(), "Converted to Invoice " + inv.getInvoiceNumber());
         logActivity(inv.getId(), "Created from Estimate " + est.getInvoiceNumber());
 
-        return getInvoice(userId, inv.getId());
+        Customer cust = loadOwnedCustomer(userId, inv.getCustomerId());
+        return InvoiceResponse.fromInvoice(inv, cust, savedItems, user);
     }
 
-    public InvoiceResponse getInvoice(Long userId, Long invoiceId) {
+    public record InvoicePdfBundle(InvoiceResponse invoice, User user) {}
+
+    public InvoicePdfBundle getInvoicePdfBundle(Long userId, Long invoiceId) {
         Invoice inv = getOwnedInvoice(userId, invoiceId);
         if (markOverdueIfNeeded(inv)) {
             invoiceRepository.save(inv);
@@ -253,7 +256,11 @@ public class InvoiceService {
         Customer c = loadOwnedCustomer(userId, inv.getCustomerId());
         List<InvoiceItem> items = itemRepository.findByInvoiceId(invoiceId);
         User user = userRepository.findById(userId).orElse(null);
-        return InvoiceResponse.fromInvoice(inv, c, items, user);
+        return new InvoicePdfBundle(InvoiceResponse.fromInvoice(inv, c, items, user), user);
+    }
+
+    public InvoiceResponse getInvoice(Long userId, Long invoiceId) {
+        return getInvoicePdfBundle(userId, invoiceId).invoice();
     }
 
     /**
@@ -302,7 +309,7 @@ public class InvoiceService {
     @Transactional
     public InvoiceResponse createInvoice(Long userId, InvoiceRequest req) {
         User user = userRepository.findById(userId).orElseThrow();
-        verifyCustomerOwnership(userId, req.getCustomerId());
+        Customer cust = verifyCustomerOwnership(userId, req.getCustomerId());
         Invoice inv = new Invoice();
         inv.setUserId(userId);
         inv.setCustomerId(req.getCustomerId());
@@ -318,11 +325,14 @@ public class InvoiceService {
         inv.setAmountPaid(Math.max(0.0, req.getAmountPaid()));
 
         // Update company name and UPI ID on user if provided in invoice request
+        boolean userDirty = false;
         if (req.getBusinessName() != null && !req.getBusinessName().isBlank()) {
             user.setBusinessName(req.getBusinessName().trim());
+            userDirty = true;
         }
         if (req.getUpiId() != null && !req.getUpiId().isBlank()) {
             user.setUpiId(req.getUpiId().trim());
+            userDirty = true;
         }
 
         // Generate number based on document type or custom input
@@ -332,11 +342,14 @@ public class InvoiceService {
             int nextEst = user.getNextEstimateNumber();
             inv.setInvoiceNumber("EST-" + String.format("%03d", nextEst));
             user.setNextEstimateNumber(nextEst + 1);
-            userRepository.save(user);
+            userDirty = true;
         } else {
             String invoiceNumber = user.getInvoicePrefix() + String.format("%04d", user.getNextInvoiceNumber());
             inv.setInvoiceNumber(invoiceNumber);
             user.setNextInvoiceNumber(user.getNextInvoiceNumber() + 1);
+            userDirty = true;
+        }
+        if (userDirty) {
             userRepository.save(user);
         }
 
@@ -346,16 +359,16 @@ public class InvoiceService {
 
         inv = invoiceRepository.save(inv);
 
-        saveItems(inv.getId(), req.getItems());
+        List<InvoiceItem> savedItems = saveItems(inv.getId(), req.getItems());
         logActivity(inv.getId(), req.isEstimate() ? "Estimate created" : "Invoice created");
 
-        return getInvoice(userId, inv.getId());
+        return InvoiceResponse.fromInvoice(inv, cust, savedItems, user);
     }
 
     @Transactional
     public InvoiceResponse updateInvoice(Long userId, Long invoiceId, InvoiceRequest req) {
         Invoice inv = getOwnedInvoice(userId, invoiceId);
-        verifyCustomerOwnership(userId, req.getCustomerId());
+        Customer cust = verifyCustomerOwnership(userId, req.getCustomerId());
         inv.setCustomerId(req.getCustomerId());
         inv.setInvoiceDate(req.getInvoiceDate());
         inv.setDueDate(req.getDueDate());
@@ -369,18 +382,16 @@ public class InvoiceService {
             inv.setInvoiceNumber(req.getInvoiceNumber().trim());
         }
         
-        if ((req.getBusinessName() != null && !req.getBusinessName().isBlank()) || 
-            (req.getUpiId() != null && !req.getUpiId().isBlank())) {
-            User user = userRepository.findById(userId).orElse(null);
-            if (user != null) {
-                if (req.getBusinessName() != null && !req.getBusinessName().isBlank()) {
-                    user.setBusinessName(req.getBusinessName().trim());
-                }
-                if (req.getUpiId() != null && !req.getUpiId().isBlank()) {
-                    user.setUpiId(req.getUpiId().trim());
-                }
-                userRepository.save(user);
+        User user = userRepository.findById(userId).orElse(null);
+        if (user != null && ((req.getBusinessName() != null && !req.getBusinessName().isBlank()) ||
+            (req.getUpiId() != null && !req.getUpiId().isBlank()))) {
+            if (req.getBusinessName() != null && !req.getBusinessName().isBlank()) {
+                user.setBusinessName(req.getBusinessName().trim());
             }
+            if (req.getUpiId() != null && !req.getUpiId().isBlank()) {
+                user.setUpiId(req.getUpiId().trim());
+            }
+            userRepository.save(user);
         }
 
         calculateTotals(inv, req.getItems());
@@ -388,12 +399,12 @@ public class InvoiceService {
         inv.setStatus(computeStatus(inv));
         
         itemRepository.deleteByInvoiceId(inv.getId());
-        saveItems(inv.getId(), req.getItems());
+        List<InvoiceItem> savedItems = saveItems(inv.getId(), req.getItems());
         
-        invoiceRepository.save(inv);
+        inv = invoiceRepository.save(inv);
         logActivity(inv.getId(), inv.isEstimate() ? "Estimate updated" : "Invoice updated");
         
-        return getInvoice(userId, inv.getId());
+        return InvoiceResponse.fromInvoice(inv, cust, savedItems, user);
     }
 
     @Transactional
@@ -429,7 +440,7 @@ public class InvoiceService {
     }
 
     /**
-     * Fetches full InvoiceResponse objects for a verified list of owned IDs.
+     * Fetches full InvoiceResponse objects for a verified list of owned IDs in O(1) SQL queries.
      */
     public List<InvoiceResponse> getInvoicesByIds(Long userId, List<Long> invoiceIds, int maxAllowed) {
         if (invoiceIds == null || invoiceIds.isEmpty()) {
@@ -439,11 +450,17 @@ public class InvoiceService {
         if (distinctIds.size() > maxAllowed) {
             throw new BadRequestException("Maximum " + maxAllowed + " invoices allowed per batch export");
         }
-        List<InvoiceResponse> responses = new ArrayList<>();
+        Map<Long, Invoice> foundMap = invoiceRepository.findAllById(distinctIds).stream()
+                .filter(inv -> inv.getId() != null)
+                .collect(Collectors.toMap(Invoice::getId, inv -> inv, (a, b) -> a));
+        List<Invoice> ownedOrdered = new ArrayList<>(distinctIds.size());
         for (Long id : distinctIds) {
-            responses.add(getInvoice(userId, id));
+            Invoice inv = foundMap.get(id);
+            if (inv == null) throw new ResourceNotFoundException("Invoice not found");
+            if (!Objects.equals(inv.getUserId(), userId)) throw new UnauthorizedException("Not your invoice");
+            ownedOrdered.add(inv);
         }
-        return responses;
+        return hydrateDetailedInvoices(userId, ownedOrdered);
     }
 
     @Transactional
@@ -491,13 +508,14 @@ public class InvoiceService {
         return c;
     }
 
-    private void verifyCustomerOwnership(Long userId, Long customerId) {
-        if (customerId == null) return;
+    private Customer verifyCustomerOwnership(Long userId, Long customerId) {
+        if (customerId == null) return null;
         Customer c = customerRepository.findById(customerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer not found"));
         if (c.getUserId() != null && !c.getUserId().equals(userId)) {
             throw new UnauthorizedException("Not your customer");
         }
+        return c;
     }
 
     private double clampPercent(double val) {
@@ -569,8 +587,9 @@ public class InvoiceService {
     }
 
     // Stock additions and reductions are strictly manual; creating or editing invoices must not mutate inventory.
-    private void saveItems(Long invoiceId, List<InvoiceItemRequest> reqItems) {
-        if (reqItems == null) return;
+    private List<InvoiceItem> saveItems(Long invoiceId, List<InvoiceItemRequest> reqItems) {
+        if (reqItems == null || reqItems.isEmpty()) return List.of();
+        List<InvoiceItem> batch = new ArrayList<>(reqItems.size());
         for (InvoiceItemRequest reqItem : reqItems) {
             InvoiceItem item = new InvoiceItem();
             item.setInvoiceId(invoiceId);
@@ -580,8 +599,10 @@ public class InvoiceService {
             item.setQuantity(reqItem.getQuantity());
             item.setPrice(reqItem.getPrice());
             item.setTotal(reqItem.getQuantity() * reqItem.getPrice());
-            itemRepository.save(item);
+            batch.add(item);
         }
+        itemRepository.saveAll(batch);
+        return batch;
     }
 
     public String computeStatus(Invoice inv) {

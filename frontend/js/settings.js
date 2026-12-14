@@ -476,11 +476,11 @@ async function exportData(type) {
   let defaultFilename = `invoicemate_backup_${new Date().toISOString().split('T')[0]}.json`;
 
   if (type === 'invoices') {
-    endpoint = '/api/export/invoices/csv';
-    defaultFilename = `invoices_export_${new Date().toISOString().split('T')[0]}.csv`;
+    endpoint = '/api/export/invoices/xlsx';
+    defaultFilename = `InvoiceMate_Invoices_${new Date().toISOString().split('T')[0]}.xlsx`;
   } else if (type === 'customers') {
-    endpoint = '/api/export/customers/csv';
-    defaultFilename = `customers_export_${new Date().toISOString().split('T')[0]}.csv`;
+    endpoint = '/api/export/customers/xlsx';
+    defaultFilename = `InvoiceMate_Customers_${new Date().toISOString().split('T')[0]}.xlsx`;
   }
 
   try {
