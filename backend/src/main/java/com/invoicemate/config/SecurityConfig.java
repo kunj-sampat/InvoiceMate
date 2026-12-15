@@ -25,11 +25,11 @@ public class SecurityConfig {
 
     private static final String COMPATIBLE_CSP =
             "default-src 'self'; " +
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com https://cdn.jsdelivr.net blob:; " +
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com https://cdn.jsdelivr.net https://www.googletagmanager.com blob:; " +
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://accounts.google.com; " +
             "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; " +
-            "img-src 'self' data: blob: https://lh3.googleusercontent.com; " +
-            "connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com data: blob:; " +
+            "img-src 'self' data: blob: https://lh3.googleusercontent.com https://*.google-analytics.com https://*.googletagmanager.com; " +
+            "connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com data: blob:; " +
             "frame-src 'self' https://accounts.google.com; " +
             "worker-src 'self' blob:; " +
             "object-src 'none'; " +

@@ -116,11 +116,17 @@ class SecurityWebMvcTest {
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(header().string("X-Frame-Options", "SAMEORIGIN"))
                 .andExpect(header().string("Content-Security-Policy", containsString("object-src 'none'")))
-                .andExpect(header().string("Content-Security-Policy", containsString("frame-ancestors 'self'")));
+                .andExpect(header().string("Content-Security-Policy", containsString("frame-ancestors 'self'")))
+                .andExpect(header().string("Content-Security-Policy", containsString("https://www.googletagmanager.com")))
+                .andExpect(header().string("Content-Security-Policy", containsString("https://*.google-analytics.com")));
 
         mockMvc.perform(get("/api/public/auth-config"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.googleClientId").value("653234335349-srkh41nougs8vanoer5iuvfg1fqsoa1a.apps.googleusercontent.com"));
+
+        mockMvc.perform(get("/api/public/analytics-config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.measurementId").value("G-Z37X9CDN3R"));
     }
 
     @Test

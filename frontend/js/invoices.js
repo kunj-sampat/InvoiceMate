@@ -429,6 +429,10 @@ async function downloadBinaryBulkEndpoint(url, ids, filename, buttonId, successM
     a.click();
     a.remove();
     URL.revokeObjectURL(objUrl);
+    if (typeof window !== 'undefined' && window.InvoiceMateAnalytics && typeof window.InvoiceMateAnalytics.track === 'function') {
+      const ext = url.includes('zip') ? 'zip' : (url.includes('csv') ? 'csv' : 'xlsx');
+      window.InvoiceMateAnalytics.track('document_exported', { export_type: ext, module: 'invoices_bulk' });
+    }
     if (typeof showToast === 'function') showToast(successMsg, 'success');
   } catch (err) {
     if (typeof showToast === 'function') showToast(err.message || 'Download failed', 'error');

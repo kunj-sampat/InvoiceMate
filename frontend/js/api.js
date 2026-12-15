@@ -316,6 +316,8 @@ async function apiRequest(method, url, body = null) {
       }
     }
 
+    _trackApiSuccessEvent(method, url, body, result);
+
     return result;
   } catch (error) {
     console.error('API Request Error:', error);
@@ -323,6 +325,81 @@ async function apiRequest(method, url, body = null) {
       throw new Error('Backend server is unreachable. Please ensure the Spring Boot server is running on port 8080.');
     }
     throw error;
+  }
+}
+
+function _trackApiSuccessEvent(method, url, body, result) {
+  const analytics = typeof window !== 'undefined' ? window.InvoiceMateAnalytics : null;
+  if (!analytics || typeof analytics.track !== 'function') return;
+
+  const upperMethod = String(method || 'GET').toUpperCase();
+  const cleanPath = String(url || '').split('?')[0];
+  const reqBody = (body && typeof body === 'object' && !(body instanceof FormData)) ? body : null;
+
+  if (cleanPath === '/api/auth/login' && upperMethod === 'POST') {
+    analytics.track('login', { method: 'password' });
+  } else if (cleanPath === '/api/auth/otp/verify' && upperMethod === 'POST') {
+    analytics.track('login', { method: 'email_otp' });
+  } else if (cleanPath === '/api/auth/google' && upperMethod === 'POST') {
+    analytics.track(result && result.newUser ? 'sign_up' : 'login', { method: 'google' });
+  } else if (cleanPath === '/api/auth/linkedin' && upperMethod === 'POST') {
+    analytics.track(result && result.newUser ? 'sign_up' : 'login', { method: 'linkedin' });
+  } else if ((cleanPath === '/api/auth/register' || cleanPath === '/api/auth/register/otp') && upperMethod === 'POST') {
+    analytics.track('sign_up', { method: 'email' });
+  } else if (cleanPath === '/api/invoices' && upperMethod === 'POST') {
+    const isEst = Boolean(reqBody && (reqBody.isEstimate || reqBody.estimate));
+    analytics.track(isEst ? 'estimate_created' : 'invoice_created', {
+      template: (reqBody && reqBody.template) || 'modern',
+      currency: (reqBody && reqBody.currency) || 'INR',
+      is_draft: Boolean(reqBody && reqBody.isDraft),
+      item_count: Array.isArray(reqBody && reqBody.items) ? reqBody.items.length : 1
+    });
+  } else if (/^\/api\/invoices\/\d+$/.test(cleanPath) && upperMethod === 'PUT') {
+    analytics.track('invoice_updated', {
+      template: (reqBody && reqBody.template) || 'modern',
+      currency: (reqBody && reqBody.currency) || 'INR',
+      is_draft: Boolean(reqBody && reqBody.isDraft)
+    });
+  } else if (/^\/api\/invoices\/\d+\/convert$/.test(cleanPath) && upperMethod === 'POST') {
+    analytics.track('estimate_converted', { module: 'estimates' });
+  } else if (/^\/api\/invoices\/\d+\/email$/.test(cleanPath) && upperMethod === 'POST') {
+    analytics.track('invoice_shared', { channel: 'email' });
+  } else if (cleanPath === '/api/expenses' && upperMethod === 'POST') {
+    analytics.track('expense_logged', {
+      category: (reqBody && reqBody.category) || 'Other',
+      payment_method: (reqBody && reqBody.paymentMethod) || 'Bank Transfer'
+    });
+  } else if ((cleanPath === '/api/payments' || cleanPath === '/api/invoices/bulk/mark-paid') && upperMethod === 'POST') {
+    analytics.track('payment_recorded', {
+      payment_method: (reqBody && reqBody.paymentMethod) || 'Bank Transfer',
+      bulk: cleanPath.includes('/bulk/')
+    });
+  } else if (cleanPath === '/api/customers' && upperMethod === 'POST') {
+    analytics.track('customer_created', { module: 'customers' });
+  } else if (cleanPath === '/api/products' && upperMethod === 'POST') {
+    analytics.track('product_created', {
+      category: (reqBody && reqBody.category) || 'PRODUCT'
+    });
+  } else if (cleanPath === '/api/credit-notes' && upperMethod === 'POST') {
+    analytics.track('credit_note_issued', {
+      restock_items: Boolean(reqBody && reqBody.restockItems)
+    });
+  } else if (cleanPath === '/api/ai/copilot' && upperMethod === 'POST') {
+    analytics.track('ai_feature_used', { feature: 'copilot_chat' });
+  } else if (cleanPath === '/api/ai/scan-receipt' && upperMethod === 'POST') {
+    analytics.track('ai_feature_used', { feature: 'receipt_ocr' });
+  } else if (cleanPath === '/api/ai/generate-draft' && upperMethod === 'POST') {
+    analytics.track('ai_feature_used', { feature: 'invoice_draft' });
+  } else if (cleanPath === '/api/ai/payment-reminders' && upperMethod === 'POST') {
+    analytics.track('ai_feature_used', { feature: 'payment_reminder' });
+  } else if (cleanPath === '/api/ai/business-insights' && upperMethod === 'GET') {
+    analytics.track('ai_feature_used', { feature: 'business_insights' });
+  } else if (cleanPath === '/api/ai/payment-risk' && upperMethod === 'POST') {
+    analytics.track('ai_feature_used', { feature: 'payment_risk' });
+  } else if (cleanPath === '/api/ai/terms-generator' && upperMethod === 'POST') {
+    analytics.track('ai_feature_used', { feature: 'terms_generator' });
+  } else if (cleanPath === '/api/ai/stock-intelligence' && upperMethod === 'POST') {
+    analytics.track('ai_feature_used', { feature: 'stock_intelligence' });
   }
 }
 
@@ -378,6 +455,17 @@ async function downloadAuthenticatedFile(endpoint, fallbackFilename, successMsg 
     link.click();
     link.remove();
     window.URL.revokeObjectURL(objUrl);
+
+    if (typeof window !== 'undefined' && window.InvoiceMateAnalytics && typeof window.InvoiceMateAnalytics.track === 'function') {
+      const cleanEp = String(endpoint || '').split('?')[0].toLowerCase();
+      const ext = cleanEp.endsWith('/pdf') ? 'pdf' : (cleanEp.endsWith('/pdf-zip') ? 'zip' : (cleanEp.endsWith('/json') ? 'json' : 'xlsx'));
+      const mod = cleanEp.includes('expense') ? 'expenses'
+        : (cleanEp.includes('customer') ? 'customers'
+          : (cleanEp.includes('product') ? 'products'
+            : (cleanEp.includes('stock') ? 'stocks'
+              : (cleanEp.includes('gst') ? 'gst_report' : 'invoices'))));
+      window.InvoiceMateAnalytics.track('document_exported', { export_type: ext, module: mod });
+    }
 
     if (typeof showToast === 'function' && successMsg) {
       showToast(successMsg, 'success');
@@ -1101,6 +1189,13 @@ function initDisplayCurrencySwitcher(onChangeCallback, mountSelector) {
       selectEl.innerHTML = _buildDisplayCurrencyOptionsHtml(savedCode);
       selectEl.addEventListener('change', (e) => {
         setDisplayCurrency(e.target.value);
+        if (typeof window !== 'undefined' && window.InvoiceMateAnalytics && typeof window.InvoiceMateAnalytics.track === 'function') {
+          const pg = (window.location.pathname || '').split('/').pop().replace('.html', '') || 'workspace';
+          window.InvoiceMateAnalytics.track('currency_switched', {
+            target_currency: normalizeCurrencyCode(e.target.value),
+            module: pg
+          });
+        }
       });
       selectEl.dataset.invozaBound = '1';
     }
@@ -1904,10 +1999,16 @@ function shareOnWhatsApp(doc, type = 'invoice') {
   }
 
   if (!cleanPhone) {
+    if (typeof window !== 'undefined' && window.InvoiceMateAnalytics && typeof window.InvoiceMateAnalytics.track === 'function') {
+      window.InvoiceMateAnalytics.track('invoice_shared', { channel: 'whatsapp_prompt', share_type: type || 'invoice' });
+    }
     promptWhatsAppPhone(msg);
     return;
   }
 
+  if (typeof window !== 'undefined' && window.InvoiceMateAnalytics && typeof window.InvoiceMateAnalytics.track === 'function') {
+    window.InvoiceMateAnalytics.track('invoice_shared', { channel: 'whatsapp', share_type: type || 'invoice' });
+  }
   const url = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`;
   window.open(url, '_blank');
 }

@@ -44,7 +44,8 @@ class FrontendPageControllerTest {
                 .andExpect(content().string(containsString(
                         "name=\"author\" content=\"Kunj Sampat\"")))
                 .andExpect(content().string(containsString(
-                        "property=\"article:published_time\" content=\"2026-12-13T11:30:00+05:30\"")));
+                        "property=\"article:published_time\" content=\"2026-12-13T11:30:00+05:30\"")))
+                .andExpect(content().string(containsString("js/analytics.js")));
     }
 
     @Test
@@ -57,7 +58,8 @@ class FrontendPageControllerTest {
                 .andExpect(content().string(containsString(
                         "property=\"og:image\" content=\"http://localhost:8080/assets/og-preview.png\"")))
                 .andExpect(content().string(containsString(
-                        "property=\"og:url\" content=\"http://localhost:8080/pay.html\"")));
+                        "property=\"og:url\" content=\"http://localhost:8080/pay.html\"")))
+                .andExpect(content().string(containsString("js/analytics.js")));
     }
 
     @Test

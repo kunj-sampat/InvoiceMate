@@ -504,6 +504,13 @@ async function exportData(type) {
     document.body.removeChild(a);
     window.URL.revokeObjectURL(url);
 
+    if (typeof window !== 'undefined' && window.InvoiceMateAnalytics && typeof window.InvoiceMateAnalytics.track === 'function') {
+      window.InvoiceMateAnalytics.track('document_exported', {
+        export_type: type === 'backup' ? 'json' : 'xlsx',
+        module: 'settings_backup_' + (type || 'workspace')
+      });
+    }
+
     if (typeof showToast === 'function') showToast('File downloaded successfully!', 'success');
   } catch (err) {
     console.error('Export error:', err);

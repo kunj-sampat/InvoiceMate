@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,7 +9,8 @@
     <link rel="stylesheet" href="css/variables.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
     <style>
         :root {
             --primary: #059669;
@@ -19,9 +21,13 @@
             --text-main: #f8fafc;
             --text-muted: #94a3b8;
         }
-        *, *::before, *::after {
+
+        *,
+        *::before,
+        *::after {
             box-sizing: border-box;
         }
+
         body {
             font-family: 'Plus Jakarta Sans', sans-serif;
             background:
@@ -34,6 +40,7 @@
             padding: 0;
             line-height: 1.72;
         }
+
         .header {
             padding: 20px 32px;
             display: flex;
@@ -46,6 +53,7 @@
             top: 0;
             z-index: 50;
         }
+
         .logo-wrap {
             display: flex;
             align-items: center;
@@ -56,12 +64,17 @@
             font-size: 19px;
             letter-spacing: -0.4px;
         }
-        .brand-mate { color: #34d399; }
+
+        .brand-mate {
+            color: #34d399;
+        }
+
         .header-nav {
             display: flex;
             align-items: center;
             gap: 20px;
         }
+
         .header-nav a {
             color: #94a3b8;
             text-decoration: none;
@@ -69,9 +82,19 @@
             font-size: 14px;
             transition: color 0.15s;
         }
-        .header-nav a:hover { color: #f8fafc; }
-        .header-nav a.nav-cta { color: #34d399; }
-        .header-nav a.nav-cta:hover { color: #6ee7b7; }
+
+        .header-nav a:hover {
+            color: #f8fafc;
+        }
+
+        .header-nav a.nav-cta {
+            color: #34d399;
+        }
+
+        .header-nav a.nav-cta:hover {
+            color: #6ee7b7;
+        }
+
         .container {
             max-width: 880px;
             margin: 48px auto;
@@ -82,6 +105,7 @@
             backdrop-filter: blur(16px);
             box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
         }
+
         .meta-row {
             display: flex;
             flex-wrap: wrap;
@@ -89,6 +113,7 @@
             gap: 10px;
             margin-bottom: 16px;
         }
+
         .badge {
             display: inline-block;
             padding: 4px 12px;
@@ -99,11 +124,13 @@
             font-size: 12px;
             font-weight: 600;
         }
+
         .updated-tag {
             font-size: 12.5px;
             color: #94a3b8;
             font-weight: 500;
         }
+
         h1 {
             font-size: 34px;
             font-weight: 800;
@@ -113,6 +140,7 @@
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
         }
+
         h2 {
             font-size: 19px;
             color: #34d399;
@@ -121,13 +149,17 @@
             font-weight: 700;
             letter-spacing: -0.2px;
         }
-        p, li {
+
+        p,
+        li {
             color: var(--text-muted);
             font-size: 15px;
         }
+
         strong {
             color: #e2e8f0;
         }
+
         code {
             font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
             font-size: 13px;
@@ -137,13 +169,16 @@
             padding: 1px 6px;
             border-radius: 5px;
         }
+
         ul {
             padding-left: 20px;
             margin: 10px 0 16px;
         }
+
         li {
             margin-bottom: 9px;
         }
+
         .summary-callout {
             margin: 22px 0 8px;
             padding: 18px 20px;
@@ -151,22 +186,27 @@
             border: 1px solid rgba(52, 211, 153, 0.22);
             border-radius: 14px;
         }
+
         .summary-callout strong {
             color: #6ee7b7;
         }
+
         .summary-callout p {
             margin: 0;
             font-size: 14.5px;
             color: #cbd5e1;
         }
+
         a.inline-link {
             color: #34d399;
             text-decoration: none;
             font-weight: 600;
         }
+
         a.inline-link:hover {
             text-decoration: underline;
         }
+
         .doc-footer-nav {
             display: flex;
             flex-wrap: wrap;
@@ -177,6 +217,7 @@
             padding-top: 24px;
             border-top: 1px solid var(--card-border);
         }
+
         .back-link {
             display: inline-flex;
             align-items: center;
@@ -186,23 +227,29 @@
             font-size: 14px;
             font-weight: 600;
         }
+
         .back-link:hover {
             text-decoration: underline;
         }
+
         @media (max-width: 640px) {
             .header {
                 padding: 16px 20px;
             }
+
             .container {
                 margin: 24px 16px;
                 padding: 26px 22px;
             }
+
             h1 {
                 font-size: 27px;
             }
         }
     </style>
+    <script src="js/analytics.js"></script>
 </head>
+
 <body>
     <header class="header">
         <a href="index.html" class="logo-wrap">
@@ -222,88 +269,180 @@
         </div>
         <h1>Privacy Policy</h1>
         <p><strong>Effective Date:</strong> December 9, 2026</p>
-        <p>At <strong>InvoiceMate</strong> ("we", "our", or "us"), we respect your privacy and are committed to safeguarding the personal, client, inventory, and financial information you manage inside our GST invoicing, multi-currency billing, and business finance workspace.</p>
+        <p>At <strong>InvoiceMate</strong> ("we", "our", or "us"), we respect your privacy and are committed to
+            safeguarding the personal, client, inventory, and financial information you manage inside our GST invoicing,
+            multi-currency billing, and business finance workspace.</p>
 
         <div class="summary-callout">
-            <p><strong>Summary at a glance:</strong> Your workspace records belong strictly to you. We never sell or rent your customer lists or financial figures. Optional AI features (<strong>MateAI</strong>) send only minimal, task-specific context upon your request, receipt images stay on your device during OCR, and you can export or permanently delete your entire workspace at any time.</p>
+            <p><strong>Summary at a glance:</strong> Your workspace records belong strictly to you. We never sell or
+                rent your customer lists or financial figures. Optional AI features (<strong>MateAI</strong>) send only
+                minimal, task-specific context upon your request, receipt images stay on your device during OCR, and you
+                can export or permanently delete your entire workspace at any time.</p>
         </div>
 
         <h2>1. Information We Collect</h2>
-        <p>Depending on the features you choose to use in InvoiceMate, we collect and process the following categories of information:</p>
+        <p>Depending on the features you choose to use in InvoiceMate, we collect and process the following categories
+            of information:</p>
         <ul>
-            <li><strong>Account &amp; Authentication Information:</strong> Your full name, work email address, business/organization name, salted BCrypt-hashed password, and short-lived, BCrypt-hashed 6-digit verification codes (<code>EmailOtp</code>, valid for 5 minutes) used for email sign-up verification, passwordless OTP login, and password resets.</li>
-            <li><strong>Google Sign-In (OAuth 2.0):</strong> If you choose to authenticate with Google via Google Identity Services, we receive and verify your Google-verified email address and display name from Google endpoints solely to sign you in or provision your workspace.</li>
-            <li><strong>Business Profile &amp; Brand Assets:</strong> Company address, phone number, business email, UPI Virtual Payment Address (<code>upiId</code>), default GST/tax and payment term settings, invoice styling preferences, and uploaded <strong>business logo</strong> or <strong>authorized signature</strong> images (<code>PNG</code>, <code>JPG/JPEG</code>, or <code>WEBP</code>, up to 2 MB).</li>
-            <li><strong>Client, Billing &amp; Inventory Records:</strong> Customer names, emails, WhatsApp/phone numbers, addresses, GSTINs, line items, HSN/SAC codes, discounts, GST calculations, multi-currency amounts and exchange rates, estimates, recurring invoice schedules, credit notes, payment settlements, product catalog/stock levels, and business expenses.</li>
-            <li><strong>Receipt Scanning &amp; AI Inputs:</strong> Prompts you type into MateAI tools or the Financial Copilot drawer, and extracted receipt text or bill text you submit for expense parsing. When scanning an expense image, OCR runs locally in your browser via Tesseract.js; the raw receipt photo file is not uploaded to or stored on InvoiceMate servers.</li>
-            <li><strong>Security &amp; Rate-Limiting Telemetry:</strong> Your client IP address is evaluated transiently in server memory by our rate-limiting filter solely to prevent brute-force sign-in, OTP abuse, and excessive API traffic.</li>
+            <li><strong>Account &amp; Authentication Information:</strong> Your full name, work email address,
+                business/organization name, salted BCrypt-hashed password, and short-lived, BCrypt-hashed 6-digit
+                verification codes (<code>EmailOtp</code>, valid for 5 minutes) used for email sign-up verification,
+                passwordless OTP login, and password resets.</li>
+            <li><strong>Google Sign-In (OAuth 2.0):</strong> If you choose to authenticate with Google via Google
+                Identity Services, we receive and verify your Google-verified email address and display name from Google
+                endpoints solely to sign you in or provision your workspace.</li>
+            <li><strong>Business Profile &amp; Brand Assets:</strong> Company address, phone number, business email, UPI
+                Virtual Payment Address (<code>upiId</code>), default GST/tax and payment term settings, invoice styling
+                preferences, and uploaded <strong>business logo</strong> or <strong>authorized signature</strong> images
+                (<code>PNG</code>, <code>JPG/JPEG</code>, or <code>WEBP</code>, up to 2 MB).</li>
+            <li><strong>Client, Billing &amp; Inventory Records:</strong> Customer names, emails, WhatsApp/phone
+                numbers, addresses, GSTINs, line items, HSN/SAC codes, discounts, GST calculations, multi-currency
+                amounts and exchange rates, estimates, recurring invoice schedules, credit notes, payment settlements,
+                product catalog/stock levels, and business expenses.</li>
+            <li><strong>Receipt Scanning &amp; AI Inputs:</strong> Prompts you type into MateAI tools or the Financial
+                Copilot drawer, and extracted receipt text or bill text you submit for expense parsing. When scanning an
+                expense image, OCR runs locally in your browser via Tesseract.js; the raw receipt photo file is not
+                uploaded to or stored on InvoiceMate servers.</li>
+            <li><strong>Security &amp; Rate-Limiting Telemetry:</strong> Your client IP address is evaluated transiently
+                in server memory by our rate-limiting filter solely to prevent brute-force sign-in, OTP abuse, and
+                excessive API traffic.</li>
         </ul>
 
         <h2>2. How We Use Your Information</h2>
         <p>We process your workspace data strictly to provide and protect InvoiceMate's core functionality:</p>
         <ul>
-            <li>To verify your identity, enforce brute-force and OTP attempt protections, and authenticate API requests via stateless signed JSON Web Tokens (JWT).</li>
-            <li>To generate styled invoices, estimates, credit notes, downloadable PDFs, dynamic scan-to-pay UPI QR codes, client statements, AR aging analytics, and GSTR-1 tax summaries.</li>
-            <li>To convert multi-currency invoices, estimates, products, and dashboard summaries into your chosen reporting currency.</li>
-            <li>To send transactional emails requested by you or required for security (6-digit OTPs, one-time welcome emails, and customer invoice/estimate dispatches).</li>
+            <li>To verify your identity, enforce brute-force and OTP attempt protections, and authenticate API requests
+                via stateless signed JSON Web Tokens (JWT).</li>
+            <li>To generate styled invoices, estimates, credit notes, downloadable PDFs, dynamic scan-to-pay UPI QR
+                codes, client statements, AR aging analytics, and GSTR-1 tax summaries.</li>
+            <li>To convert multi-currency invoices, estimates, products, and dashboard summaries into your chosen
+                reporting currency.</li>
+            <li>To send transactional emails requested by you or required for security (6-digit OTPs, one-time welcome
+                emails, and customer invoice/estimate dispatches).</li>
             <li>To power optional MateAI capabilities when you explicitly trigger them.</li>
-            <li>We do <strong>not</strong> sell, lease, or share your customer records, revenue figures, or email lists with advertisers or third-party data brokers.</li>
+            <li>We do <strong>not</strong> sell, lease, or share your customer records, revenue figures, or email lists
+                with advertisers or third-party data brokers.</li>
         </ul>
 
         <h2>3. MateAI Features &amp; Browser-Side Receipt OCR</h2>
-        <p>InvoiceMate includes optional AI assistance branded as <strong>MateAI</strong> (invoice drafting, payment reminder suggestions, business insights, client payment-risk analysis, invoice terms generation, inventory restock/margin analysis, expense text extraction, and financial copilot Q&amp;A):</p>
+        <p>InvoiceMate includes optional AI assistance branded as <strong>MateAI</strong> (invoice drafting, payment
+            reminder suggestions, business insights, client payment-risk analysis, invoice terms generation, inventory
+            restock/margin analysis, expense text extraction, and financial copilot Q&amp;A):</p>
         <ul>
-            <li><strong>On-Demand Processing Only:</strong> Data is sent to the AI inference provider configured by the deployment operator (such as <strong>Groq</strong>, <strong>Google Gemini</strong>, <strong>xAI</strong>, or an OpenAI-compatible API) only when you actively run an AI action.</li>
-            <li><strong>Data Minimization:</strong> Prompts transmit only bounded task inputs and relevant workspace context (such as summary KPIs, overdue invoice snapshots, customer billing history, or recent expenses). Your password, BCrypt hashes, JWT secret, uploaded logo/signature binaries, and server credentials are never transmitted to AI models.</li>
-            <li><strong>Local Browser OCR for Receipts:</strong> When you upload a receipt photo on the Expenses page, optical character recognition executes locally in your browser using <code>Tesseract.js</code> (loading script/language training data from public CDNs). You can review or edit the extracted text before sending it to the server for structured expense parsing.</li>
+            <li><strong>On-Demand Processing Only:</strong> Data is sent to the AI inference provider configured by the
+                deployment operator (such as <strong>Groq</strong>, <strong>Google Gemini</strong>,
+                <strong>xAI</strong>, or an OpenAI-compatible API) only when you actively run an AI action.
+            </li>
+            <li><strong>Data Minimization:</strong> Prompts transmit only bounded task inputs and relevant workspace
+                context (such as summary KPIs, overdue invoice snapshots, customer billing history, or recent expenses).
+                Your password, BCrypt hashes, JWT secret, uploaded logo/signature binaries, and server credentials are
+                never transmitted to AI models.</li>
+            <li><strong>Local Browser OCR for Receipts:</strong> When you upload a receipt photo on the Expenses page,
+                optical character recognition executes locally in your browser using <code>Tesseract.js</code> (loading
+                script/language training data from public CDNs). You can review or edit the extracted text before
+                sending it to the server for structured expense parsing.</li>
         </ul>
 
         <h2>4. Public Invoice Portal, Email &amp; WhatsApp Sharing</h2>
         <ul>
-            <li><strong>Shareable Client Links (<code>pay.html</code>):</strong> Finalized invoices and estimates include a unique random share token URL (<code>/pay.html?token=...</code>) so clients can review the invoice, scan your UPI QR code, or download the PDF without signing in. Anyone holding that link can view that document's business contact details, logo/signature, billing line items, and totals, so handle shared links with the same care as an emailed PDF.</li>
-            <li><strong>Email Dispatch (SMTP / HTTPS Relay):</strong> Security OTPs, welcome emails, and client invoice/estimate emails you send are transmitted through the configured mail provider (such as Gmail via SMTP or an HTTPS Apps Script mail relay). When you dispatch an invoice email, your configured business or account email is included as the <code>Reply-To</code> header.</li>
-            <li><strong>1-Click WhatsApp Handoff (<code>wa.me</code>):</strong> Clicking WhatsApp buttons for invoices, reminders, statements, or low-stock restock alerts composes a pre-filled <code>https://wa.me/</code> URL locally in your browser. Data leaves your browser to WhatsApp only if and when you choose to proceed inside WhatsApp.</li>
+            <li><strong>Shareable Client Links (<code>pay.html</code>):</strong> Finalized invoices and estimates
+                include a unique random share token URL (<code>/pay.html?token=...</code>) so clients can review the
+                invoice, scan your UPI QR code, or download the PDF without signing in. Anyone holding that link can
+                view that document's business contact details, logo/signature, billing line items, and totals, so handle
+                shared links with the same care as an emailed PDF.</li>
+            <li><strong>Email Dispatch (SMTP / HTTPS Relay):</strong> Security OTPs, welcome emails, and client
+                invoice/estimate emails you send are transmitted through the configured mail provider (such as Gmail via
+                SMTP or an HTTPS Apps Script mail relay). When you dispatch an invoice email, your configured business
+                or account email is included as the <code>Reply-To</code> header.</li>
+            <li><strong>1-Click WhatsApp Handoff (<code>wa.me</code>):</strong> Clicking WhatsApp buttons for invoices,
+                reminders, statements, or low-stock restock alerts composes a pre-filled <code>https://wa.me/</code> URL
+                locally in your browser. Data leaves your browser to WhatsApp only if and when you choose to proceed
+                inside WhatsApp.</li>
         </ul>
 
         <h2>5. Live Foreign-Exchange Rates</h2>
-        <p>When creating multi-currency invoices, estimates, or catalog products, or switching the dashboard display currency, InvoiceMate fetches reference rates from the public <strong>Frankfurter (European Central Bank) API</strong> (<code>api.frankfurter.app</code> / <code>api.frankfurter.dev</code>). Only currency codes (e.g., <code>USD</code>, <code>EUR</code>, <code>INR</code>) and optional historical rate dates are requested—no customer details or invoice amounts are ever sent.</p>
+        <p>When creating multi-currency invoices, estimates, or catalog products, or switching the dashboard display
+            currency, InvoiceMate fetches reference rates from the public <strong>Frankfurter (European Central Bank)
+                API</strong> (<code>api.frankfurter.app</code> / <code>api.frankfurter.dev</code>). Only currency codes
+            (e.g., <code>USD</code>, <code>EUR</code>, <code>INR</code>) and optional historical rate dates are
+            requested—no customer details or invoice amounts are ever sent.</p>
 
-        <h2>6. Browser Storage, Sessions &amp; "Remember Me"</h2>
-        <p>InvoiceMate uses stateless JWT authentication rather than third-party advertising trackers or cookies:</p>
+        <h2>6. Browser Storage, Sessions, Analytics &amp; "Remember Me"</h2>
+        <p>InvoiceMate uses stateless JWT authentication rather than third-party advertising cookies, along with
+            privacy-configured aggregate traffic analytics:</p>
         <ul>
-            <li><strong>Workspace Session &amp; Cache:</strong> Your browser stores your signed JWT session token, workspace profile cache (name, email, business name, logo/signature paths, UPI VPA), UI recents, currency display preferences, short-lived read caches (<code>sessionStorage</code>), and up to your 40 most recent MateAI Copilot messages per account in browser <code>localStorage</code>.</li>
-            <li><strong>Opt-In "Remember Me":</strong> Remembered credentials are stored in browser <code>localStorage</code> (<code>invoza_remembered_login</code>) <strong>only</strong> if you explicitly check the "Remember me" box during sign-in (with extended JWT session lifetime). You can uncheck it anytime or clear your session by signing out.</li>
+            <li><strong>Workspace Session &amp; Cache:</strong> Your browser stores your signed JWT session token,
+                workspace profile cache (name, email, business name, logo/signature paths, UPI VPA), UI recents,
+                currency display preferences, short-lived read caches (<code>sessionStorage</code>), and up to your 40
+                most recent MateAI Copilot messages per account in browser <code>localStorage</code>.</li>
+            <li><strong>Aggregate Usage Analytics (Google Analytics 4):</strong> InvoiceMate collects aggregate page
+                views, browser/device types, traffic sources, and non-sensitive feature interactions via Google
+                Analytics 4 with IP anonymization enabled, advertising personalization signals disabled, and sensitive
+                query parameters/share tokens stripped. We never transmit passwords, JWT tokens, customer records,
+                emails, invoice amounts, or search text to Google Analytics, and browser <em>Do Not Track</em> (DNT) or
+                local opt-out preferences are honored automatically.</li>
+            <li><strong>Opt-In "Remember Me":</strong> Remembered credentials are stored in browser
+                <code>localStorage</code> (<code>invoza_remembered_login</code>) <strong>only</strong> if you explicitly
+                check the "Remember me" box during sign-in (with extended JWT session lifetime). You can uncheck it
+                anytime or clear your session by signing out.
+            </li>
         </ul>
 
         <h2>7. Data Storage, File Uploads &amp; Security Controls</h2>
         <ul>
-            <li><strong>Encryption &amp; Infrastructure:</strong> Traffic is protected over HTTPS/TLS in transit, and managed production deployments store data on cloud relational database infrastructure (such as PostgreSQL) protected by platform-level encryption at rest and connection pooling.</li>
-            <li><strong>Password &amp; OTP Protection:</strong> Account passwords and 6-digit OTPs are never saved in plaintext; both are hashed with salted BCrypt. Passwords enforce complexity checks and automatic temporary lockout after repeated failed attempts.</li>
-            <li><strong>Brand Asset Validation:</strong> Uploaded logo and signature images are verified by file extension and binary magic bytes (<code>PNG</code>, <code>JPG</code>, <code>WEBP</code> only), restricted to 2 MB, saved on server storage plus database Base64 fallback so documents stay intact across container restarts, and served with strict <code>X-Content-Type-Options: nosniff</code> and restrictive Content-Security-Policy headers.</li>
-            <li><strong>Tenant Isolation:</strong> Every workspace API query verifies ownership against the authenticated user ID before reading or modifying data.</li>
+            <li><strong>Encryption &amp; Infrastructure:</strong> Traffic is protected over HTTPS/TLS in transit, and
+                managed production deployments store data on cloud relational database infrastructure (such as
+                PostgreSQL) protected by platform-level encryption at rest and connection pooling.</li>
+            <li><strong>Password &amp; OTP Protection:</strong> Account passwords and 6-digit OTPs are never saved in
+                plaintext; both are hashed with salted BCrypt. Passwords enforce complexity checks and automatic
+                temporary lockout after repeated failed attempts.</li>
+            <li><strong>Brand Asset Validation:</strong> Uploaded logo and signature images are verified by file
+                extension and binary magic bytes (<code>PNG</code>, <code>JPG</code>, <code>WEBP</code> only),
+                restricted to 2 MB, saved on server storage plus database Base64 fallback so documents stay intact
+                across container restarts, and served with strict <code>X-Content-Type-Options: nosniff</code> and
+                restrictive Content-Security-Policy headers.</li>
+            <li><strong>Tenant Isolation:</strong> Every workspace API query verifies ownership against the
+                authenticated user ID before reading or modifying data.</li>
         </ul>
 
         <h2>8. Third-Party Services &amp; CDNs</h2>
-        <p>Depending on which features are enabled and used in your deployment, InvoiceMate interacts with the following external providers:</p>
+        <p>Depending on which features are enabled and used in your deployment, InvoiceMate interacts with the following
+            external providers:</p>
         <ul>
-            <li><strong>Google Identity Services:</strong> Optional OAuth 2.0 sign-in and identity verification.</li>
-            <li><strong>Configured AI Provider (Groq / Google Gemini / OpenAI-compatible):</strong> On-demand MateAI generation, analysis, and copilot replies.</li>
-            <li><strong>Configured Email Provider (Gmail SMTP / HTTPS Relay):</strong> Delivery of OTP verification codes, welcome messages, and user-initiated invoice emails.</li>
+            <li><strong>Google Identity Services &amp; Analytics (GA4):</strong> Optional OAuth 2.0 sign-in verification
+                and anonymized aggregate product/traffic analytics (never receiving workspace billing PII or advertising
+                signals).</li>
+            <li><strong>Configured AI Provider (Groq / Google Gemini / OpenAI-compatible):</strong> On-demand MateAI
+                generation, analysis, and copilot replies.</li>
+            <li><strong>Configured Email Provider (Gmail SMTP / HTTPS Relay):</strong> Delivery of OTP verification
+                codes, welcome messages, and user-initiated invoice emails.</li>
             <li><strong>Frankfurter (ECB) API:</strong> Live and historical currency conversion rates to INR.</li>
-            <li><strong>Browser CDNs (Google Fonts, jsDelivr, Project Naptha Tessdata) &amp; WhatsApp (<code>wa.me</code>):</strong> Font loading, client-side PDF/QR/Chart/OCR libraries, and user-initiated WhatsApp message drafts.</li>
+            <li><strong>Browser CDNs (Google Fonts, jsDelivr, Project Naptha Tessdata) &amp; WhatsApp
+                    (<code>wa.me</code>):</strong> Font loading, client-side PDF/QR/Chart/OCR libraries, and
+                user-initiated WhatsApp message drafts.</li>
         </ul>
 
         <h2>9. Your Rights, Exports &amp; Deletion Controls</h2>
         <p>You retain full ownership and control over the business data you create in InvoiceMate:</p>
         <ul>
-            <li><strong>Access &amp; Data Portability:</strong> Update your profile, clients, products, or invoices at any time, and export your data via PDF invoices/statements, CSV invoice exports, and GSTR-1 / financial reports.</li>
-            <li><strong>Customer Deletion:</strong> Deleting a customer permanently removes that customer's contact record (name, email, phone, address, GSTIN) from your workspace. Existing historical invoices keep their accounting totals cleanly displayed as <code>Customer Deleted</code> without retaining active customer PII.</li>
-            <li><strong>Logo &amp; Signature Removal:</strong> Remove uploaded business logos or signature files individually from <strong>Settings</strong> at any time.</li>
-            <li><strong>Permanent Account Deletion:</strong> Using <strong>Delete Account</strong> in Settings permanently deletes your user profile, uploaded logos and signatures, customers, products, recurring schedules, expenses, payments, and invoices (including line items and activity history) from the database and clears local browser session storage immediately.</li>
+            <li><strong>Access &amp; Data Portability:</strong> Update your profile, clients, products, or invoices at
+                any time, and export your data via PDF invoices/statements, CSV invoice exports, and GSTR-1 / financial
+                reports.</li>
+            <li><strong>Customer Deletion:</strong> Deleting a customer permanently removes that customer's contact
+                record (name, email, phone, address, GSTIN) from your workspace. Existing historical invoices keep their
+                accounting totals cleanly displayed as <code>Customer Deleted</code> without retaining active customer
+                PII.</li>
+            <li><strong>Logo &amp; Signature Removal:</strong> Remove uploaded business logos or signature files
+                individually from <strong>Settings</strong> at any time.</li>
+            <li><strong>Permanent Account Deletion:</strong> Using <strong>Delete Account</strong> in Settings
+                permanently deletes your user profile, uploaded logos and signatures, customers, products, recurring
+                schedules, expenses, payments, and invoices (including line items and activity history) from the
+                database and clears local browser session storage immediately.</li>
         </ul>
 
         <h2>10. Changes to This Policy</h2>
-        <p>We may update this Privacy Policy as InvoiceMate evolves. Any updates will be reflected by the "Last Updated" and "Effective Date" displayed at the top of this page.</p>
+        <p>We may update this Privacy Policy as InvoiceMate evolves. Any updates will be reflected by the "Last Updated"
+            and "Effective Date" displayed at the top of this page.</p>
 
         <div class="doc-footer-nav">
             <a href="index.html" class="back-link">&larr; Return to Home</a>
@@ -311,4 +450,5 @@
         </div>
     </div>
 </body>
+
 </html>

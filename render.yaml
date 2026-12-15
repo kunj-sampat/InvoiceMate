@@ -42,3 +42,5 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
+      - key: GA_MEASUREMENT_ID
+        value: G-Z37X9CDN3R
