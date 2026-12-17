@@ -22,8 +22,8 @@
 </p>
 
 <p>
-  <a href="[Live Demo Link]"><strong>Live Demo</strong></a> &bull;
-  <a href="[Demo Video / Banner]"><strong>Product Walkthrough</strong></a> &bull;
+  <a href="https://invoicemate-v8y4.onrender.com"><strong>Live Demo</strong></a> &bull;
+  <a href="#product-walkthrough"><strong>Product Walkthrough</strong></a> &bull;
   <a href="#core-workflows--features">Features</a> &bull;
   <a href="#tech-stack--system-architecture">Architecture</a> &bull;
   <a href="#getting-started">Getting Started</a> &bull;
@@ -31,20 +31,33 @@
   <a href="#api-surface">API Reference</a>
 </p>
 
-<!--
-  Replace [Demo Video / Banner] below with a hosted demo thumbnail, GIF, or YouTube/Loom link.
-  Tip: A local high-resolution walkthrough video is excluded from git via .gitignore (InvoiceMate_LinkedIn_Demo.mp4).
--->
 <p>
-  <a href="[Demo Video / Banner]">
-    <img src="https://img.shields.io/badge/%E2%96%B6%20Watch%20Demo%20Video-%5BDemo%20Video%20%2F%20Banner%5D-0f172a?style=for-the-badge" alt="Demo Video Placeholder" />
+  <a href="#product-walkthrough">
+    <img src="https://img.shields.io/badge/%E2%96%B6%20Watch%20Product%20Showcase-4K%2060FPS%20Tour-0f172a?style=for-the-badge" alt="Watch Product Showcase" />
   </a>
   &nbsp;
-  <a href="[Live Demo Link]">
-    <img src="https://img.shields.io/badge/%E2%9C%A6%20Try%20Live%20App-%5BLive%20Demo%20Link%5D-205646?style=for-the-badge" alt="Live Demo Placeholder" />
+  <a href="https://invoicemate-v8y4.onrender.com">
+    <img src="https://img.shields.io/badge/%E2%9C%A6%20Try%20Live%20App-Render%20Deployment-205646?style=for-the-badge" alt="Try Live InvoiceMate App" />
   </a>
 </p>
 
+</div>
+
+---
+
+## Product Walkthrough
+
+<div align="center">
+  <a href="demo-video/InvoiceMate_Product_Showcase_4K.mp4">
+    <img src="assets/demo-preview.gif" alt="InvoiceMate 4K Product Showcase Preview" width="100%" />
+  </a>
+  <p>
+    <sub>
+      <strong>78-Second SaaS Product Launch Film</strong> — Multi-Currency ECB FX, 4 Live Invoice Templates, Dark-Mode Scan-to-Pay UPI Portal, MateAI Copilot, OCR Receipt Scanning, Stock AI &amp; Branded Excel Exports.
+      <br/>
+      Full master video (<code>3840&times;2160</code> &bull; <code>60 FPS</code> &bull; Synced Audio): <a href="demo-video/InvoiceMate_Product_Showcase_4K.mp4"><code>demo-video/InvoiceMate_Product_Showcase_4K.mp4</code></a> <em>(gitignored via <code>*.mp4</code> for repository size limits)</em>
+    </sub>
+  </p>
 </div>
 
 ---
@@ -182,7 +195,7 @@ flowchart LR
 
 ```text
 InvoiceMate/
-├── assets/                                  # Brand SVG icon & high-res app logos
+├── assets/                                  # Brand SVG icon, high-res logos & demo-preview.gif showcase
 ├── backend/
 │   ├── pom.xml                              # Maven config (Java 21, Spring Boot 3.4.3, JJWT 0.12.6, OpenPDF 2.0.3, ZXing 3.5.3)
 │   └── src/
