@@ -234,7 +234,7 @@ public class AuthService {
             isNewUser = true;
         }
 
-        if (isNewUser || !user.isWelcomeEmailSent()) {
+        if (isNewUser) {
             dispatchOneTimeWelcomeEmail(user);
         }
 
@@ -361,7 +361,9 @@ public class AuthService {
 
             // Find existing user or auto-register new user
             String normEmail = normalizeEmail(email);
+            boolean[] isNewGoogleUser = {false};
             User user = userRepository.findByEmailIgnoreCase(normEmail).orElseGet(() -> {
+                isNewGoogleUser[0] = true;
                 User newUser = new User();
                 newUser.setEmail(normEmail);
                 newUser.setFullName(name != null && !name.isBlank() ? name.trim() : normEmail.split("@")[0]);
@@ -371,7 +373,7 @@ public class AuthService {
                 return userRepository.save(newUser);
             });
 
-            if (!user.isWelcomeEmailSent()) {
+            if (isNewGoogleUser[0]) {
                 dispatchOneTimeWelcomeEmail(user);
             }
 
@@ -433,15 +435,21 @@ public class AuthService {
                 throw new UnauthorizedException("Unable to retrieve email from LinkedIn profile");
             }
 
-            User user = userRepository.findByEmail(email).orElseGet(() -> {
+            boolean[] isNewLinkedInUser = {false};
+            User user = userRepository.findByEmailIgnoreCase(email).orElseGet(() -> {
+                isNewLinkedInUser[0] = true;
                 User newUser = new User();
-                newUser.setEmail(email);
+                newUser.setEmail(normalizeEmail(email));
                 newUser.setFullName(name != null && !name.isBlank() ? name : email.split("@")[0]);
                 newUser.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
-                User saved = userRepository.save(newUser);
-                emailService.sendWelcomeEmail(saved.getEmail(), saved.getFullName());
-                return saved;
+                newUser.setRole("USER");
+                newUser.setSubscriptionTier("FREE");
+                return userRepository.save(newUser);
             });
+
+            if (isNewLinkedInUser[0]) {
+                dispatchOneTimeWelcomeEmail(user);
+            }
 
             String token = jwtUtil.generateToken(user.getEmail(), user.getId());
             return new AuthResponse(token, user.getFullName(), user.getEmail(), user.getBusinessName(), user.getLogoPath(), user.getSignaturePath(), user.getSubscriptionTier(), user.getProExpiryDate());

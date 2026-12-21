@@ -19,4 +19,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Transactional
     @Query("UPDATE User u SET u.role = 'USER' WHERE u.role IS NULL OR u.role = ''")
     int backfillMissingRoles();
+
+    @Modifying
+    @Transactional
+    @Query("UPDATE User u SET u.welcomeEmailSent = true WHERE u.welcomeEmailSent IS NULL OR u.welcomeEmailSent = false")
+    int backfillWelcomeEmailSent();
 }

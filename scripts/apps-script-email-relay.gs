@@ -46,10 +46,14 @@ function doPost(e) {
       options.attachments = [Utilities.newBlob(bytes, mimeType, String(data.attachmentName))];
     }
 
+    var plainBody = data.textBody
+      ? String(data.textBody)
+      : 'This notification was sent from InvoiceMate. View in an HTML-capable email viewer.';
+
     GmailApp.sendEmail(
       recipient,
       subject,
-      'Please open this email in an HTML-capable email client.',
+      plainBody,
       options
     );
 

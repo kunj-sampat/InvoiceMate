@@ -75,22 +75,22 @@ public class EmailService {
     }
 
     private void dispatchEmailMessage(String toEmail, String fromName, String replyTo,
-                                      String subject, String htmlBody,
+                                      String subject, String textBody, String htmlBody,
                                       String attachmentName, byte[] attachmentBytes) throws Exception {
         if (isRelayConfigured()) {
-            dispatchViaRelay(toEmail, fromName, replyTo, subject, htmlBody, attachmentName, attachmentBytes);
+            dispatchViaRelay(toEmail, fromName, replyTo, subject, textBody, htmlBody, attachmentName, attachmentBytes);
             return;
         }
-        dispatchViaSmtp(toEmail, fromName, replyTo, subject, htmlBody, attachmentName, attachmentBytes);
+        dispatchViaSmtp(toEmail, fromName, replyTo, subject, textBody, htmlBody, attachmentName, attachmentBytes);
     }
 
     private void dispatchViaSmtp(String toEmail, String fromName, String replyTo,
-                                 String subject, String htmlBody,
+                                 String subject, String textBody, String htmlBody,
                                  String attachmentName, byte[] attachmentBytes) throws Exception {
         MimeMessage message = mailSender.createMimeMessage();
         boolean hasAttachment = attachmentBytes != null && attachmentBytes.length > 0
                 && attachmentName != null && !attachmentName.isBlank();
-        MimeMessageHelper helper = new MimeMessageHelper(message, hasAttachment, StandardCharsets.UTF_8.name());
+        MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
 
         String senderAddress = (mailUsername != null && mailUsername.contains("@")) ? mailUsername : mailFrom;
         helper.setFrom(senderAddress, (fromName != null && !fromName.isBlank()) ? fromName : "InvoiceMate");
@@ -99,7 +99,8 @@ public class EmailService {
             helper.setReplyTo(replyTo);
         }
         helper.setSubject(subject);
-        helper.setText(htmlBody, true);
+        String safeText = (textBody != null && !textBody.isBlank()) ? textBody : subject;
+        helper.setText(safeText, htmlBody);
 
         if (hasAttachment) {
             helper.addAttachment(attachmentName, new ByteArrayResource(attachmentBytes), "application/pdf");
@@ -108,7 +109,7 @@ public class EmailService {
     }
 
     private void dispatchViaRelay(String toEmail, String fromName, String replyTo,
-                                  String subject, String htmlBody,
+                                  String subject, String textBody, String htmlBody,
                                   String attachmentName, byte[] attachmentBytes) throws Exception {
         Map<String, Object> payload = new LinkedHashMap<>();
         if (mailRelaySecret != null && !mailRelaySecret.isBlank()) {
@@ -116,6 +117,9 @@ public class EmailService {
         }
         payload.put("to", toEmail);
         payload.put("subject", subject);
+        if (textBody != null && !textBody.isBlank()) {
+            payload.put("textBody", textBody);
+        }
         payload.put("htmlBody", htmlBody);
         payload.put("fromName", (fromName != null && !fromName.isBlank()) ? fromName : "InvoiceMate");
         if (replyTo != null && !replyTo.isBlank()) {
@@ -187,9 +191,16 @@ public class EmailService {
             String displayName = (fullName != null && !fullName.trim().isEmpty()) ? fullName.trim() : "there";
             String biz = (businessName != null && !businessName.trim().isEmpty()) ? businessName.trim() : null;
             String subject = "Welcome to InvoiceMate, " + displayName + " — Your Workspace is Ready";
+            String textBody = "Welcome to InvoiceMate, " + displayName + "!\n\n"
+                    + (biz != null ? "Workspace: " + biz + "\n\n" : "")
+                    + "Quickstart Checklist:\n"
+                    + "1. Configure Brand & UPI ID in Settings.\n"
+                    + "2. Add Clients, Products & HSN/SAC codes.\n"
+                    + "3. Create GST-ready invoices or estimates and download styled PDFs.\n\n"
+                    + "Thank you for choosing InvoiceMate.";
             String htmlBody = buildWelcomeEmailHtml(displayName, biz);
 
-            dispatchEmailMessage(toEmail.trim(), "InvoiceMate", null, subject, htmlBody, null, null);
+            dispatchEmailMessage(toEmail.trim(), "InvoiceMate", null, subject, textBody, htmlBody, null, null);
             log.info("One-time welcome email sent successfully to {} via {}", toEmail, isRelayConfigured() ? "HTTPS relay" : "SMTP");
         } catch (Exception e) {
             log.error("Failed to send welcome email to {}: {}. Continuing without blocking registration.", toEmail, e.getMessage());
@@ -216,9 +227,10 @@ public class EmailService {
             case "REGISTER" -> code + " is your InvoiceMate email verification code";
             default -> code + " is your InvoiceMate sign-in code";
         };
+        String textBody = "Your InvoiceMate verification code is: " + code + " (valid for 5 minutes). If you did not request this, you can safely ignore this email.";
 
         try {
-            dispatchEmailMessage(toEmail.trim(), "InvoiceMate Security", null, subject, buildOtpEmailHtml(code, normPurpose), null, null);
+            dispatchEmailMessage(toEmail.trim(), "InvoiceMate Security", null, subject, textBody, buildOtpEmailHtml(code, normPurpose), null, null);
             log.info("Dispatched {} OTP email to {} via {}", purpose, toEmail, isRelayConfigured() ? "HTTPS relay" : "SMTP");
         } catch (BadRequestException bre) {
             throw bre;
@@ -327,19 +339,9 @@ public class EmailService {
                 + "                  </td>"
                 + "                </tr>"
                 + "              </table>"
-                + "              <!-- Primary CTA Pill -->"
-                + "              <table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"margin-bottom:26px;\">"
-                + "                <tr>"
-                + "                  <td align=\"center\">"
-                + "                    <a href=\"" + getNormalizedBaseUrl() + "/dashboard.html\" style=\"display:inline-block;background:#205646;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:14px 34px;border-radius:999px;box-shadow:0 8px 20px rgba(32,86,70,0.28);\">"
-                + "                      Launch Your Workspace &rarr;"
-                + "                    </a>"
-                + "                  </td>"
-                + "                </tr>"
-                + "              </table>"
-                + "              <p style=\"font-size:13px;line-height:1.6;color:#64748b;margin:0;text-align:center;\">"
+                + "              <div style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px 18px;font-size:13px;line-height:1.6;color:#475569;text-align:center;\">"
                 + "                Pro Tip: Press <strong style=\"color:#205646;\">Ctrl + K</strong> anywhere inside InvoiceMate to jump between invoices, clients, and quick actions."
-                + "              </p>"
+                + "              </div>"
                 + "            </td>"
                 + "          </tr>"
                 + "          <!-- Matching Dark Footer -->"
@@ -395,16 +397,10 @@ public class EmailService {
                 }
             }
 
-            String baseUrl = (req.getPublicBaseUrl() != null && req.getPublicBaseUrl().startsWith("http"))
-                    ? req.getPublicBaseUrl().replaceAll("/+$", "")
-                    : getNormalizedBaseUrl();
-            String token = (inv.getShareToken() != null && !inv.getShareToken().isBlank())
-                    ? inv.getShareToken() : String.valueOf(inv.getId());
-            String payUrl = baseUrl + "/pay.html?token=" + token;
-
-            String html = buildInvoiceEmailHtml(inv, bizName, mode, req.getMessage(), payUrl, ownerReplyEmail);
-
             boolean hasPdf = req.isAttachPdf() && pdfBytes != null && pdfBytes.length > 0;
+            String html = buildInvoiceEmailHtml(inv, bizName, mode, req.getMessage(), hasPdf, ownerReplyEmail);
+            String textBody = buildInvoiceEmailText(inv, bizName, mode, req.getMessage(), hasPdf, ownerReplyEmail);
+
             String attachmentName = null;
             if (hasPdf) {
                 String safeNum = docNum.replaceAll("[^a-zA-Z0-9._-]", "_");
@@ -412,7 +408,7 @@ public class EmailService {
                 attachmentName = prefix + safeNum + ".pdf";
             }
 
-            dispatchEmailMessage(req.getToEmail().trim(), bizName, ownerReplyEmail, subject, html, attachmentName, hasPdf ? pdfBytes : null);
+            dispatchEmailMessage(req.getToEmail().trim(), bizName, ownerReplyEmail, subject, textBody, html, attachmentName, hasPdf ? pdfBytes : null);
             log.info("Dispatched {} email for {} to {} via {} (pdfAttached={})",
                     mode, docNum, req.getToEmail(), isRelayConfigured() ? "HTTPS relay" : "SMTP", hasPdf);
         } catch (BadRequestException bre) {
@@ -427,13 +423,56 @@ public class EmailService {
         return switch (mode) {
             case "REMINDER_UPCOMING" -> "Friendly Reminder: Invoice #" + docNum + " from " + bizName;
             case "REMINDER_DUE_TODAY" -> "Payment Due Today: Invoice #" + docNum + " from " + bizName;
-            case "REMINDER_OVERDUE" -> "Overdue Notice: Immediate Attention for Invoice #" + docNum + " (" + bizName + ")";
+            case "REMINDER_OVERDUE" -> "Overdue Notice: Invoice #" + docNum + " (" + bizName + ")";
             case "ESTIMATE" -> "Quotation / Estimate #" + docNum + " from " + bizName;
             default -> (isEstimate ? "Estimate #" : "Tax Invoice #") + docNum + " from " + bizName;
         };
     }
 
-    private String buildInvoiceEmailHtml(InvoiceResponse inv, String bizName, String mode, String customMsg, String payUrl, String ownerReplyEmail) {
+    private String buildInvoiceEmailText(InvoiceResponse inv, String bizName, String mode, String customMsg,
+                                         boolean hasPdf, String ownerReplyEmail) {
+        DateTimeFormatter df = DateTimeFormatter.ofPattern("dd MMM yyyy");
+        String docDate = inv.getInvoiceDate() != null ? inv.getInvoiceDate().format(df) : "-";
+        String dueDate = inv.getDueDate() != null ? inv.getDueDate().format(df) : "-";
+        String docNum = inv.getInvoiceNumber() != null ? inv.getInvoiceNumber() : ("INV-" + inv.getId());
+        String custName = (inv.getCustomerName() != null && !inv.getCustomerName().isBlank()) ? inv.getCustomerName() : "Valued Client";
+        double balanceDue = Math.max(0.0, inv.getGrandTotal() - inv.getCreditedAmount() - inv.getAmountPaid());
+        String currency = CurrencyUtil.normalizeOrDefault(inv.getCurrency());
+        double payableNative = balanceDue > 0 ? balanceDue : inv.getGrandTotal();
+        String totalFormatted = CurrencyUtil.formatAmount(inv.isEstimate() ? inv.getGrandTotal() : payableNative, currency, true);
+        String msg = (customMsg != null && !customMsg.trim().isEmpty())
+                ? customMsg.trim()
+                : buildDefaultParagraph(inv, bizName, mode, dueDate, totalFormatted, docNum);
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("Dear ").append(custName).append(",\n\n");
+        sb.append(msg).append("\n\n");
+        sb.append("Document #: ").append(docNum).append("\n");
+        sb.append("Issue Date: ").append(docDate).append("\n");
+        sb.append(inv.isEstimate() ? "Valid Until: " : "Due Date: ").append(dueDate).append("\n");
+        sb.append(inv.isEstimate() ? "Estimated Total: " : "Amount Due: ").append(totalFormatted).append("\n");
+        if (hasPdf) {
+            sb.append("\nThe official PDF document is attached for your records.\n");
+        }
+        if (ownerReplyEmail != null && !ownerReplyEmail.isBlank()) {
+            sb.append("Questions? Reply directly to this email or contact ").append(ownerReplyEmail).append(".\n");
+        }
+        return sb.toString();
+    }
+
+    private String buildDefaultParagraph(InvoiceResponse inv, String bizName, String mode,
+                                         String dueDate, String balanceFormatted, String docNum) {
+        return switch (mode) {
+            case "REMINDER_UPCOMING" -> "This is a friendly reminder that Invoice #" + docNum + " is coming due on " + dueDate + ". The invoice summary and PDF are included below for your convenience.";
+            case "REMINDER_DUE_TODAY" -> "This is a reminder that Invoice #" + docNum + " for " + balanceFormatted + " is due today (" + dueDate + "). Payment details and UPI QR are available in the attached PDF.";
+            case "REMINDER_OVERDUE" -> "Our records indicate that Invoice #" + docNum + " (due " + dueDate + ") has an outstanding balance of " + balanceFormatted + ". Kindly review the attached invoice PDF at your convenience.";
+            default -> (inv.isEstimate()
+                    ? "Please find attached Quotation / Estimate #" + docNum + " from " + bizName + "."
+                    : "Thank you for your business. Please find attached Tax Invoice #" + docNum + " from " + bizName + ".");
+        };
+    }
+
+    private String buildInvoiceEmailHtml(InvoiceResponse inv, String bizName, String mode, String customMsg, boolean hasPdf, String ownerReplyEmail) {
         String accent = switch (mode) {
             case "REMINDER_DUE_TODAY" -> "#d97706";
             case "REMINDER_OVERDUE" -> "#dc2626";
@@ -476,28 +515,18 @@ public class EmailService {
                     + "<td align=\"right\" style=\"color:#475569;font-size:12.5px;font-weight:700;\">&approx; " + escapeHtml(inrEquivFormatted) + "</td></tr>";
         }
 
-        String defaultParagraph = switch (mode) {
-            case "REMINDER_UPCOMING" -> "This is a friendly reminder that Invoice #" + docNum + " is coming due on " + dueDate + ". Please find the details and PDF attached for your convenience.";
-            case "REMINDER_DUE_TODAY" -> "This is a reminder that Invoice #" + docNum + " for " + balanceFormatted + " is due today (" + dueDate + "). Kindly arrange payment using the link below.";
-            case "REMINDER_OVERDUE" -> "Our records indicate that Invoice #" + docNum + " (due " + dueDate + ") remains unpaid with an outstanding balance of " + balanceFormatted + ". Please settle this invoice at your earliest convenience.";
-            default -> (inv.isEstimate()
-                    ? "Please find attached Quotation / Estimate #" + docNum + " from " + bizName + ". You can review the full breakdown online via the link below."
-                    : "Thank you for your business! Please find attached Invoice #" + docNum + " from " + bizName + ". You can view or pay online anytime using the button below.");
-        };
+        String defaultParagraph = buildDefaultParagraph(inv, bizName, mode, dueDate, balanceFormatted, docNum);
 
         String bodyText = (customMsg != null && !customMsg.trim().isEmpty()) ? customMsg.trim() : defaultParagraph;
         String bodyHtml = escapeHtml(bodyText).replace("\r\n", "\n").replace("\n", "<br>");
-        String ctaLabel = inv.isEstimate() ? "Review Estimate Online &rarr;" : "View &amp; Pay Invoice Online &rarr;";
 
-        String replyDisclaimerHtml = (ownerReplyEmail != null && !ownerReplyEmail.isBlank())
-                ? "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"margin-top:20px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;\">"
-                + "<tr><td style=\"padding:12px 16px;font-size:12.5px;line-height:1.55;color:#78350f;\">"
-                + "<strong>Important Note:</strong> This is an automated system email sent via InvoiceMate on behalf of <strong>" + escapeHtml(bizName) + "</strong> (not directly from their personal mailbox). "
-                + "In case of any questions or payment clarifications, please reply directly to "
-                + "<a href=\"mailto:" + escapeHtml(ownerReplyEmail) + "\" style=\"color:#205646;font-weight:700;text-decoration:underline;\">" + escapeHtml(ownerReplyEmail) + "</a> "
-                + "(or hit <em>Reply</em> &mdash; Reply-To is already set to their inbox)."
-                + "</td></tr></table>"
-                : "<div style=\"margin-top:18px;font-size:12px;color:#64748b;text-align:center;\">Note: Automated system email dispatched via InvoiceMate on behalf of " + escapeHtml(bizName) + ".</div>";
+        String attachmentNoteHtml = hasPdf
+                ? "<div style=\"background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:12px 16px;font-size:13px;color:#166534;margin-bottom:18px;\">The styled PDF copy (with full line items and payment details) is attached to this email.</div>"
+                : "";
+
+        String replyInfoHtml = (ownerReplyEmail != null && !ownerReplyEmail.isBlank())
+                ? "<div style=\"font-size:12.5px;color:#64748b;line-height:1.55;\">For billing queries or payment confirmation, simply reply to this email (<strong style=\"color:#334155;\">" + escapeHtml(ownerReplyEmail) + "</strong>).</div>"
+                : "<div style=\"font-size:12.5px;color:#64748b;line-height:1.55;\">Thank you for your business with <strong>" + escapeHtml(bizName) + "</strong>.</div>";
 
         return "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"></head>"
                 + "<body style=\"margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b;\">"
@@ -510,7 +539,7 @@ public class EmailService {
                 + "<tr><td style=\"padding:30px 32px;\">"
                 + "<p style=\"font-size:15px;font-weight:600;color:#0f172a;margin:0 0 12px 0;\">Dear " + escapeHtml(custName) + ",</p>"
                 + "<div style=\"font-size:14.5px;line-height:1.68;color:#334155;margin:0 0 24px 0;\">" + bodyHtml + "</div>"
-                + "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:24px;\">"
+                + "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:20px;\">"
                 + "<tr><td style=\"padding:18px 20px;\">"
                 + "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"4\" style=\"font-size:13.5px;\">"
                 + "<tr><td style=\"color:#64748b;\">Document Number</td><td align=\"right\" style=\"font-weight:700;color:#0f172a;\">#" + escapeHtml(docNum) + "</td></tr>"
@@ -521,14 +550,10 @@ public class EmailService {
                 + "<td align=\"right\" style=\"padding-top:10px;border-top:1px solid #e2e8f0;font-size:16px;font-weight:800;color:" + accent + ";\">" + escapeHtml(inv.isEstimate() ? grandFormatted : balanceFormatted) + "</td></tr>"
                 + inrEquivRowHtml
                 + "</table></td></tr></table>"
-                + "<table width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"margin-bottom:20px;\"><tr><td align=\"center\">"
-                + "<a href=\"" + escapeHtml(payUrl) + "\" style=\"display:inline-block;background:" + accent + ";color:#ffffff;text-decoration:none;font-weight:700;font-size:14.5px;padding:13px 28px;border-radius:10px;\">" + ctaLabel + "</a>"
-                + "</td></tr></table>"
-                + "<div style=\"font-size:12px;color:#94a3b8;text-align:center;\">If the button doesn't open, copy this link: <a href=\"" + escapeHtml(payUrl) + "\" style=\"color:#475569;word-break:break-all;\">" + escapeHtml(payUrl) + "</a></div>"
-                + replyDisclaimerHtml
+                + attachmentNoteHtml
+                + replyInfoHtml
                 + "</td></tr>"
                 + "<tr><td style=\"background:#0f172a;padding:18px 32px;text-align:center;font-size:12px;color:#94a3b8;\">"
-                + (ownerReplyEmail != null ? "Questions? Reply directly to <strong style=\"color:#34d399;\">" + escapeHtml(ownerReplyEmail) + "</strong> &bull; " : "")
                 + "Sent via InvoiceMate &bull; GST-Ready Billing</td></tr>"
                 + "</table></td></tr></table></body></html>";
     }

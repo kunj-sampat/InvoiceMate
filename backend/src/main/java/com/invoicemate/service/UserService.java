@@ -74,6 +74,7 @@ public class UserService {
             if (fixed > 0) {
                 System.out.println(">> [InvoiceMate] Backfilled default USER role on " + fixed + " legacy user record(s).");
             }
+            userRepository.backfillWelcomeEmailSent();
         } catch (Exception ignored) {}
     }
 
