@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,11 +9,13 @@
   <link rel="icon" type="image/png" sizes="512x512" href="assets/invoicemate_icon_hd.png">
   <link rel="apple-touch-icon" href="assets/invoicemate_icon_hd.png">
   <meta name="theme-color" content="#059669">
-  <meta name="description" content="View and securely settle your invoice via instant UPI scan-to-pay, payment details, or PDF download.">
+  <meta name="description"
+    content="View and securely settle your invoice via instant UPI scan-to-pay, payment details, or PDF download.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="InvoiceMate">
   <meta property="og:title" content="InvoiceMate | Client Invoice &amp; Payment Portal">
-  <meta property="og:description" content="Review your itemized GST invoice, scan to pay via instant UPI QR, or download your styled PDF.">
+  <meta property="og:description"
+    content="Review your itemized GST invoice, scan to pay via instant UPI QR, or download your styled PDF.">
   <meta property="og:image" content="assets/og-preview.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
@@ -20,13 +23,16 @@
   <meta property="og:url" content="/pay.html">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="InvoiceMate | Client Invoice &amp; Payment Portal">
-  <meta name="twitter:description" content="Review your itemized GST invoice, scan to pay via instant UPI QR, or download your styled PDF.">
+  <meta name="twitter:description"
+    content="Review your itemized GST invoice, scan to pay via instant UPI QR, or download your styled PDF.">
   <meta name="twitter:image" content="assets/og-preview.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  
+
   <link rel="stylesheet" href="css/variables.css">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/components.css">
@@ -37,7 +43,7 @@
   <style>
     :root {
       --bg-gradient: radial-gradient(circle at top right, rgba(37, 99, 235, 0.08), transparent 40%),
-                          radial-gradient(circle at bottom left, rgba(16, 185, 129, 0.05), transparent 40%);
+        radial-gradient(circle at bottom left, rgba(16, 185, 129, 0.05), transparent 40%);
     }
 
     body {
@@ -226,7 +232,8 @@
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
     }
 
-    .qr-frame canvas, .qr-frame img {
+    .qr-frame canvas,
+    .qr-frame img {
       display: block;
       margin: 0 auto;
     }
@@ -309,30 +316,6 @@
       color: #fff;
     }
 
-    .btn-paid-notify {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      width: 100%;
-      background: transparent;
-      color: #94a3b8;
-      padding: 10px;
-      border-radius: 10px;
-      border: 1px dashed rgba(255, 255, 255, 0.2);
-      font-size: 0.85rem;
-      cursor: pointer;
-      margin-top: 14px;
-      transition: all 0.2s;
-    }
-
-    .btn-paid-notify:hover {
-      background: rgba(255, 255, 255, 0.05);
-      color: #e2e8f0;
-      border-color: rgba(255, 255, 255, 0.35);
-    }
-
-    /* Loading state */
     .loading-overlay {
       display: flex;
       flex-direction: column;
@@ -352,7 +335,9 @@
     }
 
     @keyframes spin {
-      to { transform: rotate(360deg); }
+      to {
+        transform: rotate(360deg);
+      }
     }
 
     @media print {
@@ -360,31 +345,39 @@
         size: A4 portrait;
         margin: 8mm;
       }
+
       body {
         background: #ffffff !important;
         color: #000000 !important;
       }
-      .portal-nav, .portal-sidebar, .toast-container {
+
+      .portal-nav,
+      .portal-sidebar,
+      .toast-container {
         display: none !important;
       }
+
       .portal-container {
         display: block !important;
         max-width: 100% !important;
         margin: 0 !important;
         padding: 0 !important;
       }
+
       .invoice-card-wrapper {
         border: none !important;
         box-shadow: none !important;
         padding: 0 !important;
         background: #ffffff !important;
       }
+
       .invoice-preview {
         width: 100% !important;
         min-height: auto !important;
         box-shadow: none !important;
         border-radius: 0 !important;
       }
+
       .invoice-preview,
       .invoice-preview * {
         -webkit-print-color-adjust: exact !important;
@@ -393,14 +386,16 @@
       }
     }
   </style>
-    <script src="js/analytics.js"></script>
+  <script src="js/analytics.js"></script>
 </head>
+
 <body>
 
   <!-- Top Navigation Bar -->
   <header class="portal-nav">
     <a href="#" class="portal-brand" id="portal-brand-link">
-      <img src="assets/logo.svg" alt="InvoiceMate" id="portal-logo" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%2338bdf8%22><path d=%22M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2z%22/></svg>'">
+      <img src="assets/logo.svg" alt="InvoiceMate" id="portal-logo"
+        onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%2338bdf8%22><path d=%22M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2z%22/></svg>'">
       <span class="portal-brand-text" id="portal-biz-name">InvoiceMate Client Portal</span>
     </a>
 
@@ -424,7 +419,8 @@
   <div id="portal-error" style="display: none; text-align: center; padding: 80px 20px;">
     <i class="fa-solid fa-circle-exclamation" style="font-size: 3rem; color: #ef4444; margin-bottom: 16px;"></i>
     <h2 style="font-size: 1.5rem; margin-bottom: 8px;">Invoice Not Found</h2>
-    <p style="color: #94a3b8; max-width: 480px; margin: 0 auto 24px;">This invoice link may have expired, or the share token is invalid. Please contact the merchant for an updated payment link.</p>
+    <p style="color: #94a3b8; max-width: 480px; margin: 0 auto 24px;">This invoice link may have expired, or the share
+      token is invalid. Please contact the merchant for an updated payment link.</p>
   </div>
 
   <!-- Portal Main Content -->
@@ -448,7 +444,8 @@
           <div class="amount-due-label" id="settlement-amount-label">Amount Payable</div>
           <div class="amount-due-value" id="settlement-amount">₹0.00</div>
           <div style="font-size: 0.78rem; color: #94a3b8; margin-top: 4px;" id="settlement-due-date">Due: -</div>
-          <div style="display: none; font-size: 0.78rem; color: #38bdf8; margin-top: 6px; font-weight: 600;" id="settlement-fx-note"></div>
+          <div style="display: none; font-size: 0.78rem; color: #38bdf8; margin-top: 6px; font-weight: 600;"
+            id="settlement-fx-note"></div>
         </div>
 
         <!-- Scan to Pay UPI Section -->
@@ -481,16 +478,14 @@
         <div id="settlement-paid-block" style="display: none; text-align: center; padding: 20px 10px;">
           <i class="fa-solid fa-circle-check" style="font-size: 3rem; color: #10b981; margin-bottom: 12px;"></i>
           <h3 style="color: #10b981; margin-bottom: 6px;">Invoice Fully Settled</h3>
-          <p style="color: #94a3b8; font-size: 0.85rem;">This invoice has been marked as fully paid. You may download or print the official tax receipt above.</p>
+          <p style="color: #94a3b8; font-size: 0.85rem;">This invoice has been marked as fully paid. You may download or
+            print the official tax receipt above.</p>
         </div>
-
-        <button type="button" class="btn-paid-notify" id="btn-paid-confirm" onclick="confirmPaymentSent()">
-          <i class="fa-solid fa-check"></i> I have made this payment
-        </button>
       </div>
 
       <!-- Verified Business Trust Badge -->
-      <div style="text-align: center; font-size: 0.8rem; color: #64748b; display: flex; align-items: center; justify-content: center; gap: 8px;">
+      <div
+        style="text-align: center; font-size: 0.8rem; color: #64748b; display: flex; align-items: center; justify-content: center; gap: 8px;">
         <i class="fa-solid fa-lock" style="color: #10b981;"></i>
         <span>256-bit Encrypted Invoice via <strong style="color: #94a3b8;">InvoiceMate</strong></span>
       </div>
@@ -504,4 +499,5 @@
   <script src="js/toast.js"></script>
   <script src="js/pay.js"></script>
 </body>
+
 </html>

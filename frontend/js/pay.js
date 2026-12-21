@@ -149,7 +149,6 @@ function renderSettlementSidebar(data) {
 
   const upiBlock = document.getElementById('settlement-upi-block');
   const paidBlock = document.getElementById('settlement-paid-block');
-  const notifyBtn = document.getElementById('btn-paid-confirm');
 
   if (data.estimate) {
     if (amountLabel) amountLabel.textContent = 'Estimated Total';
@@ -157,7 +156,6 @@ function renderSettlementSidebar(data) {
     if (dueDateEl) dueDateEl.textContent = `Valid Until: ${formatDate(data.dueDate)}`;
     if (upiBlock) upiBlock.style.display = 'none';
     if (paidBlock) paidBlock.style.display = 'none';
-    if (notifyBtn) notifyBtn.style.display = 'none';
     return;
   }
 
@@ -169,7 +167,6 @@ function renderSettlementSidebar(data) {
     }
     if (upiBlock) upiBlock.style.display = 'none';
     if (paidBlock) paidBlock.style.display = 'block';
-    if (notifyBtn) notifyBtn.style.display = 'none';
   } else {
     if (amountLabel) amountLabel.textContent = amountPaid > 0 ? 'Remaining Balance' : 'Amount Payable';
     if (amountEl) amountEl.textContent = formatCurrency(balanceDue, invCurrency);
@@ -257,19 +254,6 @@ function copyUpiId() {
   }).catch(() => {
     alert('UPI ID: ' + currentInvoice.upiId);
   });
-}
-
-function confirmPaymentSent() {
-  const btn = document.getElementById('btn-paid-confirm');
-  if (btn) {
-    btn.innerHTML = '<i class="fa-solid fa-check-double" style="color:#10b981;"></i> Payment notification recorded!';
-    btn.style.borderColor = '#10b981';
-    btn.style.color = '#10b981';
-    btn.disabled = true;
-  }
-  if (typeof showToast === 'function') {
-    showToast('Payment notice received! The merchant will verify and mark invoice as settled.', 'success');
-  }
 }
 
 function showError() {
